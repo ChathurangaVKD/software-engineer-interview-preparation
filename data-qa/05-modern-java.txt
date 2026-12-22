@@ -1,0 +1,486 @@
+Q: How do Java streams work?
+L: Mid
+H: Lazy pipelines: intermediate operations build a recipe, the terminal operation runs it once.
+A:
+## Short answer
+A Java stream is a single-use, lazily evaluated pipeline over a data source: a source, zero or more intermediate operations, and one terminal operation. Intermediate operations only describe the work; nothing runs until the terminal operation is called. It then pulls data through the stages, usually one element at a time, and can stop early.
+
+## How it works
+- **Not a data structure**: a stream holds no elements of its own. It reads from a collection, array, generator or I/O source, and its operations don't modify that source.
+- **Lazy pipeline**: `filter` and `map` just add stages. Because the whole chain is known at the terminal call, the library can process it efficiently.
+- **One element at a time**: stateless stages are fused into a single pass, so no intermediate list is built between `filter` and `map`.
+- **Stateful operations**: `sorted` must buffer all input before emitting anything. `distinct` remembers what it has seen, although it can emit as it goes in a sequential stream.
+- **Short-circuiting**: `findFirst`, `anyMatch` and `limit` can stop without consuming everything, which is why `Stream.iterate(...).limit(10)` terminates.
+- **Spliterator**: the source is traversed and split through a `Spliterator`. Its characteristics, such as `SIZED` or `SORTED`, allow optimisations. Since Java 9, `count()` may skip stages such as `map` if the size is already known.
+- **Single use**: a second terminal operation on the same stream throws `IllegalStateException`. Create a new stream from the source.
+- **Parallel streams**: `parallelStream()` splits the source and normally runs on the common `ForkJoinPool`. It helps mainly with large, CPU-bound, easily split workloads.
+
+## Example
+```java
+record Order(String customer, int total) {}
+
+List<Order> orders = List.of(
+    new Order("Ann", 50), new Order("Bob", 200),
+    new Order("Cat", 300), new Order("Bob", 150));
+
+Optional<String> first = orders.stream()
+    .peek(o -> System.out.println("saw " + o.customer()))
+    .filter(o -> o.total() > 100)
+    .map(Order::customer)
+    .findFirst();   // prints "saw Ann", "saw Bob"; result is Bob
+
+Map<String, Integer> totals = orders.stream()
+    .collect(Collectors.groupingBy(Order::customer,
+             Collectors.summingInt(Order::total)));
+```
+`Cat` is never visited by the first pipeline. `groupingBy`, `partitioningBy` and `toMap` cover most aggregation needs.
+
+## Common mistakes
+- **No terminal operation**: `list.stream().map(this::save);` never calls `save`.
+- **Side effects on shared state**: adding to an `ArrayList` from a parallel `forEach` can lose elements or throw. Use `toList()` or a collector.
+- **Assuming parallel is faster**: splitting and merging have a cost, and blocking I/O can starve the common pool.
+- **Duplicate keys in `toMap`**: without a merge function it throws `IllegalStateException`.
+- **Confusing `toList()` variants**: `Stream.toList()` (Java 16+) is unmodifiable; `Collectors.toList()` makes no guarantee about mutability.
+
+## Say it in an interview
+> A stream is a pipeline for processing data from a source such as a collection. It has three parts: the source, intermediate operations like filter and map, and one terminal operation like toList or findFirst. The key point is laziness. Intermediate operations only describe the work, and the terminal operation runs it. Elements usually travel through the chain one at a time, so filter and map don't create temporary lists, and findFirst can stop as soon as it has a match. Stateful operations are the exception: sorted has to see everything first. A stream can only be consumed once. There are also parallel streams, which use the common ForkJoinPool, but I'd only use them for large CPU-bound work after measuring, because the overhead and shared pool can make things worse.
+F: What is the difference between `map` and `flatMap`? `map` turns each element into exactly one result, while `flatMap` turns each element into a stream and flattens those streams into one, so it can yield zero or many results per element.
+F: Why is `reduce` with a mutable accumulator wrong? `reduce` expects an associative function and a true identity that isn't mutated, otherwise parallel runs can give corrupted results; use `collect` for mutable containers.
+F: What did Java 24 add for custom intermediate operations? Stream Gatherers (`Stream.gather`) became final in Java 24 after previews in 22 and 23, with built-ins such as `windowFixed` and `mapConcurrent`; they are not available in Java 21.
+---
+Q: What are the common stream pitfalls?
+L: Mid
+H: Reuse, side effects, careless parallel streams, duplicate toMap keys and boxing.
+A:
+## Short answer
+The common pitfalls are reusing a consumed stream, forgetting that nothing runs without a terminal operation, putting side effects in lambdas, and using `parallelStream()` without a measured reason. Others are `toMap` failing on duplicate keys, unnecessary boxing, and forcing a stream where a loop reads better.
+
+## How it works
+- **Single use:** a stream is a one-time pipeline, not a collection. Using it again after a terminal operation throws `IllegalStateException`, so create a new one from the source.
+- **Laziness:** intermediate operations such as `map` and `filter` only describe work. Without a terminal operation, nothing executes.
+- **Side effects:** the library may skip calls that cannot affect the result. Since Java 9, `count()` may not run `map` or `peek` at all. In parallel, writing to shared state such as an `ArrayList` is a race.
+- **Parallel streams:** they normally share the common `ForkJoinPool`, so blocking I/O in one place can starve unrelated tasks. They tend to pay off only for large, CPU-bound, stateless work on easily split sources (arrays, `ArrayList`). Splitting and merging can make small workloads slower.
+- **Collectors:** `toMap` throws `IllegalStateException` on duplicate keys unless you pass a merge function, and `NullPointerException` on null values. `Stream.toList()` (Java 16+) returns an unmodifiable list.
+- **Boxing:** `Stream<Integer>` adds object and unboxing overhead. Prefer `IntStream`, `LongStream` or `DoubleStream` for numeric work.
+- **Unbounded or stateful steps:** `sorted()` on an infinite stream never completes, even with a later `limit`. Put `limit` first if that matches the intended meaning.
+- **Resources and readability:** I/O-backed streams such as `Files.lines` need try-with-resources. For complex branching or checked exceptions, a loop is often clearer.
+
+## Example
+```java
+record User(String email, int age) {}
+
+var users = List.of(new User("a@x.com", 30), new User("a@x.com", 41));
+
+Stream<User> stream = users.stream();
+stream.count();
+// stream.count();          // IllegalStateException: already used
+
+// users.stream().collect(Collectors.toMap(User::email, User::age));
+//                          // IllegalStateException: duplicate key
+
+Map<String, Integer> oldest = users.stream()
+        .collect(Collectors.toMap(User::email, User::age, Integer::max));
+
+int total = users.stream().mapToInt(User::age).sum(); // 71, no boxed sum
+```
+The merge function states the business rule for duplicates: here, keep the highest age.
+
+## Common mistakes
+- **"`parallelStream()` is a free speed-up."** It can be slower, and blocking calls tie up the shared pool. Measure first, for example with JMH.
+- **"`peek` is a safe place for business logic."** It is mainly for debugging and may not be called.
+- **"`forEach` keeps order."** On a parallel stream it does not guarantee encounter order; `forEachOrdered` does.
+- **"I can add to the source list while streaming it."** For an `ArrayList`, this typically throws `ConcurrentModificationException`.
+
+## Say it in an interview
+> A stream is a lazy, single-use pipeline, and most pitfalls come from forgetting that. Nothing runs until a terminal operation, and you can't reuse the stream afterwards. I keep lambdas free of side effects, because some calls may be skipped and shared mutable state breaks in parallel. I'm careful with `parallelStream`: it uses the common ForkJoinPool, so I only use it for large CPU-bound work after measuring, never for blocking I/O. With `toMap`, I think about duplicate keys and pass a merge function. For numbers, I use `IntStream` or `LongStream` to avoid boxing. And if the pipeline gets hard to read, for example with lots of branching or checked exceptions, I just write a loop.
+F: What is the difference between `map` and `flatMap`? `map` turns each element into exactly one result. `flatMap` turns each element into a stream and flattens those streams into one.
+F: How does `Stream.toList()` differ from `Collectors.toList()`? `Stream.toList()` (Java 16+) returns an unmodifiable list that allows nulls. `Collectors.toList()` makes no guarantee about the list's type or mutability.
+F: How would you run blocking calls concurrently in Java 21? Submit them to `Executors.newVirtualThreadPerTaskExecutor()` rather than using a parallel stream, and limit access to scarce resources, for example with a `Semaphore`.
+---
+Q: What stream features arrived in Java 16 and later?
+L: Mid
+H: Stream.toList(), mapMulti, takeWhile and dropWhile.
+A:
+## Short answer
+Java 16 added `Stream.toList()` and `mapMulti` (with `mapMultiToInt`, `mapMultiToLong` and `mapMultiToDouble`). The next big change is Stream Gatherers, `Stream.gather(...)`, for custom intermediate operations: preview in Java 22 and 23, final in Java 24. `takeWhile` and `dropWhile` are often listed here, but they arrived in Java 9.
+
+## How it works
+| Feature | Version | What it does and why it matters |
+|---|---|---|
+| `Stream.toList()` | 16 | Terminal operation returning an **unmodifiable** list that **allows nulls**. Shorter than using a collector. |
+| `mapMulti` | 16 | The mapper pushes zero or more results into a `Consumer`. It avoids creating a small stream per element, as `flatMap` does. |
+| `gather` and `Gatherer` | 24 (final) | User-defined intermediate operations that can keep state, emit any number of elements and short-circuit. |
+| Built-in `Gatherers` | 24 (final) | `windowFixed`, `windowSliding`, `scan`, `fold` and `mapConcurrent` (bounded concurrency using virtual threads). |
+
+- **Three kinds of list:** `toList()` is unmodifiable and accepts nulls. `Collectors.toUnmodifiableList()` (Java 10) rejects nulls. `Collectors.toList()` guarantees neither mutability nor list type.
+- **When to use `mapMulti`:** it suits cases where each element yields few or no results, or where imperative code produces them more naturally. `flatMap` is often clearer when you already have a collection or stream.
+- **Why gatherers matter:** `Collector` made terminal operations extensible; `Gatherer` does the same for intermediate ones.
+- **Java 21 baseline:** `gather` is not available. Java 21 did add sequenced collections, so `list.reversed().stream()` is a handy way to stream a list backwards, though it is not a new `Stream` method.
+- **Earlier additions:** Java 9 brought `takeWhile`, `dropWhile`, `Stream.ofNullable` and bounded `iterate`; Java 12 brought `Collectors.teeing`.
+
+## Example
+```java
+List<Object> raw = List.of(1, List.of(2, 3), "x");
+
+List<Integer> numbers = raw.stream()
+    .<Integer>mapMulti((o, sink) -> {
+        if (o instanceof Integer i) {
+            sink.accept(i);
+        } else if (o instanceof List<?> list) {
+            list.forEach(e -> {
+                if (e instanceof Integer i) sink.accept(i);
+            });
+        }
+    })
+    .toList();   // [1, 2, 3]
+
+// Java 24+
+var pairs = Stream.of(1, 2, 3, 4, 5)
+    .gather(Gatherers.windowFixed(2))
+    .toList();   // [[1, 2], [3, 4], [5]]
+```
+Note the `<Integer>` type witness, which the compiler needs here to infer the result type. The last window can be smaller than the others.
+
+## Common mistakes
+- Replacing `collect(Collectors.toList())` with `toList()` everywhere: later `add` or `sort` calls throw `UnsupportedOperationException`.
+- Assuming unmodifiable means immutable: the elements themselves can still be mutated.
+- Saying `takeWhile` is Java 16. It is Java 9, and unlike `filter` it stops at the first element that fails the predicate.
+- Assuming `mapMulti` is always faster than `flatMap`. Measure before choosing it for performance.
+- Using `gather` on Java 21, where it does not exist.
+
+## Say it in an interview
+> "In Java 16, streams got two main additions. The first is `toList()`, a short terminal operation that returns an unmodifiable list and allows nulls, so it isn't a drop-in replacement if I need to modify the result. The second is `mapMulti`, an alternative to `flatMap` where I push results into a consumer instead of creating a stream for each element. The bigger change came later with gatherers, finalized in Java 24. They let me write custom intermediate operations, and there are built-in ones for things like fixed or sliding windows. So on Java 21, I have the first two but not gatherers. I'd also point out that `takeWhile` and `dropWhile` are older, from Java 9."
+F: What is the difference between map and flatMap? `map` transforms each element into exactly one result, while `flatMap` transforms each element into a stream and flattens those streams into one.
+F: When is a parallel stream a bad idea? It is usually a poor fit for small workloads, blocking I/O, sources that split badly, order-dependent pipelines or shared mutable state. By default it runs on the common `ForkJoinPool`, so slow tasks can starve other users of that pool.
+F: How does Stream.toList() differ from Collectors.toList()? `Stream.toList()` guarantees an unmodifiable list that permits nulls, while `Collectors.toList()` makes no guarantee about type or mutability, even though it currently returns an `ArrayList`.
+---
+Q: What is a record?
+L: Mid
+H: A concise, final data carrier with generated constructor, accessors, equals, hashCode and toString.
+A:
+## Short answer
+A record (final since Java 16) is a special kind of class for modelling a fixed set of values, declared as `record Point(int x, int y) {}`. The compiler generates the canonical constructor, accessors, `equals`, `hashCode` and `toString` from those components. Records are shallowly immutable and suit DTOs, map keys and value objects.
+
+## How it works
+- **State is the API:** each header component becomes a `private final` field and a public accessor named `x()`, not `getX()`. This removes boilerplate and keeps the methods in step when components change.
+- **Value equality:** generated `equals` and `hashCode` use all components, so two records of the same type with equal values are interchangeable as `HashMap` keys. Array components still compare by reference.
+- **Compact constructor:** `Point { ... }` runs before the fields are assigned, so you can validate or normalise the parameters. Every other constructor must delegate, directly or indirectly, to the canonical one.
+- **Restrictions:** a record is implicitly `final` and already extends `java.lang.Record`, so it cannot extend another class. It can implement interfaces.
+- **What you can add:** instance methods, static methods, static fields and generics are allowed. Extra instance fields are not.
+- **Shallow immutability:** a `final` reference to a mutable `List` can still have its contents changed. Make a defensive copy.
+- **Pattern matching (Java 21):** record patterns deconstruct components. Combined with sealed interfaces, records model algebraic data types, and `switch` is checked for exhaustiveness at compile time.
+
+## Example
+```java
+import java.util.List;
+
+sealed interface Shape {}
+record Circle(double radius) implements Shape {
+    Circle {
+        if (radius <= 0) throw new IllegalArgumentException("radius");
+    }
+}
+record Polygon(List<String> vertices) implements Shape {
+    Polygon { vertices = List.copyOf(vertices); } // defensive copy
+}
+
+class Shapes {
+    static String describe(Shape shape) {
+        return switch (shape) {
+            case Circle(var r) -> "circle of radius " + r;
+            case Polygon(var v) -> "polygon with " + v.size() + " vertices";
+        };
+    }
+}
+```
+No `default` is needed. Adding a new `Shape` implementation makes this `switch` fail to compile until you handle it.
+
+## Common mistakes
+- **"Records are deeply immutable."** Only the references are final. Without `List.copyOf`, the caller can mutate the list you hold, which can also change the record's hash code.
+- **Assigning `this.radius` in a compact constructor.** This does not compile. Reassign the parameter and the field is set from it automatically.
+- **Using a record as a JPA entity.** Entities need a no-argument constructor and a non-final class. Records work well as query projections and DTOs.
+- **Expecting `getX()`.** Tools that rely only on JavaBean getters may not see record properties. Jackson supports records from 2.12.
+
+## Say it in an interview
+> A record is a concise way to declare a class whose job is to carry data. I list the components in the header, and the compiler gives me private final fields, a constructor, accessors, equals, hashCode and toString. It became a standard feature in Java 16. I can validate input in a compact constructor, add methods and implement interfaces, but I can't extend a class or add instance fields. I use records for DTOs, value objects and composite map keys. The main trap is that immutability is only shallow, so for a list component I copy it with List.copyOf. In Java 21 they also work with record patterns, and together with sealed interfaces they give me exhaustive switches over a closed set of types.
+F: Can a record have additional constructors? Yes, but a non-canonical constructor must start by delegating with `this(...)`, so every path ends in the canonical constructor and its validation.
+F: Can you override a generated accessor? Yes, declare a public method with the same name and return type and no parameters. It should preserve the value's meaning, so that rebuilding a record from its accessors gives an equal record.
+F: How does deserialization of a serializable record differ from a normal class? It recreates the record through the canonical constructor, so validation in that constructor still runs.
+---
+Q: What are sealed types?
+L: Mid
+H: They restrict which classes may extend or implement a type, so the compiler knows all subtypes.
+A:
+## Short answer
+A sealed class or interface restricts which types may directly extend or implement it. It became a permanent feature in Java 17. It lets you model a closed set of alternatives, and in Java 21 the compiler can check that a pattern-matching `switch` handles all of them.
+
+## How it works
+- **Declaration:** `sealed` marks the parent and `permits` lists the allowed direct subtypes. You can omit `permits` if they are all declared in the same source file.
+- **Subtype obligation:** every permitted subclass must directly extend or implement the parent and be `final`, `sealed` or `non-sealed`. A permitted subinterface must be `sealed` or `non-sealed`. Records and enums need no extra modifier for this.
+- **`non-sealed` reopens a branch:** anyone may extend that subtype. The compiler still knows the direct subtypes of the parent, but not every class below that branch.
+- **Location rule:** in a named module, permitted subtypes must be in the same module. In the unnamed module, they must be in the same package.
+- **Exhaustiveness:** a `switch` covering all permitted subtypes needs no `default`. When you add a subtype and recompile, each such `switch` fails to compile, so you find the missing logic early.
+- **Versus `final` and package-private:** `final` allows no subclasses. A package-private constructor limits who can subclass a class, but does not give the compiler a declared list. Sealing allows a public type with controlled implementations.
+
+## Example
+```java
+sealed interface Shape permits Circle, Rectangle {}
+record Circle(double r) implements Shape {}
+record Rectangle(double w, double h) implements Shape {}
+
+class Areas {
+    static double area(Shape shape) {
+        return switch (shape) {
+            case Circle(double r) -> Math.PI * r * r;
+            case Rectangle(double w, double h) -> w * h;
+        };
+    }
+}
+```
+There is no `default`. Adding `Triangle` to the hierarchy makes this `switch` a compile error until you handle it. Record patterns and pattern matching for `switch` are final in Java 21.
+
+## Common mistakes
+- **Adding a `default` out of habit:** it silently absorbs new subtypes, so you lose the compile-time warning.
+- **Assuming sealed means immutable:** it only controls inheritance. Permitted classes can still have mutable state, and records are only shallowly immutable.
+- **Forgetting `null`:** exhaustiveness does not cover it in the way you might expect. A `null` selector throws `NullPointerException` unless you write `case null`.
+- **Ignoring separate compilation:** if a subtype is added and the code containing the `switch` is not recompiled, Java 21 throws `MatchException` for a switch like the one above.
+- **Using it for open extension points:** if third parties should supply implementations, such as plugins, a normal interface is the right choice.
+
+## Say it in an interview
+> A sealed class or interface lets me control exactly which types can directly extend or implement it. It's been standard since Java 17. I list them with `permits`, and each one has to be final, sealed or non-sealed. The main benefit is modelling a closed set of cases. For example, a payment result could be success, declined or error, each as a record with its own data. In Java 21 I can switch over that with pattern matching and leave out the default branch. If someone later adds a new case and recompiles, the compiler points to every switch that needs updating. The trade-off is that the hierarchy isn't open for others to extend, so I wouldn't use it for a plugin API. Compared with an enum, each case can carry different fields and have many instances.
+F: How do sealed types differ from enums? An enum is a fixed set of instances that share one field structure, while a sealed type is a fixed set of direct subtypes that can each have different fields and many instances.
+F: Why are sealed interfaces and records often used together? Records define immutable-reference data carriers and the sealed interface closes the set of variants, giving algebraic data types that work well with record patterns in Java 21.
+F: Can a permitted subclass be extended further? Yes if it is `sealed` (only by its permitted subtypes) or `non-sealed` (by anyone allowed to access it), but not if it is `final`.
+---
+Q: What is pattern matching for switch?
+L: Mid
+H: Deconstructs types in switch exhaustively, with no default needed for sealed hierarchies.
+A:
+## Short answer
+Pattern matching for switch, final in Java 21, lets a `case` test the type and shape of a value and bind variables, instead of only comparing constants. It replaces `if`/`instanceof`/cast chains, and with sealed types the compiler can check that every possible subtype is handled.
+
+## How it works
+- **Type patterns:** `case Circle c` matches by runtime type and binds `c`, so no cast is needed. This extends `instanceof` patterns (`if (o instanceof String s)`, Java 16).
+- **Record patterns:** `case Rectangle(double w, double h)` deconstructs a record into its components, and patterns can be nested.
+- **Guards:** `case Circle c when c.r() > 100` adds a boolean condition. If it is false, matching continues with later cases.
+- **Exhaustiveness:** A pattern switch must cover all possible inputs. For a `sealed` hierarchy the compiler knows the permitted subtypes, so you can omit `default`. Adding a subtype then causes compile errors where it isn't handled.
+- **Dominance:** Cases are checked for reachability. Putting `case CharSequence cs` before `case String s` is a compile error, so place specific and guarded cases first.
+- **Null handling:** A null selector still throws `NullPointerException` unless you write `case null` (or `case null, default`).
+
+## Example
+```java
+sealed interface Shape permits Circle, Rectangle {}
+record Circle(double r) implements Shape {}
+record Rectangle(double w, double h) implements Shape {}
+
+class Areas {
+    static String describe(Shape s) {
+        return switch (s) {
+            case Circle c when c.r() == 0 -> "empty circle";
+            case Circle c -> "circle: " + Math.PI * c.r() * c.r();
+            case Rectangle(double w, double h) -> "rectangle: " + w * h;
+        };
+    }
+}
+```
+There is no `default`, yet the switch is exhaustive. The unguarded `Circle` case is required because a guarded case doesn't guarantee coverage.
+
+## Common mistakes
+- **Adding `default` to a sealed switch:** it compiles, but a new subtype silently falls into `default` instead of producing a compile error.
+- **Expecting `default` to catch null:** plain `default` does not match null.
+- **Assuming exhaustiveness holds forever at runtime:** if a subtype is added and the switch is not recompiled, Java 21 throws `MatchException`.
+- **Using it where polymorphism fits better:** if behaviour belongs to the type and new types are added often, an overridden method is usually cleaner.
+
+## Say it in an interview
+> Pattern matching for switch became final in Java 21. It lets each case match on a type, bind a variable, and even deconstruct a record, with an optional `when` guard for extra conditions. So instead of a chain of `instanceof` checks and casts, I write one switch expression. The biggest benefit for me is with sealed interfaces. Say `Shape` permits only `Circle` and `Rectangle`. I handle both without a `default`, and if someone adds `Triangle`, the compiler points to every switch I need to update. Two things I watch for: null still throws unless I add `case null`, and specific cases must come before general ones. If behaviour naturally belongs inside the class, I'd still use polymorphism.
+F: How is a pattern switch different from the visitor pattern? Both can handle every variant of a closed hierarchy with compile-time checking, but a pattern switch over sealed types needs no `accept` methods or visitor interface.
+F: Does a guarded case count towards exhaustiveness? Generally no, because the compiler can't assume the guard will be true, so you need an unguarded case or `default` to cover the rest (a constant `true` guard is the exception).
+F: Can a switch use primitive type patterns such as `case int i`? Not as a final feature in Java 21; primitive patterns arrived later as a preview feature (first in Java 23), although record components can already be matched as primitives, as in `Rectangle(double w, double h)`.
+---
+Q: What are the pitfalls of records?
+L: Mid
+H: They are only shallowly immutable and are not suited to JPA entities.
+A:
+## Short answer
+The main pitfall is that records are only shallowly immutable: the fields are `final`, but a `List`, array or other mutable object inside can still change. The generated `equals`, `hashCode` and `toString` can also surprise you with arrays or sensitive data. Records are also a poor fit for JPA entities.
+
+## How it works
+- **Shallow immutability:** the record stores the reference you pass in, so the caller, or anyone using the accessor, can mutate the object behind it. Copy defensively with `List.copyOf`, which also rejects `null` lists and elements.
+- **Unstable hash keys:** if a component mutates, `hashCode` can change, and a `HashMap` may no longer find the key.
+- **Array components:** generated equality compares array references, not contents. Prefer a `List`, or override `equals`, `hashCode` and `toString`, and clone the array on the way in and out.
+- **Generated `toString`:** it includes every component, so passwords or tokens can end up in logs unless you override it.
+- **JPA entities:** the Jakarta Persistence specification requires a non-final class with a public or protected no-arg constructor. Records are final and have neither that constructor (unless they have no components) nor mutable fields. They work well as DTOs and query projections, and Hibernate 6.2+ supports record embeddables.
+- **Design limits:** a record cannot extend a class or declare extra instance fields, though it can implement interfaces. Accessors are `name()`, not `getName()`, which can break tools that expect JavaBean getters.
+- **Positional constructor:** with many components of the same type, swapped arguments still compile.
+
+## Example
+```java
+import java.util.ArrayList;
+import java.util.List;
+
+record Order(String id, List<String> items) {
+    Order {
+        items = List.copyOf(items); // reassign the parameter, not this.items
+    }
+}
+
+class Demo {
+    public static void main(String[] args) {
+        var source = new ArrayList<>(List.of("book"));
+        var order = new Order("A1", source);
+        source.add("pen");
+        System.out.println(order.items()); // [book]
+        order.items().add("cup");          // UnsupportedOperationException
+    }
+}
+```
+Without the compact constructor, both additions would change the order. `List.copyOf` protects the list, but not mutable elements inside it.
+
+## Common mistakes
+- **"Records are immutable":** only the component references are fixed.
+- **Using `Collections.unmodifiableList` as a copy:** it is a view, so changes to the source list still show through.
+- **Writing `this.items = ...` in a compact constructor:** this does not compile. Assign to `items`.
+- **Assuming equal numbers mean equal records:** `BigDecimal` components `1.0` and `1.00` are unequal because `BigDecimal.equals` considers scale.
+
+## Say it in an interview
+> A record is a compact way to declare a data carrier, with a constructor, accessors, equals, hashCode and toString generated for you. The biggest trap is assuming it's deeply immutable. The fields are final, but if one holds an ArrayList, someone can still change it. I'd use List.copyOf in the compact constructor. That also matters if the record is a map key, because mutation can change its hash code. I'm also careful with arrays, since equality compares references, and with secrets, since toString prints every component. Finally, I wouldn't use a record as a JPA entity, because JPA expects a non-final class with a no-arg constructor. I would happily use one for a DTO or a query projection.
+F: How do records compare to Lombok @Value? Both give shallowly immutable data classes, but records are a language feature (standard since Java 16). Lombok's `@Value` is annotation processing that generates a final class with getter-style accessors and can be combined with features such as `@Builder`, which also works on records.
+F: Can a record validate its arguments? Yes, a compact canonical constructor can check or normalise parameters before they are assigned to the fields. Every other constructor must delegate to the canonical one, so validation cannot be bypassed that way.
+F: What happens when a serializable record is deserialized? Java serialization reconstructs it through the canonical constructor, so its validation and defensive copying run again. This differs from ordinary serializable classes, whose constructors are not called during deserialization.
+---
+Q: What is a virtual thread?
+L: Senior
+H: A JVM-scheduled lightweight thread that unmounts from its carrier when blocked.
+A:
+## Short answer
+A virtual thread is a lightweight `java.lang.Thread` scheduled by the JVM rather than mapped one-to-one to an OS thread, and it became a final feature in Java 21. When it blocks, for example on socket IO, it usually unmounts from its carrier (platform) thread so the carrier can run another virtual thread. This lets you write simple blocking code and still handle very large numbers of concurrent IO-bound tasks.
+
+## How it works
+- **Why they exist**: platform threads wrap OS threads and reserve a sizeable stack (often about 1 MB, platform dependent), so servers typically cap pools in the hundreds or low thousands. Under IO-heavy load those threads mostly wait.
+- **Mounting**: the JVM runs virtual threads on a dedicated `ForkJoinPool` whose parallelism defaults to the number of available processors. A virtual thread executes only while mounted on a carrier.
+- **Unmounting**: on most blocking JDK operations (socket IO, `sleep`, `BlockingQueue.take`, `ReentrantLock.lock`), its stack is kept on the heap and the carrier is freed. It may resume on a different carrier.
+- **Cheap to create**: stacks grow and shrink as needed, so hundreds of thousands or more are feasible. Create one per task and do not pool them.
+- **Pinning**: in Java 21, blocking inside a `synchronized` block or method, or during a native or foreign call, keeps the carrier occupied. JDK 24 (JEP 491) removed almost all `synchronized` pinning.
+- **Throughput, not speed**: they do not make code run faster. CPU-bound work is still limited by the number of cores.
+- **Versus reactive**: both scale IO, but virtual threads keep sequential code, readable stack traces and ordinary debugging. Reactive libraries still offer stream composition and backpressure operators.
+
+## Example
+```java
+try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+    for (int i = 0; i < 10_000; i++) {
+        executor.submit(() -> {
+            Thread.sleep(Duration.ofSeconds(1));
+            return "done";
+        });
+    }
+} // close() waits for all submitted tasks
+```
+All 10,000 sleeps overlap, so this finishes in roughly a second. A fixed pool of 200 platform threads would need about 50 seconds. In Spring Boot 3.2+ on Java 21+, enable them with `spring.threads.virtual.enabled=true`.
+
+## Common mistakes
+- **Pooling them**: a fixed pool of virtual threads only adds an artificial limit. To protect a scarce resource, use a `Semaphore`.
+- **Expecting faster CPU work**: more threads than cores adds no computing capacity.
+- **Ignoring downstream limits**: 10,000 requests may now queue for a 10-connection database pool and time out.
+- **Heavy `ThreadLocal` caching**: it is supported, but each thread gets its own copy, which can use a lot of memory and gives no reuse.
+- **Assuming preemptive time slicing**: the current scheduler does not time-slice virtual threads, so long CPU loops can hold carriers and starve others.
+
+## Say it in an interview
+> A virtual thread is a lightweight thread managed by the JVM, final since Java 21. It's still a normal `Thread`, but it isn't tied to one OS thread. It runs on a small set of carrier threads, and when it blocks on something like a database or HTTP call, it unmounts, so the carrier can do other work. That matters because platform threads are expensive, and in IO-heavy services they spend most of their time waiting. With virtual threads I can keep a simple thread-per-request style and still handle huge concurrency, without writing reactive code. The trade-offs are that they don't help CPU-bound work, I shouldn't pool them, and I still have to limit access to things like database connections. In Java 21, I'd also watch for pinning inside `synchronized` blocks.
+F: What is pinning, and how do you detect it? It is when a blocked virtual thread cannot unmount, so its carrier stays occupied. You can detect it with the JFR event `jdk.VirtualThreadPinned`, and in Java 21 also with the `-Djdk.tracePinnedThreads=full` option, which was removed in JDK 24.
+F: Should you replace every thread pool with virtual threads? No. They suit many short-lived, mostly blocking tasks, while CPU-bound work is better on a platform thread pool sized around the core count.
+F: Are virtual threads daemon threads? Yes, always, so they do not keep the JVM alive, and calling `setDaemon(false)` on one throws `IllegalArgumentException`.
+---
+Q: How do you use virtual threads?
+L: Senior
+H: One per task via newVirtualThreadPerTaskExecutor, or spring.threads.virtual.enabled.
+A:
+## Short answer
+Use virtual threads (final in Java 21) for blocking, I/O-bound work: start one new thread per task, usually through `Executors.newVirtualThreadPerTaskExecutor()`, and write ordinary blocking code. In Spring Boot 3.2+ on Java 21+, set `spring.threads.virtual.enabled=true`. Don't pool them; limit scarce resources such as database connections or downstream calls explicitly.
+
+## How it works
+- **Cheap threads:** The JVM schedules virtual threads onto a small set of platform "carrier" threads. Their stacks live on the heap and grow as needed, so very large numbers are practical.
+- **Unmounting on blocking:** When a virtual thread blocks on socket I/O, `sleep` or a `java.util.concurrent` lock, it normally unmounts and frees the carrier. This improves throughput, not the speed of an individual request.
+- **One per task:** Pooling exists to reuse expensive threads. A virtual thread is cheap, so create it, use it and discard it.
+- **Limit resources, not threads:** A thread pool no longer caps concurrency by accident. Use a `Semaphore` or the resource's own pool (for example HikariCP).
+- **Pinning:** In Java 21–23, blocking inside `synchronized` keeps the carrier occupied. JDK 24 (JEP 491) removes this for almost all `synchronized` cases; native calls can still pin.
+- **Spring Boot:** The property switches supported components, including Tomcat or Jetty request handling and the auto-configured task executor used by `@Async`. Custom executors you define yourself stay as they are.
+
+## Example
+```java
+void processAll(List<Request> requests) {
+    var dbPermits = new Semaphore(20);
+    try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
+        requests.forEach(r -> exec.submit(() -> {
+            dbPermits.acquire();
+            try {
+                handle(r);
+            } finally {
+                dbPermits.release();
+            }
+            return null;
+        }));
+    } // close() waits for submitted tasks to finish
+}
+```
+With 10,000 requests, there are 10,000 virtual threads but at most 20 inside `handle`. `return null` makes the lambda a `Callable`, so `acquire()` may throw `InterruptedException`. Exceptions are stored in the returned `Future`s, so keep and check them if failures matter.
+
+## Common mistakes
+- **Pooling virtual threads:** A fixed pool of them just recreates the old concurrency ceiling.
+- **Using them for CPU-bound work:** They add no cores. Use a bounded platform-thread pool sized around the CPU count.
+- **Forgetting downstream limits:** Thousands of requests can queue for a few database connections and hit timeouts.
+- **Heavy `ThreadLocal` caching:** It works, but one copy per thread can consume a lot of memory and is rarely reused.
+- **Ignoring JVM lifetime:** Virtual threads are daemon threads. In a Spring app with no other non-daemon thread, set `spring.main.keep-alive=true`.
+
+## Say it in an interview
+> Virtual threads are lightweight threads managed by the JVM, final since Java 21. I use them for I/O-bound work, like a service that spends most of its time waiting on databases or HTTP calls. I create one per task with the virtual-thread-per-task executor, or in Spring Boot 3.2 and later I enable the virtual threads property. The code stays simple and blocking, but when a thread waits, it usually releases its carrier thread for other work. I don't pool them. Instead, I protect limited resources with a semaphore or connection pool. I'd also check for pinning, especially with `synchronized` before JDK 24, and I wouldn't expect any gain for CPU-heavy work.
+F: How do you detect pinning? Record the JFR event `jdk.VirtualThreadPinned`. On Java 21–23 you can also run with `-Djdk.tracePinnedThreads=full`, which was removed in JDK 24.
+F: Do virtual threads replace reactive programming? They cover many high-concurrency I/O cases with simpler blocking code. Reactive libraries still help when you need backpressure and rich stream composition.
+F: How do you run several calls concurrently and combine the results? Submit each to a virtual-thread executor and collect the results from the `Future`s. Structured concurrency is designed for this, but it is a preview API in Java 21, so it requires `--enable-preview`.
+---
+Q: When do virtual threads fit, and when not?
+L: Senior
+H: Great for many blocking IO tasks; useless for CPU-bound work; watch pinning and pools.
+A:
+## Short answer
+Virtual threads fit workloads with many concurrent tasks that spend most of their time blocked on I/O, such as a thread-per-request service calling databases and other APIs. They raise throughput by making waiting cheap, but they don't make code run faster. They don't help CPU-bound work, and they need care around pinning, scarce resources and heavy `ThreadLocal` use.
+
+## How it works
+- **Cheap blocking:** a virtual thread runs on a platform "carrier" thread. When it blocks in a supported JDK operation, it usually unmounts, freeing the carrier for other work. Its stack lives on the heap and grows as needed.
+- **Good fit:** high-concurrency, I/O-bound code (HTTP, JDBC, messaging) keeps a simple blocking style. In Spring Boot 3.2+ on Java 21+, set `spring.threads.virtual.enabled=true`.
+- **CPU-bound work:** parallelism is still limited by cores. Use a bounded platform-thread pool. The virtual thread scheduler does not time-slice, so long computations can delay other tasks.
+- **No pooling:** pools exist to reuse expensive threads. Create one virtual thread per task.
+- **Explicit limits:** thread count no longer caps concurrency, so protect connection pools and rate-limited APIs with a `Semaphore` or the resource's own limits, and set timeouts.
+- **Pinning:** a pinned thread cannot unmount while blocked, so it holds its carrier. In JDK 21 to 23, blocking inside `synchronized` pins; use `ReentrantLock` around long I/O. JDK 24 (JEP 491) removes almost all `synchronized` pinning, but native calls can still pin.
+- **Thread locals:** they work, but caching expensive objects in them backfires with one thread per task. For context, consider scoped values (preview in Java 21, final in Java 25).
+
+## Example
+```java
+Semaphore permits = new Semaphore(20); // downstream allows 20 calls
+
+try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+    for (int i = 0; i < 10_000; i++) {
+        int id = i;
+        executor.submit(() -> {
+            permits.acquire();
+            try {
+                return client.fetch(id); // blocking I/O
+            } finally {
+                permits.release();
+            }
+        });
+    }
+} // close() waits for submitted tasks
+```
+There are 10,000 threads but at most 20 calls in flight. At 100 ms per call, throughput tops out near 200 calls/s, so the downstream limit is still the bottleneck.
+
+## Common mistakes
+- **"Virtual threads are faster":** they improve scalability under blocking load, not the latency of a single computation or query.
+- **Replacing a fixed pool without adding limits:** the pool was also a throttle. Without it, requests pile up waiting for connections and may time out.
+- **Replacing every `synchronized`:** short in-memory critical sections are fine. On JDK 24+, pinning is no longer a reason to switch.
+- **Assuming libraries never pin:** check under load with the JFR event `jdk.VirtualThreadPinned`.
+
+## Say it in an interview
+> Virtual threads are lightweight threads scheduled by the JVM onto a small set of carrier threads. They fit when I have lots of concurrent tasks that mostly wait, like a REST service calling a database and two other APIs. When one blocks, it usually releases its carrier, so I keep simple blocking code and still scale. They don't help CPU-heavy work, because I still have the same number of cores. I also don't pool them; I create one per task. The catch is that the thread pool no longer limits concurrency, so I protect the connection pool or a rate-limited API with a semaphore and timeouts. On Java 21, I also watch for pinning when blocking inside synchronized blocks, which JDK 24 largely fixes.
+F: How are virtual threads different from reactive programming? Virtual threads keep imperative, blocking-style code with ordinary stack traces, while reactive code composes non-blocking pipelines. Reactive libraries also provide stream operators and backpressure, which virtual threads don't give you by themselves.
+F: What is structured concurrency? It treats related subtasks as one unit within a code block, so they are joined, cancelled and error-handled together. `StructuredTaskScope` is a preview API in Java 21 and was still in preview in Java 25.
+F: Does a larger database connection pool follow from using virtual threads? No, the pool should be sized to what the database can handle. Extra virtual threads simply wait for a connection, so set acquisition timeouts and limit incoming load.

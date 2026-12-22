@@ -1,0 +1,502 @@
+Q: What are the JPA entity states?
+L: Mid
+H: Transient, managed, detached and removed.
+A:
+## Short answer
+A JPA entity is in one of four states: **transient (new)**, **managed**, **detached** or **removed**. The state depends on its relationship to the **persistence context**, the set of entity instances tracked by an `EntityManager` (Hibernate `Session`). Only changes to managed entities are automatically synchronised with the database.
+
+## How it works
+- **Persistence context:** an identity map and first-level cache, so one entity type and ID means one managed instance. In Spring it normally lasts for one transaction, although Open Session in View (on by default in Spring Boot web apps) can keep it open for the whole request.
+- **Transient (new):** created with `new` and not yet known to the context. No SQL happens unless you `persist` it, `merge` it or reach it through a cascade.
+- **Managed (persistent):** returned by `find` or a JPQL entity query, or passed to `persist`. **Dirty checking** detects field changes and issues `UPDATE` at flush, without a `save` call.
+- **Detached:** has a persistent identity but is no longer tracked, because of `detach`, `clear`, closing the context or serialisation. Changes are ignored unless merged.
+- **Removed:** `remove` was called on a managed entity. The `DELETE` normally runs at flush. Calling `persist` before then makes it managed again.
+- **`merge`:** copies the given object's state onto a managed instance and **returns that instance**. The argument itself does not become managed.
+- **Flush is not commit:** flush sends SQL, usually before commit and, in `AUTO` mode, before relevant queries. A rollback still undoes it.
+
+## Example
+```java
+@Transactional
+public void demo(EntityManager em) {
+    User user = new User("Ann");     // transient
+    em.persist(user);                // managed
+    user.setName("Anna");            // tracked, no save needed
+
+    em.flush();
+    em.detach(user);                 // detached
+    user.setName("Bob");             // not tracked
+
+    User managed = em.merge(user);   // managed copy; user stays detached
+    em.remove(managed);              // removed
+}
+```
+Notice that `merge` returns a different reference here. Passing `user` to `remove` would throw `IllegalArgumentException`, because it is detached.
+
+## Common mistakes
+- **"`merge` reattaches my object":** it does not. Keep using the returned instance.
+- **"I must call `save` after every change":** a managed entity is updated by dirty checking, provided the transaction flushes.
+- **"`persist` always inserts immediately":** the `INSERT` may wait until flush. With `IDENTITY` ID generation, Hibernate usually inserts at once to obtain the ID.
+- **Lazy loading after detachment:** accessing an uninitialised association in Hibernate typically throws `LazyInitializationException`.
+- **Calling `persist` on a detached entity:** it fails, either at the call or later, typically with `EntityExistsException` or another `PersistenceException`.
+
+## Say it in an interview
+> JPA has four entity states, defined by how the object relates to the persistence context. A new object is transient: JPA isn't tracking it yet. After I call persist, or when I load it with find or a query, it's managed. Hibernate watches managed entities, so if I change a field inside a transaction, it writes an update at flush time without an explicit save. If the context is closed or cleared, or I detach the object, it becomes detached, and later changes are ignored. To bring those changes back I use merge, which returns a managed copy and leaves my original detached. Finally, calling remove on a managed entity marks it as removed, and the delete happens at flush. A classic trap is touching a lazy association on a detached entity.
+F: What is the difference between `persist` and `merge`? `persist` makes the new instance you pass managed. `merge` copies state onto a managed instance, loading or creating one as needed, and returns it.
+F: What does Spring Data JPA's `save` do? It calls `persist` if it considers the entity new and `merge` otherwise. By default newness is decided from a nullable `@Version` property if present, else from the ID, so manually assigned IDs often lead to `merge`.
+F: What is the difference between `flush` and `commit`? `flush` synchronises pending changes to the database within the current transaction. `commit` makes the transaction's changes permanent, flushing first when needed.
+---
+Q: What is the persistence context?
+L: Mid
+H: A first-level cache that tracks managed entities and flushes dirty changes.
+A:
+## Short answer
+The persistence context is the set of entity instances that an `EntityManager` (a Hibernate `Session`) is currently tracking, with at most one instance per entity type and id. It acts as a first-level cache, detects changes to those objects, and writes them to the database at flush time. In a typical Spring application it lives as long as the transaction.
+
+## How it works
+- **Identity map:** calling `find` twice for the same id in one context returns the same instance and queries once. A JPQL query still goes to the database, but returns the already managed instance without overwriting its state.
+- **Entity states:** an entity is transient (new), managed (tracked), detached (context closed or entity evicted) or removed (scheduled for deletion). `persist` makes a transient entity managed. `merge` copies state onto a managed instance and **returns it**, leaving the argument detached.
+- **Dirty checking:** by default Hibernate keeps a snapshot of each loaded entity, compares it at flush and issues `UPDATE`s for changes. A managed entity needs no `save` call.
+- **Write-behind:** SQL is generally delayed until flush, which allows batching if configured. With `IDENTITY` ids, the `INSERT` runs at `persist` because the id is needed.
+- **Flush timing:** on commit, on explicit `flush()`, and in `AUTO` mode before queries that pending changes could affect. Flush sends SQL but does not commit.
+- **Scope:** Spring injects a proxy that resolves to the transaction's `EntityManager`. Spring Boot also enables `spring.jpa.open-in-view` by default, which keeps the context open for the whole web request.
+
+## Example
+```java
+@Transactional
+public void rename(Long id, String name) {
+    User a = entityManager.find(User.class, id); // SELECT
+    User b = entityManager.find(User.class, id); // no SQL
+    assert a == b;                               // same instance
+    a.setName(name);                             // no save() needed
+}                                                // flush (UPDATE), then commit
+```
+Notice that the update comes from dirty checking. If the new name equals the old one, no `UPDATE` is issued.
+
+## Common mistakes
+- **Changing a detached entity and expecting an update:** nothing tracks it, so nothing is written unless you merge it.
+- **Using the object passed to `merge`:** later changes to it are ignored. Use the returned instance.
+- **Ignoring bulk queries:** JPQL bulk `UPDATE` and `DELETE` bypass the context, so managed objects become stale. Clear or refresh afterwards.
+- **Loading huge batches in one context:** memory and flush cost grow. Call `flush()` and `clear()` periodically.
+- **Treating it as a shared cache:** it is private to one `EntityManager`, which is not thread-safe. The second-level cache is the shared one.
+
+## Say it in an interview
+> The persistence context is the working set of entities that the EntityManager is tracking. It guarantees one Java object per database row within that context, so it works as a first-level cache. It also does dirty checking: Hibernate remembers the loaded state, compares it at flush time, and generates the updates. So inside a transaction I can load a user, change the name, and commit without calling save. In Spring the context is normally tied to the transaction. Once it closes, entities become detached, changes are no longer tracked, and touching an uninitialized lazy association throws LazyInitializationException. The trade-off is memory and flush overhead, so for large batch jobs I flush and clear regularly.
+F: What is the difference between `persist` and `merge`? `persist` makes the given new instance managed. `merge` copies the given object's state onto a managed instance and returns that instance, possibly running a `SELECT` first.
+F: What causes `LazyInitializationException`? Accessing an uninitialized lazy association after its persistence context has closed. Fetch what you need inside the transaction, for example with a fetch join or an entity graph.
+F: What does `@Transactional(readOnly = true)` change for the persistence context? With Spring and Hibernate it sets the flush mode to `MANUAL`, so changes are not automatically flushed. It is an optimization hint and should not be relied on to block all writes.
+---
+Q: What causes LazyInitializationException?
+L: Mid
+H: Touching a lazy association after the persistence context is closed.
+A:
+## Short answer
+Hibernate throws `LazyInitializationException` when code touches a lazy association that has not been loaded yet, and the persistence context that owns it is no longer available. Typically the transaction has ended, the entity is detached, and something such as a controller or JSON serializer then walks the relationship. The fix is to load what you need inside the transaction, usually with a fetch join, entity graph or DTO.
+
+## How it works
+- **Placeholders:** A lazy association is an uninitialized proxy (to-one) or Hibernate collection wrapper (to-many). The SQL runs only on first real access.
+- **Session required:** That SQL goes through the owning Hibernate session. If the session is closed, or the entity was removed from it with `detach()` or `clear()`, the placeholder cannot load.
+- **JPA defaults:** `@OneToMany` and `@ManyToMany` are lazy. `@ManyToOne` and `@OneToOne` are eager unless you set `fetch = LAZY`.
+- **Transaction boundary:** In Spring, the persistence context normally lasts as long as the `@Transactional` method. Returning an entity does not load its associations.
+- **Open-session-in-view:** Spring Boot 3 enables `spring.jpa.open-in-view` by default for web apps and logs a warning at startup. It keeps the context open during rendering, which hides the exception but allows unplanned queries, N+1 problems and longer resource use.
+- **Other threads:** `@Async` methods and new threads do not inherit the caller's persistence context, so passing them an entity with unloaded associations can fail the same way.
+
+## Example
+Assume `open-in-view=false`, and `Order.items` is a lazy `@OneToMany`.
+
+```java
+public interface OrderRepository extends JpaRepository<Order, Long> {
+    @Query("select o from Order o left join fetch o.items where o.id = :id")
+    Optional<Order> findWithItems(@Param("id") Long id);
+}
+
+@Service
+public class OrderService {
+    private final OrderRepository repo;
+
+    public OrderService(OrderRepository repo) { this.repo = repo; }
+
+    // Broken: the caller fails on order.getItems().size()
+    @Transactional(readOnly = true)
+    public Order broken(Long id) {
+        return repo.findById(id).orElseThrow();
+    }
+
+    // Fixed: fetch and map while the context is open
+    @Transactional(readOnly = true)
+    public OrderView view(Long id) {
+        Order o = repo.findWithItems(id).orElseThrow();
+        return new OrderView(o.getId(),
+            o.getItems().stream().map(Item::getName).toList());
+    }
+}
+
+record OrderView(Long id, List<String> itemNames) {}
+```
+
+The DTO carries plain data out of the transaction, so nothing is left to lazy load. `@EntityGraph(attributePaths = "items")` is an alternative to writing the fetch join.
+
+## Common mistakes
+- **Switching to `EAGER`:** It loads the data for every use case, including those that don't need it, and can still cause N+1 queries.
+- **Assuming `@Transactional` always helps:** It only helps if the access happens inside it. Self-invocation bypasses the Spring proxy, so the annotation on the called method is not applied.
+- **Enabling `hibernate.enable_lazy_load_no_trans`:** It opens temporary sessions for lazy loads, hiding poor fetch design and risking inconsistent reads.
+- **Fetch joining everything:** Joining several `List` collections can throw `MultipleBagFetchException`. Paginating with a collection fetch join can make Hibernate paginate in memory.
+- **Relying on `@BatchSize`:** It reduces the number of queries but still needs an open session.
+
+## Say it in an interview
+> "It happens when I access a lazy association after its persistence context is gone. Hibernate doesn't load the relationship up front; it gives me a proxy or a collection wrapper that queries on first use. That query needs the original session. So if my service returns an entity, the transaction ends, and then Jackson or the controller reads the collection, it fails. My fix is to decide what each use case needs and load it inside the transaction, using a fetch join or entity graph, and usually return a DTO. I avoid making everything eager, because that over-fetches. I'm also careful with open-session-in-view: it hides the error, but queries then run during response rendering, where N+1 problems are easy to miss."
+F: What does `spring.jpa.open-in-view` do and why do many teams disable it? It keeps the persistence context open for the whole web request, so lazy loading works during view rendering or serialization. Teams disable it to keep data access inside the service layer and avoid hidden queries and longer connection use.
+F: What is the difference between `persist` and `merge`? `persist` makes the new instance itself managed, while `merge` copies the given object's state onto a managed instance and returns that instance. The object passed to `merge` does not become managed.
+F: How is this related to the N+1 problem? Both come from lazy loading: inside an open context, reading a lazy association for each of N parents can issue N extra queries, while outside it the access throws. A fetch plan designed for the use case addresses both.
+---
+Q: What is the N+1 query problem?
+L: Mid
+H: One query for parents plus one per parent for lazy children.
+A:
+## Short answer
+The N+1 problem is when you run one query to load a list of N parent rows, then one more query per parent as each one's association is loaded, so 100 orders become 101 queries. It is typical of ORMs such as JPA/Hibernate. You fix it by fetching the data you need up front, with a fetch join, an entity graph, batch fetching or a DTO projection.
+
+## How it works
+- **Lazy loading**: `@OneToMany` and `@ManyToMany` are lazy by default, so the collection is a placeholder that runs a `SELECT` on first access. In a loop, that means one query per parent.
+- **Eager is not a fix**: `@ManyToOne` and `@OneToOne` are eager by default. A JPQL or derived query such as `findAll()` can still load those associations with extra selects. `EAGER` says *when* to load, not to use a join.
+- **Why it hurts**: every query costs a network round trip and holds the database connection longer. It often looks fine with 5 rows in development and is slow with 5,000.
+- **Fetch join or `@EntityGraph`**: loads parents and children in one SQL join. It suits a specific use case, but joined rows repeat the parent data.
+- **Batch fetching**: `@BatchSize` or `hibernate.default_batch_fetch_size` loads associations for many parents at once. With a batch size of 100, 100 orders take 2 queries instead of 101.
+- **DTO projection**: selects only the columns a read endpoint needs, avoiding lazy loading of entities.
+- **Detection**: log SQL with `logging.level.org.hibernate.SQL=DEBUG`, or assert query counts in integration tests.
+
+## Example
+```java
+// Problem: 1 query for orders + 1 per order for items
+List<Order> orders = repo.findAll();
+orders.forEach(o -> o.getItems().size());
+
+// Fix: declared in the repository, one query
+@Query("select o from Order o left join fetch o.items")
+List<Order> findAllWithItems();
+
+// Alternative fix
+@EntityGraph(attributePaths = "items")
+List<Order> findByStatus(String status);
+```
+`left join fetch` keeps orders that have no items. Hibernate 6 (used by Spring Boot 3) removes the duplicate parent references, so `distinct` is not needed for that.
+
+## Common mistakes
+- **Switching to `FetchType.EAGER`**: it loads the data even when unused and can still produce N+1.
+- **Paginating a collection fetch join**: Hibernate by default fetches all matching rows and paginates in memory. Page the parent IDs first and then fetch, or use batch fetching.
+- **Fetch joining two `List` collections**: Hibernate throws `MultipleBagFetchException`. Changing to `Set` removes the exception but can still produce a large Cartesian product.
+- **Relying on Open Session in View**: Spring Boot enables `spring.jpa.open-in-view` by default, so lazy queries can silently run during JSON serialization.
+
+## Say it in an interview
+> N+1 means I run one query to get a list, and then one extra query for each item to load something related. For example, I load 100 orders and then touch each order's items, which gives 101 queries. It usually comes from lazy loading inside a loop, and making the association eager doesn't reliably solve it. I first confirm it by looking at the SQL logs or counting queries in a test. Then I pick a fix based on the use case. If I need the children for this request, I use a fetch join or an entity graph. If I'm paginating or have several collections, I prefer batch fetching. For read-only screens, I often use a DTO projection. The trade-off is that one big join can return many duplicated rows, so fewer queries isn't automatically better.
+F: Does N+1 only happen with lazy loading? No. Eager associations can also trigger it, for example when a JPQL query returns entities and Hibernate then loads each eager association with a separate select.
+F: How is `LazyInitializationException` related? It occurs when an uninitialized lazy association is accessed after the persistence context has closed. Fetch what you need inside the transaction rather than relying on Open Session in View.
+F: How would you stop N+1 from coming back? Write an integration test that asserts the number of SQL statements, using Hibernate statistics or a datasource proxy, with several parent rows in the test data.
+---
+Q: How do you detect N+1 queries?
+L: Mid
+H: SQL logging, Hibernate statistics, a query-counting datasource proxy or tests.
+A:
+## Short answer
+I look at how many SQL statements one use case actually runs, using Hibernate SQL logging, Hibernate statistics or a datasource proxy. The telltale sign is one query for a list followed by the same query repeated with different bind values, so the count grows with the number of rows. To stop it coming back, I add an integration test that asserts the statement count.
+
+## How it works
+- **The signature:** one query loads N parents, then accessing a lazy association on each fires another query, giving up to 1 + N. Eager associations can do the same when a JPQL query doesn't fetch them explicitly.
+- **SQL logging:** set `logging.level.org.hibernate.SQL=DEBUG` and look for repeated `select` statements. In Hibernate 6, `org.hibernate.orm.jdbc.bind=TRACE` also shows bind values. It is good for local debugging, but noisy.
+- **Hibernate statistics:** `hibernate.generate_statistics=true` reports statement counts and timings per session. The `Statistics` API exposes counters you can assert on, such as `getPrepareStatementCount()`.
+- **Datasource proxy:** tools such as datasource-proxy or p6spy intercept JDBC calls, so they also see SQL from `JdbcTemplate` and other non-Hibernate code. datasource-proxy can count queries for test assertions.
+- **Production signals:** APM or distributed tracing can show one request with many near-identical database spans. Each query may be fast, so a slow-query log can miss the problem entirely.
+- **Realistic data:** with one row, 1 + N is just two queries and looks harmless. Seed several parents with *different* related rows, because an already loaded entity is served from the persistence context without another query.
+
+## Example
+```java
+@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
+class OrderQueryCountTest {
+    @Autowired OrderService service;
+    @Autowired EntityManagerFactory emf;
+
+    @Test
+    void listsOrdersInOneQuery() {
+        // Given: 10 committed orders, each with a different customer
+        Statistics stats = emf.unwrap(SessionFactory.class).getStatistics();
+        stats.clear();
+
+        service.listOrders(); // maps each order's customer name to a DTO
+
+        assertThat(stats.getPrepareStatementCount()).isEqualTo(1);
+    }
+}
+```
+With lazy loading and no fetch plan, this would count 11 statements. A `join fetch` or `@EntityGraph` brings it to 1. The statistics are shared by the whole `SessionFactory`, so concurrent database work can distort the count.
+
+## Common mistakes
+- **Making the test `@Transactional` and seeding in the same persistence context:** entities are already cached, so the lazy queries never fire and the test passes falsely. Commit the data first, or flush and clear.
+- **Assuming `FetchType.EAGER` fixes it:** it changes when data is loaded, not necessarily how many queries run.
+- **Checking only repository methods:** the extra queries often fire later, in a mapper or during JSON serialization.
+- **Expecting batch fetching to give one query:** `@BatchSize` or `hibernate.default_batch_fetch_size` reduces N extra queries to roughly N divided by the batch size, so set the assertion accordingly.
+
+## Say it in an interview
+> N+1 is when I run one query to load a list and then one more for each row, usually through a lazy association. I detect it by counting statements per use case. Locally I turn on Hibernate SQL logging or statistics and look for the same select repeating with different ids. A datasource proxy does the same at JDBC level, and in production, tracing shows one request with lots of tiny database calls. Then I lock it down with an integration test: seed, say, ten orders with different customers, call the service, and assert the query count. Without a fetch plan I'd see eleven; with a join fetch, one. The trap is a transactional test where everything is already cached, so the problem stays hidden.
+F: How do you fix an N+1 once you find it? Fetch what the use case needs with `join fetch`, `@EntityGraph` or a DTO projection, or use batch fetching to cut the number of round trips.
+F: What goes wrong if you join fetch a collection and paginate? Hibernate typically applies the pagination in memory and logs a warning; a common fix is to page the parent ids first, then fetch those parents with their collections in a second query.
+F: Does `findById` on an entity with an eager association cause N+1? Usually not for a single entity, since Hibernate can load the association with a join; the typical problem is a JPQL or derived query returning many rows, followed by secondary selects.
+---
+Q: How do you fix N+1 queries?
+L: Mid
+H: Fetch joins, entity graphs, batch fetching, or DTO projections.
+A:
+## Short answer
+Keep associations `LAZY` and load what each use case needs: a fetch join or `@EntityGraph` for one association, batch fetching for several collections or paged lists, and a DTO projection for read-only endpoints. N+1 means one query loads N parent rows and then further queries load their associations one at a time. I confirm the fix by checking the SQL and query count.
+
+## How it works
+
+| Fix | What it does | Watch out for |
+|---|---|---|
+| **Fetch join** (`join fetch`) | Loads parents and children in one query | Row multiplication, pagination |
+| **`@EntityGraph`** | Declares the fetch plan on a repository method | Same limits as a collection fetch join |
+| **Batch fetching** (`@BatchSize`, `hibernate.default_batch_fetch_size`) | Loads lazy associations for many parents using `IN` or an array parameter | A few queries: for one collection, about 1 + ceil(N / size) |
+| **DTO projection** (constructor expression or interface) | Selects only the required columns | No dirty checking; nested data needs extra mapping |
+| **Two-step query** | Pages parent IDs, then fetches those parents with children | Repeat the sort in the second query |
+
+- **Why pagination breaks:** a collection join returns one row per child, so a SQL limit would count children, not parents. Hibernate instead reads all matching rows and pages **in memory**, logging a warning. Set `hibernate.query.fail_on_pagination_over_collection_fetch=true` to fail instead.
+- **Several collections:** joining them produces a cartesian product (10 items × 5 payments = 50 rows per order). Fetching multiple `List` bags throws `MultipleBagFetchException`; switching to `Set` removes the exception, not the row explosion.
+- **Detection:** log `org.hibernate.SQL` in development and assert query counts in tests, for example with Hibernate statistics.
+
+## Example
+```java
+@Query("select o.id from Order o where o.status = :status")
+Page<Long> findIds(Status status, Pageable pageable);
+
+@Query("""
+       select o from Order o left join fetch o.items
+       where o.id in :ids order by o.createdAt desc, o.id desc
+       """)
+List<Order> findWithItems(List<Long> ids);
+```
+Request the first query sorted by `createdAt` and `id`, both descending, then pass its IDs to the second. `left join fetch` keeps orders that have no items.
+
+## Common mistakes
+- **Making everything `EAGER`:** it fetches unneeded data, and JPQL queries can still issue extra selects for eager associations.
+- **Forgetting JPA defaults:** `@ManyToOne` and `@OneToOne` are `EAGER` unless you set `fetch = FetchType.LAZY`.
+- **Assuming `@EntityGraph` makes paging safe:** graphing a collection has the same in-memory pagination problem.
+- **Adding `distinct` for duplicate parents:** Hibernate 6 (Spring Boot 3) already removes duplicate parent entities from fetch-join results. It does not reduce the rows the database returns.
+
+## Say it in an interview
+> N+1 is when I run one query for a list, say 100 orders, and then Hibernate runs another query for each order's items, so 101 queries. I first confirm it in the SQL logs. I keep associations lazy and choose the fetch plan per use case. For a single collection without pagination, I use a fetch join or an entity graph. With pagination, a collection join is risky because Hibernate pages in memory, so I either enable batch fetching or page the IDs first and then fetch those orders with their items. For read-only screens, I often use a DTO projection to select just the columns I need. Finally, I add a query-count test so the problem doesn't come back.
+F: Why does join fetch with pagination cause trouble? The join returns multiple rows per parent, so database limits don't correspond to parent counts. For collection fetches, Hibernate applies the page in memory, which can load a very large result set.
+F: When would you choose a DTO projection over an entity? Choose it for read-only views such as lists and reports that need a few columns. Use entities when you need to change state and rely on dirty checking or domain behavior.
+F: Does batch fetching work with pagination? Yes. The parent query is paged in the database, and lazy collections are then loaded in groups when accessed within an open persistence context.
+---
+Q: What is transaction propagation?
+L: Senior
+H: It decides whether a method joins, creates or suspends a transaction; REQUIRED is the default.
+A:
+## Short answer
+Transaction propagation defines what a transactional method does when it is called with or without a transaction already active: join it, suspend it, nest inside it, or fail. In Spring you set it with `@Transactional(propagation = ...)`, and the default is `REQUIRED`. It is different from isolation, which controls what concurrent transactions can see of each other.
+
+## How it works
+
+| Propagation | Transaction exists | No transaction |
+|---|---|---|
+| `REQUIRED` (default) | Join it | Start one |
+| `REQUIRES_NEW` | Suspend it, start an independent one | Start one |
+| `NESTED` | Create a savepoint inside it | Start one |
+| `SUPPORTS` | Join it | Run without |
+| `NOT_SUPPORTED` | Suspend it, run without | Run without |
+| `MANDATORY` | Join it | Throw |
+| `NEVER` | Throw | Run without |
+
+- **Proxy-based:** Spring's interceptor applies these rules when a call goes through the proxy. With default proxy mode, `this.otherMethod()` bypasses it, so the inner setting is ignored.
+- **Logical vs physical:** `REQUIRED` methods share one physical transaction. If an inner one marks it rollback-only and the caller swallows the exception, the outer commit fails with `UnexpectedRollbackException`.
+- **Independence:** `REQUIRES_NEW` commits or rolls back on its own. The outer transaction keeps its connection while suspended, so a second connection is needed.
+- **Savepoints:** `NESTED` can roll back just the inner work, but it still commits only with the outer transaction. It relies on JDBC savepoints: it works with `JdbcTransactionManager` or `DataSourceTransactionManager`, while `JpaTransactionManager` disallows it by default and savepoints do not roll back JPA's in-memory state.
+
+## Example
+```java
+@Service
+class AuditService {
+    private final AuditRepository repo;
+    AuditService(AuditRepository repo) { this.repo = repo; }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void record(String event) { repo.save(new AuditEntry(event)); }
+}
+
+@Service
+class OrderService {
+    private final AuditService audit;
+    OrderService(AuditService audit) { this.audit = audit; }
+
+    @Transactional
+    public void place(Order order) {
+        audit.record("order attempted");
+        throw new IllegalStateException("payment failed");
+    }
+}
+```
+The audit row stays committed although `place` rolls back. `AuditService` is a separate bean, so the call goes through its proxy.
+
+## Common mistakes
+- **Self-invocation:** calling a `REQUIRES_NEW` method in the same class does not start a new transaction.
+- **Catching the inner exception:** with `REQUIRED`, this does not rescue a transaction already marked rollback-only.
+- **Overusing `REQUIRES_NEW`:** under load, threads can each hold one connection while waiting for another, exhausting the pool.
+- **Treating `NESTED` as `REQUIRES_NEW`:** an outer rollback also discards the nested work.
+- **Assuming every exception rolls back:** by default only `RuntimeException` and `Error` do; checked exceptions need `rollbackFor`.
+
+## Say it in an interview
+> Propagation decides how a transactional method behaves relative to a transaction that may already be running. The default in Spring is REQUIRED, which joins the existing transaction or starts one, so everything commits or rolls back together. REQUIRES_NEW suspends the current transaction and runs an independent one. I'd use it for an audit record that must survive even if the business operation fails. NESTED is different: it uses a savepoint, so I can undo part of the work, but nothing is committed until the outer transaction commits. The others either make the transaction optional, forbid it, or require it. Two things I watch for are self-invocation, which skips the Spring proxy, and REQUIRES_NEW taking a second database connection, which can exhaust the pool.
+F: What causes `UnexpectedRollbackException`? An inner participant in a shared transaction marks it rollback-only, and the outer code then tries to commit, typically after catching the inner exception. Spring rolls back and throws to signal that the commit did not happen.
+F: How does `REQUIRES_NEW` differ from `NESTED`? `REQUIRES_NEW` is a separate physical transaction that can commit even if the outer one later rolls back. `NESTED` is a savepoint in the same transaction, so its work is lost if the outer one rolls back.
+F: Why might `@Transactional(propagation = REQUIRES_NEW)` appear to do nothing? The method was probably called from within the same class, bypassing the proxy. Move it to another bean or use `TransactionTemplate` with the required propagation.
+---
+Q: What are the transaction isolation levels?
+L: Senior
+H: Read uncommitted, read committed, repeatable read and serializable, each preventing more anomalies.
+A:
+## Short answer
+Isolation levels control which effects of concurrent transactions your transaction can see. The SQL standard defines four, from weakest to strongest: READ UNCOMMITTED, READ COMMITTED, REPEATABLE READ and SERIALIZABLE. Stronger levels prevent more anomalies but cause more blocking or more aborted transactions, and actual behaviour differs between databases.
+
+## How it works
+The standard defines the levels by the anomalies they allow:
+
+| Level | Dirty read | Non-repeatable read | Phantom |
+|---|---|---|---|
+| READ_UNCOMMITTED | possible | possible | possible |
+| READ_COMMITTED | prevented | possible | possible |
+| REPEATABLE_READ | prevented | prevented | possible (prevented in PostgreSQL) |
+| SERIALIZABLE | prevented | prevented | prevented |
+
+- **Anomalies**: a dirty read sees uncommitted data; a non-repeatable read gets a different value for the same row; a phantom is a changed set of rows for the same query.
+- **Defaults**: PostgreSQL, Oracle and SQL Server use READ COMMITTED; MySQL InnoDB uses REPEATABLE READ.
+- **MVCC snapshots**: in PostgreSQL, READ COMMITTED takes a new snapshot per statement, while REPEATABLE READ keeps one for the transaction, so plain reads stay stable without blocking writers.
+- **Vendor differences**: PostgreSQL treats READ UNCOMMITTED as READ COMMITTED. Oracle offers READ COMMITTED and SERIALIZABLE, and its SERIALIZABLE is snapshot isolation, which still allows write skew.
+- **InnoDB locking**: plain reads use a snapshot, but locking reads and writes see the latest committed rows. Next-key locks on locking reads block many phantom inserts.
+- **Serializable cost**: PostgreSQL detects dangerous dependencies and aborts a transaction with SQLSTATE `40001`, so retry the whole transaction. InnoDB relies more on shared locks, which can increase blocking and deadlocks.
+- **Spring**: use `@Transactional(isolation = Isolation.REPEATABLE_READ)`. By default, the setting is ignored when the method joins an existing transaction.
+
+## Example
+A lost update at READ COMMITTED, starting with `balance = 100`:
+
+```sql
+/* T1 */ BEGIN;
+/* T1 */ SELECT balance FROM account WHERE id = 1;    -- 100
+/* T2 */ BEGIN;
+/* T2 */ SELECT balance FROM account WHERE id = 1;    -- 100
+/* T1 */ UPDATE account SET balance = 70 WHERE id = 1; -- 100 - 30
+/* T1 */ COMMIT;
+/* T2 */ UPDATE account SET balance = 50 WHERE id = 1; -- 100 - 50
+/* T2 */ COMMIT;                                       -- T1's change is lost
+```
+
+The balance should be 20, not 50. Fix it with `SET balance = balance - 50`, `SELECT ... FOR UPDATE`, or a version column. PostgreSQL REPEATABLE READ would instead abort T2's update.
+
+## Common mistakes
+- Assuming the same level name means the same guarantees in every database.
+- Believing REPEATABLE READ always stops lost updates. In InnoDB, a plain read followed by a write of a computed value can still lose one.
+- Using SERIALIZABLE without retry logic. Retries must start a new transaction.
+- Thinking SERIALIZABLE runs transactions one at a time. It only guarantees a result equivalent to some serial order.
+
+## Say it in an interview
+> Isolation levels define how much concurrent transactions can affect each other. There are four. Read uncommitted allows dirty reads. Read committed prevents those, but reading the same row twice can give different values. Repeatable read keeps rows I've read stable, although the standard still allows phantoms. Serializable makes the outcome equivalent to running transactions one after another. PostgreSQL and Oracle default to read committed, while MySQL InnoDB defaults to repeatable read. The trade-off is consistency against concurrency. I usually keep the default and protect critical updates, like an account balance, with an atomic update, a row lock or optimistic versioning. If I use serializable, I also add retries, because the database may abort a transaction.
+F: What is write skew? Two transactions read overlapping data, then update different rows and together break a rule, such as both on-call doctors going off duty. SERIALIZABLE in PostgreSQL prevents it, as can explicitly locking the rows the decision depends on.
+F: How do optimistic and pessimistic locking differ? Optimistic locking checks a version at write time (JPA `@Version`) and fails on conflict. Pessimistic locking takes a database lock up front, such as with `SELECT ... FOR UPDATE`, so competing writers wait.
+F: Where should retry logic go for a serialization failure? Outside the `@Transactional` boundary, so each attempt gets a new transaction. In Spring you can retry on `ConcurrencyFailureException`, with a limited number of attempts and backoff.
+---
+Q: When does @Transactional roll back?
+L: Senior
+H: On unchecked exceptions by default; use rollbackFor for checked ones.
+A:
+## Short answer
+By default, Spring rolls back when a `RuntimeException` or `Error` propagates out of a `@Transactional` method, and commits when a checked exception propagates. You can change this with `rollbackFor` and `noRollbackFor`. A transaction also rolls back if it has been marked rollback-only, even when the caller catches the original exception.
+
+## How it works
+- **Proxy interception:** Spring wraps the bean in a proxy whose transaction interceptor starts the transaction, calls your method, then commits or rolls back. It only reacts to exceptions that pass through it.
+- **Default rule:** `RuntimeException` and `Error` trigger rollback. Checked exceptions such as `IOException` commit, a convention inherited from EJB that treats them as expected business outcomes.
+- **Custom rules:** `rollbackFor = Exception.class` includes checked exceptions, and `noRollbackFor` excludes specific types. Since Spring 6.2, `@EnableTransactionManagement(rollbackOn = RollbackOn.ALL_EXCEPTIONS)` can change the default globally.
+- **Swallowed exceptions:** if you catch an exception inside the method and don't rethrow, the interceptor sees a normal return and tries to commit. To force rollback, call `TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()`.
+- **Shared `REQUIRED` transaction:** an inner proxied method joins the outer physical transaction. If an exception matching its rollback rules leaves it, it marks that transaction rollback-only. If the outer method catches it and returns normally, the commit fails with `UnexpectedRollbackException`.
+- **Independent or partial rollback:** `REQUIRES_NEW` suspends the outer transaction and uses a separate one, typically needing a second connection. `NESTED` uses a savepoint, if the transaction manager supports it.
+- **When there is no interception:** in the default proxy mode, self-invocation (`this.save()`) bypasses the annotation. Private and `final` methods are not intercepted by class-based proxies.
+
+## Example
+```java
+@Service
+class OrderService {
+    private final OrderRepository orders;
+
+    OrderService(OrderRepository orders) {
+        this.orders = orders;
+    }
+
+    @Transactional
+    public void placeDefault(Order order) throws IOException {
+        orders.save(order);
+        throw new IOException("export failed"); // commits
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void placeStrict(Order order) throws IOException {
+        orders.save(order);
+        throw new IOException("export failed"); // rolls back
+    }
+}
+```
+Both callers receive the `IOException`, but only `placeDefault` keeps the order. The exception reaching the caller does not tell you whether the data was rolled back.
+
+## Common mistakes
+- **"Any exception rolls back":** checked exceptions commit under the default rules.
+- **"Catching the inner exception saves the outer work":** with a shared `REQUIRED` transaction it is already rollback-only, so all of it is rolled back.
+- **Catching and only logging:** if nothing marked the transaction rollback-only, partial changes may be committed.
+- **Calling a `@Transactional` method from the same class:** the inner annotation's propagation and rollback rules are ignored in proxy mode.
+- **Expecting rollback to undo everything:** sent emails, HTTP calls and published messages outside the transaction stay done.
+
+## Say it in an interview
+> By default, Spring rolls back on unchecked exceptions and errors, but commits on checked exceptions. If I want checked exceptions to roll back too, I set `rollbackFor = Exception.class`. The important detail is that this is done by a proxy, so the exception has to leave the method through that proxy. If I catch it and swallow it, Spring will try to commit. Self-invocation also skips the annotation. Another trap is nested service calls with the default `REQUIRED` propagation. Both methods share one transaction, so if the inner one throws a runtime exception, the transaction is marked rollback-only. Even if the outer method catches it, the commit fails with `UnexpectedRollbackException`. If the inner work really must succeed or fail independently, such as an audit record, I consider `REQUIRES_NEW`, remembering that it usually takes a second connection.
+F: How would you keep an audit record when the main transaction rolls back? Put the audit write in a separate bean method with `REQUIRES_NEW`, so it commits independently. Handle its exceptions deliberately and size the connection pool for the extra connection.
+F: What is the difference between `REQUIRES_NEW` and `NESTED`? `REQUIRES_NEW` creates an independent physical transaction whose commit survives an outer rollback. `NESTED` is a savepoint inside the same transaction, so it can roll back alone but is lost if the outer transaction rolls back.
+F: Does a test annotated with `@Transactional` commit its changes? No, the Spring TestContext framework rolls back test-managed transactions by default unless you use `@Commit` or `@Rollback(false)`. Work done in other threads or in `REQUIRES_NEW` transactions is not undone by that rollback.
+---
+Q: What are transaction best practices?
+L: Senior
+H: Keep transactions short, on the service layer, with optimistic locking where needed.
+A:
+## Short answer
+Keep transactions short and put the boundary on the service method that represents one business operation. Keep slow remote calls outside it, know the rollback rules, and protect concurrent updates with locking or atomic SQL. In Spring, remember that `@Transactional` normally works through a proxy, so how a method is called matters.
+
+## How it works
+- **Service-layer boundary**: one use case often touches several repositories, and they must commit or roll back together. Controllers are too wide, and single repository calls are too narrow.
+- **Short duration**: a transaction holds a pooled connection and possibly row locks. A slow HTTP call inside it can cause lock waits and pool exhaustion, and a rollback cannot undo the remote effect.
+- **Rollback rules**: by default Spring rolls back on `RuntimeException` and `Error`, but **commits on checked exceptions**. Use `rollbackFor` when that is wrong.
+- **Propagation**: `REQUIRED` (the default) joins the existing transaction. `REQUIRES_NEW` suspends it and, with JDBC or JPA, needs a second connection, which can exhaust the pool under load.
+- **Concurrency**: `@Version` (optimistic locking) detects lost updates and suits rare conflicts; retry in a new transaction. For hot rows, consider `SELECT ... FOR UPDATE` or an atomic `UPDATE`.
+- **Read-only queries**: `readOnly = true` is an optimisation hint. With Hibernate it avoids automatic flushing and dirty-checking overhead, but it is not a reliable write guard.
+- **Side effects**: `@TransactionalEventListener` runs after commit by default, but a crash can lose the event. Use a transactional outbox when delivery must be reliable.
+
+## Example
+```java
+// tx is a TransactionTemplate; this method is not @Transactional
+public void checkout(long orderId, String idempotencyKey) {
+    PaymentRequest request = tx.execute(status -> {
+        Order order = orders.findById(orderId).orElseThrow();
+        order.markPaymentPending();
+        return order.toPaymentRequest();
+    });
+
+    PaymentResult result = gateway.charge(request, idempotencyKey);
+
+    tx.executeWithoutResult(status ->
+        orders.findById(orderId).orElseThrow().apply(result));
+}
+```
+The remote call sits between two short transactions. A failure after charging leaves the order pending, so you need reconciliation and a stable idempotency key.
+
+## Common mistakes
+- **Self-invocation**: calling a `@Transactional` method through `this` bypasses the proxy, so its transaction settings are not applied.
+- **Private methods**: proxy-based `@Transactional` does not apply to them.
+- **Catching an inner failure**: if a participating `REQUIRED` method throws a rollback-triggering exception through its proxy, catching it outside does not save the transaction. Commit fails with `UnexpectedRollbackException`.
+- **Assuming `@Transactional` prevents races**: isolation defaults depend on the database, and read-then-write logic can still lose updates.
+
+## Say it in an interview
+> I put the transaction boundary on the service method, around one business operation, and keep it short because it holds a database connection and maybe locks. I avoid remote calls inside it, since they are slow and can't be rolled back. In Spring, I remember that runtime exceptions roll back by default but checked exceptions don't, and that self-invocation bypasses the proxy. For concurrent edits I usually use optimistic locking with `@Version` and retry in a fresh transaction. If conflicts are frequent, I consider a pessimistic lock or an atomic update. For example, in checkout I save a pending order, commit, call the payment gateway with an idempotency key, then record the result in a second transaction.
+F: What is optimistic versus pessimistic locking? Optimistic locking checks a version when writing and fails if another transaction changed the row. Pessimistic locking takes a database lock when reading, so competing writers wait or fail until the transaction ends.
+F: What happens if the inner REQUIRED method throws and the outer catches it? For a rollback-triggering exception crossing the inner proxy, the shared transaction is marked rollback-only by default. When the outer method tries to commit, Spring throws `UnexpectedRollbackException`.
+F: When would you use REQUIRES_NEW? Use it when work must commit independently of the caller, such as recording an audit entry for a failed attempt. It must be invoked through a proxy, and the pool needs room for the extra connection.

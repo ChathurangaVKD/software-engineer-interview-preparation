@@ -1,0 +1,429 @@
+Q: How is the JVM heap organised?
+L: Senior
+H: Young generation (eden plus survivors), old generation, and metaspace outside the heap.
+A:
+## Short answer
+The heap holds objects and arrays, and HotSpot's generational collectors split it by age because most objects die young. New objects go into the young generation (eden plus survivor spaces), which is collected often and cheaply. Objects that live long enough are promoted to the old generation. Class metadata, thread stacks and direct buffers live outside the heap.
+
+## How it works
+- **Eden:** most new objects are allocated here. Each thread gets its own TLAB (thread-local allocation buffer), so allocation is usually just a pointer bump without locking.
+- **Survivor spaces:** a young GC copies live objects from eden and the occupied survivor space into an empty one and increases their age. The cost depends mainly on what survives, so dead objects are nearly free.
+- **Promotion:** objects reaching the tenuring threshold (at most 15) move to the old generation. If survivor space is too small, they can be promoted early, filling the old generation faster.
+- **Old generation:** holds long-lived data such as caches. It is collected less often, and its work is costlier because much more is live.
+- **Cross-generation references:** card tables and, in G1, remembered sets track references from old to young, so a young GC need not scan the whole old generation.
+- **G1 regions:** G1, the usual default in Java 21 (server-class machines), divides the heap into equal regions. Eden, survivor and old are roles given to regions, not fixed contiguous blocks, and young size adapts to the pause target.
+- **Humongous objects:** in G1, an object at least half a region in size is placed directly in contiguous humongous regions, treated as part of the old generation.
+- **Outside the heap:** Metaspace (native memory, since Java 8) stores class metadata. The string pool and static field values are **in** the heap.
+
+## Example
+```bash
+java -Xms4g -Xmx4g -XX:+UseG1GC -XX:MaxGCPauseMillis=200 \
+     -Xlog:gc*,gc+age=trace -jar app.jar
+```
+With a 4 GB maximum heap, Java 21 G1 picks 2 MB regions, so an allocation such as `new byte[1_500_000]` is humongous. The logs show region counts and the age distribution of survivors.
+
+## Common mistakes
+- **"Metaspace is part of the heap":** it is not, and `-Xmx` does not limit it. Use `-XX:MaxMetaspaceSize`.
+- **"`-Xmx` caps process memory":** stacks, direct buffers, code cache and GC structures add to it, so a container can be OOM-killed.
+- **"Every collector has the same layout":** Java 21 ZGC is non-generational unless you add `-XX:+ZGenerational`. Generational became the ZGC default in Java 23.
+- **"A minor GC has no pause":** young collections in G1, Parallel and Serial are stop-the-world.
+
+## Say it in an interview
+> The heap is where objects live, and it's organised around the idea that most objects die young. New objects are allocated in eden, usually in a per-thread buffer, so allocation is very fast. When eden fills, a young collection copies the survivors into a survivor space and ages them. Objects that survive enough collections get promoted to the old generation, which is collected less often. With G1, the usual default, these aren't fixed blocks: the heap is split into regions that take on each role, and very large objects get their own humongous regions. Metaspace and thread stacks are outside the heap. In practice, if old generation usage keeps climbing after collections, I'd suspect a leak and take a heap dump.
+F: Why are there two survivor spaces in the classic layout? Live objects are copied into the empty one, leaving eden and the source space completely free. This avoids fragmentation without a separate compaction step.
+F: What causes premature promotion, and why does it matter? A high allocation rate or survivor spaces that are too small push short-lived objects into the old generation. That leads to more frequent and more expensive old-generation collection work.
+F: Are all objects allocated on the heap? Logically yes, but the JIT can use escape analysis and scalar replacement to eliminate an allocation when the object does not escape the compiled code.
+---
+Q: Which garbage collectors exist and when do you use each?
+L: Senior
+H: Parallel for throughput, G1 as the default, ZGC or Shenandoah for low latency.
+A:
+## Short answer
+HotSpot offers Serial, Parallel, G1, ZGC, Shenandoah and the no-op Epsilon. G1 is the usual default and a good general choice, Parallel favours throughput, ZGC and Shenandoah favour very short pauses, and Serial suits small heaps or single-CPU containers. I choose by the service's latency, throughput and memory goals, then confirm with GC logs under realistic load.
+
+## How it works
+- **The trade-off:** You balance throughput, pause time and memory footprint. Concurrent collection shortens pauses, but GC threads and barriers take CPU from the application and need heap headroom.
+- **Serial** (`-XX:+UseSerialGC`): Generational, stop-the-world, one GC thread. Its low overhead suits small heaps, CLI tools and tiny containers.
+- **Parallel** (`-XX:+UseParallelGC`): Generational, stop-the-world, many GC threads. It does little concurrent work, so it suits batch jobs where total run time matters more than individual pauses.
+- **G1** (`-XX:+UseG1GC`): Generational and region-based. It marks mostly concurrently but copies objects during pauses, collecting the regions with the most garbage first to meet `-XX:MaxGCPauseMillis` (default 200 ms). This is a goal, not a guarantee.
+- **G1 as default:** Since Java 9 it is the default on "server-class" machines (at least 2 CPUs and about 2 GB of memory). In Java 21, smaller environments get Serial.
+- **ZGC** (`-XX:+UseZGC`): Marks and relocates concurrently, with pauses typically under 1 ms that do not grow with heap size. In Java 21, generational mode needs `-XX:+ZGenerational`; it became the default in 23, and non-generational mode was removed in 24.
+- **Shenandoah** (`-XX:+UseShenandoahGC`): Also compacts concurrently, targeting low-millisecond pauses. Availability depends on the JDK distribution; Oracle's builds do not include it. Its generational mode became a product feature in Java 25.
+- **Epsilon and CMS:** Epsilon (experimental) allocates but never reclaims, for benchmarks or very short-lived processes. CMS was removed in Java 14.
+
+## Example
+```bash
+java -XX:+UseZGC -XX:+ZGenerational -Xms4g -Xmx4g \
+     -Xlog:gc*:file=gc.log -jar app.jar
+```
+This is Java 21 syntax for a latency-sensitive Spring Boot service. Compare its p99 latency, CPU use and `gc.log` with a G1 run under the same load.
+
+## Common mistakes
+- **"ZGC is always better":** It can lower throughput or need more memory. If allocation outruns collection, application threads stall.
+- **"Concurrent means no pauses":** ZGC and Shenandoah still have short stop-the-world phases.
+- **Assuming G1 in containers:** With 1 CPU or little memory, the JVM may select Serial. Check the startup log.
+- **Tuning flags first:** A memory leak or excessive allocation is not fixed by switching collectors.
+
+## Say it in an interview
+> The main HotSpot collectors are Serial, Parallel, G1, ZGC and Shenandoah. Serial uses one thread, so it fits small heaps and tiny containers. Parallel stops the application but uses several threads, which is good for batch jobs where throughput matters. G1 is the default on server-class machines. It splits the heap into regions and tries to meet a pause target, so I start there for a typical Spring Boot service. If p99 latency suffers because of GC pauses, I try ZGC or Shenandoah, which do most of their work, including compaction, while the application runs. The price is some CPU and memory headroom. I don't switch on reputation: I load test, read the GC logs, and compare latency, throughput and footprint.
+F: What is the difference between a young, mixed and full GC in G1? A young collection evacuates only young regions, while a mixed one also evacuates selected old regions after concurrent marking. A full GC is a stop-the-world compaction of the whole heap and usually signals that G1 could not keep up.
+F: What is a humongous object in G1? It is an object at least half the size of a region, stored in one or more contiguous regions in the old generation. Many such allocations can waste space and trigger earlier marking cycles.
+F: Why are most collectors generational? Most objects die young, so collecting the young generation often reclaims much memory while copying only the few survivors.
+---
+Q: How do you tune garbage collection?
+L: Senior
+H: Measure with GC logs, size the heap, fix allocation hot spots, respect container limits.
+A:
+## Short answer
+I tune GC by first setting a measurable goal (for example p99 pause under 100 ms), then collecting GC logs and comparing them with it. I fix the biggest cause first, usually heap size, a leak or a high allocation rate, and only then change the collector or its flags, one at a time under realistic load.
+
+## How it works
+- **Set the goal:** Latency, throughput and memory footprint trade off against each other, so decide which one matters before changing anything.
+- **Measure:** Use `-Xlog:gc*` or JFR to see pause times, GC frequency, allocation rate, promotion rate and heap occupancy after old-generation cleanup (roughly the live set).
+- **Size the heap:** Allow the live set plus headroom. Too little causes frequent cycles and possibly full GCs. Services often set `-Xms` equal to `-Xmx` to avoid resizing.
+- **Respect container limits:** `-XX:MaxRAMPercentage` sets the maximum heap relative to the container limit (default 25%). Leave room for metaspace, thread stacks, direct buffers and other native memory, or the container can be OOM-killed.
+- **Reduce allocation:** Fewer temporary objects means fewer young collections and less premature promotion. Profile hot spots, stream large results and bound caches.
+- **Choose the collector:** G1, the usual default, balances throughput and pauses. Parallel favours throughput. ZGC targets very low pauses at some CPU and memory cost. Serial suits small heaps, and the JVM may select it automatically in small containers.
+- **Tune lightly:** With G1, start with `-XX:MaxGCPauseMillis` (default 200 ms). It is a target, not a guarantee. Avoid fixing the young generation size with `-Xmn`, which undermines that target.
+
+## Example
+```bash
+export JAVA_TOOL_OPTIONS="-XX:+UseG1GC
+  -XX:MaxRAMPercentage=70
+  -XX:MaxGCPauseMillis=100
+  -XX:+HeapDumpOnOutOfMemoryError
+  -Xlog:gc*:file=/tmp/gc.log:time,uptime,level,tags:filecount=5,filesize=20M"
+```
+In a 4 GiB container this allows a heap of about 2.8 GiB. If the live set is steadily 900 MB, that is reasonable headroom. If it keeps climbing after each old-generation cleanup, investigate a leak with a heap dump.
+
+On Java 21, generational ZGC needs `-XX:+UseZGC -XX:+ZGenerational`. It became the ZGC default in Java 23.
+
+## Common mistakes
+- **Copying flags from a blog:** Settings depend on the workload and JDK version, and can make things worse.
+- **Blaming the collector for long full GCs:** Check for a leak, an undersized heap, humongous allocations or explicit `System.gc()` calls.
+- **Ignoring humongous objects:** In G1, an object at least half a region in size is allocated directly in the old generation, in contiguous regions. Frequent large arrays waste space and can trigger extra cycles or full GCs.
+- **Looking only at average pause:** Check p99, maximum, frequency and total time spent in GC.
+
+## Say it in an interview
+> I treat GC tuning as a measurement problem. First I agree on the goal, such as a p99 pause limit or a throughput target. Then I turn on GC logs or JFR and look at pause times, frequency, allocation rate and how much heap stays live after old-generation collection. If that live set keeps growing, I suspect a leak and take a heap dump. If it's stable but collections are constant, I check heap size and allocation hot spots. In containers I set MaxRAMPercentage and leave room for native memory. I usually stay with G1 and adjust the pause target, and consider ZGC if latency is critical and I can afford the overhead. I change one thing at a time and compare under the same load.
+F: What is a stop-the-world pause and why does it exist? It is a period when all application threads are paused at a safepoint, so the JVM can do work such as finding roots or moving objects without the application changing them underneath. Concurrent collectors like ZGC shorten these pauses but do not eliminate them.
+F: What is the difference between minor, major and full GC? A minor (young) GC collects only the young generation, while "major" loosely means collecting the old generation and is not precisely defined. A full GC collects the whole heap, usually with a long pause in G1; G1's mixed collections instead reclaim the young generation plus selected old regions.
+F: How do you tell a memory leak from an undersized heap? Watch the heap remaining after old-generation or full collections under steady load: continual growth suggests a leak, while a stable but high level suggests the heap is too small for the live set. Compare heap dumps to find what is retaining the objects.
+---
+Q: What are the phases of class loading?
+L: Senior
+H: Loading, linking (verify, prepare, resolve) and initialisation.
+A:
+## Short answer
+A class goes through three phases: **loading**, **linking** (verification, preparation, resolution) and **initialisation**. Loading turns bytes into a `Class` object, linking makes it safe and ready for the JVM to use, and initialisation runs the static initialisers. It happens on demand, and initialisation runs at most once per class per class loader.
+
+## How it works
+- **Loading:** a `ClassLoader` finds the binary form (from a JAR, a module or generated bytes) and the JVM creates a `Class` object from it.
+- **Delegation:** by default a loader asks its parent first: bootstrap, then platform, then application (Java 9+). This stops application code replacing core classes such as `java.lang.String`. Custom loaders, such as those in servlet containers, can change the order.
+- **Verification:** checks that the bytecode is structurally valid and type safe, so a malformed class cannot break JVM guarantees. Failure throws `VerifyError`.
+- **Preparation:** allocates static fields and gives them default values (`0`, `false`, `null`). No Java code runs yet.
+- **Resolution:** turns symbolic references in the constant pool into direct references. HotSpot typically does this lazily, on first use, so it can happen after initialisation.
+- **Initialisation:** runs static field assignments and `static` blocks in source order. The superclass goes first. Superinterfaces are initialised with it only if they declare default methods.
+- **Triggers:** `new`, calling a static method, reading or writing a non-constant static field, reflective use such as one-argument `Class.forName`, initialising a subclass, or being the main class.
+- **Thread safety:** the JVM locks during initialisation, so other threads wait. The lazy holder singleton idiom relies on this.
+
+## Example
+```java
+class Config {
+    static final int MAX = 10;     // compile-time constant
+    static Integer timeout = 5;    // not a constant
+    static { System.out.println("init"); }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        System.out.println(Config.MAX);      // 10
+        Class<?> type = Config.class;
+        System.out.println("no init yet");   // no init yet
+        System.out.println(Config.timeout);  // init, then 5
+    }
+}
+```
+`MAX` is inlined by the compiler, and a class literal does not initialise. The first read of `timeout` does.
+
+## Common mistakes
+- **"Loading runs static blocks":** they run at initialisation. `ClassLoader.loadClass` does not initialise the class.
+- **"Every `static final` is a constant":** only primitives and `String`s set from constant expressions are. `static final Integer X = 5` triggers initialisation.
+- **"A failed initialisation is retried":** the first failure usually surfaces as `ExceptionInInitializerError`. Later uses in the same loader throw `NoClassDefFoundError`.
+- **"The class name alone identifies a class":** identity is the name plus the defining loader, so two copies can cause a `ClassCastException`.
+
+## Say it in an interview
+> Class loading has three phases. First is loading, where a class loader finds the bytecode and the JVM creates a `Class` object. Loaders normally delegate to their parent first, which protects core classes. Second is linking, which has three steps: verification checks the bytecode is safe, preparation gives static fields their default values, and resolution turns symbolic references into direct ones, often lazily. Third is initialisation, where static assignments and static blocks run, parent class first. This happens only on first active use, such as creating an instance or calling a static method. The JVM makes it thread safe and does it once per class loader, which is why the holder idiom works for lazy singletons. One catch is that reading a compile-time constant doesn't initialise the class.
+F: What is the difference between `ClassNotFoundException` and `NoClassDefFoundError`? `ClassNotFoundException` is a checked exception thrown when explicit loading by name, such as `Class.forName`, cannot find the class. `NoClassDefFoundError` is an error raised when the JVM cannot provide a class definition it needs, for example a missing runtime dependency or an earlier failed initialisation.
+F: How do `Class.forName` and `ClassLoader.loadClass` differ? One-argument `Class.forName` uses the caller's class loader and initialises the class. `loadClass` loads it without initialising it.
+F: Why is the lazy holder singleton thread safe without `synchronized`? The nested holder class is initialised only when first accessed, and the JVM's class initialisation lock ensures the instance is created once and safely published.
+---
+Q: What are the built-in class loaders?
+L: Senior
+H: Bootstrap, platform and application loaders.
+A:
+## Short answer
+Since Java 9, the JDK has three built-in class loaders: **Bootstrap** (core classes such as `java.base`), **Platform** (other Java SE and JDK modules) and **Application**, also called system (your classpath and module path). They form a parent chain, and by default a loader asks its parent to load a class before trying itself.
+
+## How it works
+- **Bootstrap loader:** built into the JVM. It loads `java.base` and a few other core modules, such as `java.logging`. Java code sees it as `null`.
+- **Platform loader:** loads other platform modules, such as `java.sql`. It replaced the Extension loader in Java 9, when the `lib/ext` mechanism was removed. Get it with `ClassLoader.getPlatformClassLoader()`.
+- **Application loader:** loads your code and dependencies from the classpath or module path. It is normally returned by `ClassLoader.getSystemClassLoader()` and is the usual parent of custom loaders.
+- **Parent delegation:** a request goes from Application to Platform to Bootstrap, and a child searches only if its parents cannot supply the class. This avoids duplicate loading and stops a classpath class from replacing `java.lang.String`.
+- **Module-aware delegation:** since Java 9, built-in loaders can delegate directly to whichever built-in loader owns a named module, so it is not always strictly upward.
+- **Class identity:** a runtime class is identified by its binary name **and** defining loader. The same `.class` file defined by two loaders gives two incompatible types.
+
+## Example
+```java
+public class Loaders {
+    public static void main(String[] args) {
+        System.out.println(String.class.getClassLoader());
+        System.out.println(java.sql.Connection.class.getClassLoader().getName());
+        System.out.println(Loaders.class.getClassLoader().getName());
+    }
+}
+```
+Compiled and run from the classpath with default settings, this prints `null`, `platform`, `app`. The `null` means Bootstrap, not "not loaded".
+
+## Common mistakes
+- **Naming the Extension loader as current:** that is Java 8 and earlier.
+- **Assuming all JDK classes come from Bootstrap:** `java.sql.Connection` comes from the Platform loader.
+- **Casting the Application loader to `URLClassLoader`:** this worked in Java 8 on the standard JDK, but throws `ClassCastException` since Java 9.
+- **Thinking these are the only loaders:** frameworks and servers add their own. A Spring Boot executable JAR uses one to read nested JARs, and Tomcat creates one per web application.
+
+## Say it in an interview
+> Java has three built-in class loaders. Bootstrap is part of the JVM and loads the core classes, mainly `java.base`, and it shows up as `null` in Java code. The Platform loader loads other JDK modules, such as `java.sql`; it replaced the old Extension loader in Java 9. The Application loader loads my own classes and libraries from the classpath or module path. They work by parent delegation: before loading a class itself, a loader asks its parent. That prevents duplicates and stops someone from replacing core classes like `String`. One thing I keep in mind is that class identity includes the defining loader, so the same class loaded by two custom loaders can cause a surprising `ClassCastException`.
+F: Why does `String.class.getClassLoader()` return `null`? `String` is loaded by the Bootstrap loader, which is part of the JVM and is conventionally represented as `null` in the Java API.
+F: What is the difference between `ClassNotFoundException` and `NoClassDefFoundError`? The first is a checked exception thrown when explicit loading by name, such as `Class.forName`, cannot find the class. The second is an error raised when the JVM cannot obtain a needed class definition, for example a dependency missing at runtime or a class whose static initialization failed earlier.
+F: Why does the thread context class loader exist? It lets code loaded by a parent loader, such as `ServiceLoader` used by JDK APIs, find implementations visible only to a child loader, such as the application's.
+---
+Q: What is parent delegation and why does it matter?
+L: Senior
+H: A loader asks its parent first, which protects core classes and defines type identity.
+A:
+## Short answer
+Parent delegation means a class loader asks its parent to load a class first, and only tries to load it itself if the parent cannot. It protects core JDK classes from being replaced and ensures that loaders sharing a parent also share that parent's classes. It matters in practice because a class's runtime identity is its **fully qualified name plus its defining loader**.
+
+## How it works
+- **The hierarchy (Java 9+):** bootstrap → platform → application (system) loader, with any custom loaders usually below the application loader.
+- **The algorithm:** `loadClass(name)` checks whether the class is already loaded, then delegates to the parent (or bootstrap), and only on failure calls `findClass`. Custom loaders should normally override `findClass`, so delegation stays intact.
+- **Security:** your own `java.lang.String` on the classpath is ignored because bootstrap supplies the real one first. Even a loader that skips delegation cannot define classes in `java.*` packages; it gets a `SecurityException`.
+- **Type consistency:** shared types resolve to one `Class` object through the common parent. Sibling loaders can still each load their own copy, so the same class from two loaders is two incompatible types and casting between them throws `ClassCastException`.
+- **Visibility is one-way:** a child can see its parent's classes, but not the reverse. JDK APIs that must find application implementations (JDBC drivers, `ServiceLoader`) therefore often use the thread context class loader.
+- **Modules:** since Java 9, the built-in loaders can delegate directly to the loader that owns a module's package, so the chain is not strictly parent-first.
+- **Deliberate exceptions:** servlet containers such as Tomcat load web app classes child-first by default (but not Java SE classes), so each app can ship its own library versions.
+
+## Example
+```java
+public class Loaders {
+    public static void main(String[] args) {
+        System.out.println(String.class.getClassLoader());
+        System.out.println(java.sql.Connection.class.getClassLoader());
+        System.out.println(Loaders.class.getClassLoader());
+    }
+}
+```
+The output shows `null` (which represents bootstrap), then the platform loader, then the application loader.
+
+## Common mistakes
+- **"A class is loaded only once per JVM."** It is once per defining loader, so static fields are also duplicated across loaders.
+- **Confusing the two failures.** `ClassNotFoundException` is a checked exception from loading by name, such as `Class.forName`. `NoClassDefFoundError` is an error raised when the JVM cannot get a required class definition, typically because it was present at compile time but is missing at runtime, or its initialisation failed earlier.
+- **Ignoring loader leaks.** A long-lived reference (a thread, `ThreadLocal` value or static cache) to an object from a redeployed app keeps its loader and all its classes alive, eventually exhausting Metaspace or heap.
+- **Thinking loading runs static blocks.** `loadClass` does not initialise the class.
+
+## Say it in an interview
+> Parent delegation is the rule that a class loader asks its parent before loading a class itself. In modern Java the chain is bootstrap, platform, then application loader. It checks whether the class is already loaded, delegates upwards, and only if the parents can't find it does it load it. The main benefit is safety: I can't replace `java.lang.String` with my own version. It also keeps shared types consistent. The catch is that class identity is the name plus the loader. So if two sibling plugins each load the same class, passing an object between them can throw a `ClassCastException`. The fix is to put the shared interface in a common parent. Containers like Tomcat intentionally load application classes child-first, to isolate each app's library versions.
+F: What triggers class initialisation? Creating an instance, calling a static method, accessing a static field that isn't a compile-time constant, reflective calls such as one-argument `Class.forName`, or initialising a subclass (which initialises its superclass first). It also happens to the main class at startup.
+F: Why can static initialisers cause ExceptionInInitializerError? A non-`Error` exception thrown by a static block or static field initialiser is wrapped in `ExceptionInInitializerError`, and the class is marked erroneous. Later attempts to use it through the same loader throw `NoClassDefFoundError` ("Could not initialize class").
+F: How would you write a child-first class loader? Override `loadClass` to check already loaded classes, then try `findClass` before delegating to the parent, while still delegating Java SE classes and shared API types parent-first. Use `getClassLoadingLock(name)` for thread safety.
+---
+Q: What are the symptoms of a Java memory leak?
+L: Senior
+H: Post-GC heap trends upward, GC time grows, then OutOfMemoryError.
+A:
+## Short answer
+A Java memory leak means objects that are no longer needed are still reachable, so the GC cannot free them. The key symptom is that heap usage *after* old-generation collections keeps climbing, followed by more frequent GC, higher latency, lower throughput and eventually `OutOfMemoryError`. A high or saw-toothed heap graph alone is normal.
+
+## How it works
+- **Rising floor**: the saw-tooth is normal allocation and collection. A leak raises the low points, because retained objects survive every cycle. With G1, compare usage after mixed or full collections.
+- **GC pressure**: less free space means collections run more often and reclaim less. CPU goes to GC, and you may see Full GCs with long pauses.
+- **Application impact**: p99 latency rises, requests time out and throughput drops. This can start well before any crash.
+- **Final error**: `OutOfMemoryError: Java heap space`, or `GC overhead limit exceeded` (classically with Parallel GC) when almost all time goes to GC for very little gain.
+- **Leaks outside the heap**: class loader leaks can exhaust `Metaspace`, thread leaks can cause `unable to create native thread`, and direct buffers can cause `Direct buffer memory`.
+- **Container symptom**: if process memory (RSS) passes the container limit, the kernel may kill it (`OOMKilled`, often exit code 137) with no Java exception. A flat heap with growing RSS points to native memory.
+- **Time pattern**: a restart "fixes" it, then the problem returns after hours or days, often faster under more traffic.
+
+## Example
+```java
+class SessionRegistry {
+    private static final Map<String, byte[]> SESSIONS = new HashMap<>();
+
+    static void onLogin(String id) {
+        SESSIONS.put(id, new byte[100_000]); // never removed
+    }
+}
+```
+
+```bash
+jstat -gcutil <pid> 5000            # watch O (old gen %) and FGC
+jcmd <pid> GC.class_histogram       # take twice and compare; forces a full GC
+jcmd <pid> GC.heap_dump /tmp/app.hprof
+```
+
+At about 100 KB per login, 10,000 logins retain about 1 GB. In a heap dump, Eclipse MAT's dominator tree and "path to GC roots" would lead to the static map.
+
+## Common mistakes
+- **"High heap usage means a leak."** The JVM collects lazily and may keep memory committed. Judge the trend of live data after GC under comparable load.
+- **"Java has GC, so it cannot leak."** GC frees only unreachable objects. Static collections, unbounded caches, forgotten listeners and `ThreadLocal`s on pooled threads keep objects reachable.
+- **"Increasing `-Xmx` fixes it."** It only delays the failure, and a larger heap can make full collections and dumps slower.
+- **"Every OOM is a leak."** The heap may be too small, or one request may load a huge result set.
+- **Collecting evidence too late.** Enable `-XX:+HeapDumpOnOutOfMemoryError` beforehand. Remember that dumps pause the JVM and may contain sensitive data.
+
+## Say it in an interview
+> A Java memory leak is when objects I no longer need are still reachable, so the garbage collector can't free them. The main symptom I look for is the heap level after old-generation GC rising steadily over time. Then collections become more frequent, CPU goes up, pauses and latency get worse, and finally I get an OutOfMemoryError. In a container, the process might simply be OOMKilled, especially if the growth is in native memory. To confirm it, I'd check GC logs or metrics, compare class histograms over time, and take a heap dump. Then in Eclipse MAT I'd find what's retaining the memory and follow the path to the GC root. A typical cause is a static map or cache with no eviction. Raising the heap only buys time.
+F: How do you tell a memory leak from a heap that is just too small? With a leak, post-GC usage keeps growing under steady load. An undersized heap usually plateaus at a level that tracks load but leaves too little headroom.
+F: Why can `ThreadLocal` cause a leak in a web application? Pooled threads outlive requests, so a value stays strongly referenced by the thread unless removed. Call `remove()` in a `finally` block.
+F: Do `WeakHashMap` entries solve cache leaks? Not generally, because only the keys are weak, and a value that strongly references its key keeps the entry alive. For caches, prefer a bounded cache with size or time eviction, such as Caffeine.
+---
+Q: How do you investigate a memory leak?
+L: Senior
+H: Take a heap dump, analyse the dominator tree in MAT, compare dumps, use JFR.
+A:
+## Short answer
+First confirm it really is a leak: the memory still in use **after GC** keeps climbing under comparable load. Then capture heap dumps, use a tool such as Eclipse MAT to find what is retaining the memory and which reference chain keeps it alive, fix that, and verify that the trend flattens.
+
+## How it works
+- **Confirm the trend:** Check post-GC heap in metrics or GC logs (`-Xlog:gc*`). A sawtooth with a stable floor is normal. A floor that keeps rising suggests a leak, though it can also be a cache still warming up or growing traffic.
+- **Know which memory is growing:** `OutOfMemoryError` messages and process RSS matter. Metaspace, direct buffers, thread stacks and native allocations won't be explained by the heap alone. For JVM native memory, start with `-XX:NativeMemoryTracking=summary`, then compare using `jcmd <pid> VM.native_memory`.
+- **Get a cheap first look:** `jcmd <pid> GC.class_histogram` shows instance counts and bytes per class. Two histograms taken some time apart show what is growing.
+- **Capture heap dumps:** Use `jcmd <pid> GC.heap_dump /path/file.hprof`, and enable `-XX:+HeapDumpOnOutOfMemoryError` in advance. A dump pauses the application, needs disk space and can contain passwords or personal data, so take the instance out of traffic if possible and protect the file.
+- **Analyse retention:** In Eclipse MAT, start with the Leak Suspects report and the dominator tree. **Retained size** shows how much would be freed if an object became unreachable.
+- **Find the cause:** Follow **Path to GC Roots** (excluding weak and soft references) to see why objects are still reachable. Typical culprits are unbounded static maps or caches, `ThreadLocal` values left on pooled threads, listeners never deregistered and class loaders retained after redeployment.
+- **Trace in the running app:** Java Flight Recorder's `jdk.OldObjectSample` event samples long-lived objects and records where they were allocated, which a heap dump does not show.
+
+## Example
+```java
+class ReportService {
+    private static final Map<String, byte[]> CACHE = new ConcurrentHashMap<>();
+
+    byte[] report(String userId) {
+        String key = userId + ":" + System.currentTimeMillis(); // key rarely repeats
+        return CACHE.computeIfAbsent(key, k -> new byte[100_000]);
+    }
+}
+```
+
+```bash
+jcmd <pid> GC.class_histogram
+jcmd <pid> GC.heap_dump /var/tmp/app.hprof
+jcmd <pid> JFR.start settings=profile duration=10m filename=/var/tmp/app.jfr path-to-gc-roots=true
+```
+
+In MAT, the dominator tree would show the `ConcurrentHashMap` retaining most of these arrays, with the path leading to the static field `CACHE`. The fix is a stable key plus a bounded cache with eviction, for example Caffeine with `maximumSize`.
+
+## Common mistakes
+- **"High heap usage means a leak."** The JVM may leave garbage uncollected until it needs the space. Judge by the level after GC.
+- **Just raising `-Xmx`.** This only delays a real leak and can make dumps larger and harder to analyse.
+- **Reading only shallow size.** `byte[]` and `String` often top the histogram, but the problem is whatever retains them.
+- **"Java has GC, so it can't leak."** GC cannot reclaim objects that are still reachable, even if the application will never use them again.
+
+## Say it in an interview
+> A memory leak in Java means objects we no longer need are still reachable, so GC can't free them. I first confirm it by checking whether heap usage after GC keeps rising under similar load. Then I compare class histograms or heap dumps taken at different times, keeping in mind that dumping pauses the app and the file is sensitive. I open the dumps in Eclipse MAT, look at the dominator tree for large retained sizes, and follow the path to GC roots to find who is holding the objects. A typical example is an unbounded static map used as a cache. I'd add a size limit or expiry, then verify the post-GC level stays flat. If the heap looks fine but process memory grows, I investigate metaspace, direct buffers, threads and native memory.
+F: Why can a `ThreadLocal` cause a leak in a thread pool? Pool threads live a long time, and each keeps its `ThreadLocal` values in its own map, so values can stay reachable after a task ends. Call `remove()` in a `finally` block.
+F: What is the difference between shallow and retained size? Shallow size is the memory of the object itself. Retained size is everything that would become collectable if that object were removed, including the object.
+F: What if the heap is stable but the container is still OOM-killed? The process's total memory exceeded the container limit, so check metaspace, direct buffers, thread stacks and other native memory with Native Memory Tracking and OS tools. Also check that the maximum heap leaves enough headroom below the limit.
+---
+Q: What commonly causes memory leaks in Java?
+L: Senior
+H: Unbounded caches, listeners, ThreadLocals, unclosed resources and mutable keys.
+A:
+## Short answer
+A Java memory leak happens when objects the application no longer needs are still reachable from a GC root, so the garbage collector cannot reclaim them. The usual causes are unbounded static collections or caches, listeners that are never unregistered, `ThreadLocal` values left on pooled threads, unclosed resources, classloader leaks on redeploy, and mutated map keys.
+
+## How it works
+- **Reachability, not usage:** GC frees what is unreachable from roots such as live threads, static fields of loaded classes and JNI references. A forgotten strong reference keeps the whole object graph behind it alive.
+- **Unbounded collections and caches:** A `static Map` lives as long as its class. Without eviction, every new key adds memory. Use a bounded cache such as Caffeine with size or time limits. Unbounded executor queues grow the same way when producers outpace consumers.
+- **Listeners and callbacks:** The publisher holds a reference to each subscriber. If you never unregister, a long-lived publisher keeps short-lived subscribers alive.
+- **`ThreadLocal` in pools:** Each thread holds its own values. Pooled threads rarely die, so a value stays until it is removed or overwritten, and can also leak data into the next request.
+- **Hidden references:** Non-static inner and anonymous classes, and lambdas that use instance members, can hold the enclosing object. Registering or caching them retains it too.
+- **Unclosed resources:** Streams and connections can hold native memory, file descriptors or pool slots. Heap GC does not release these promptly, so use try-with-resources.
+- **Classloader leaks:** On redeploy, one surviving reference to an application object (a running thread, a `ThreadLocal`, a registered JDBC driver) keeps its classloader and all its classes alive, often exhausting Metaspace.
+- **Mutable keys:** If a field used by `hashCode` changes after insertion, normal `get` and `remove` can no longer find the entry, so it stays in the map.
+
+## Example
+```java
+private static final ThreadLocal<UserContext> CONTEXT = new ThreadLocal<>();
+
+void handle(Request request) {
+    CONTEXT.set(loadContext(request));
+    try {
+        process(request);
+    } finally {
+        CONTEXT.remove(); // essential on pooled threads
+    }
+}
+```
+The `finally` block clears the value even when `process` throws. Without it, the worker thread keeps the `UserContext` after the request ends.
+
+## Common mistakes
+- **"Java has GC, so it cannot leak":** GC cannot know that a reachable object is useless to you.
+- **Calling `System.gc()` to fix it:** It is only a request, and it never frees strongly reachable objects.
+- **Raising `-Xmx`:** This usually just delays the `OutOfMemoryError`.
+- **Trusting `WeakHashMap` as a cache:** Only keys are weak. A value that strongly references its key prevents removal.
+- **Assuming every `OutOfMemoryError` is a leak:** The heap may be too small, or one request may load too much data.
+
+## Say it in an interview
+> A memory leak in Java means objects I no longer need are still strongly reachable, so GC can't collect them. The first thing I look for is static maps or caches with no eviction. Then listeners that are registered but never removed, and `ThreadLocal` values left on thread pool threads. I also check for unclosed connections or streams, mutated map keys, and in application servers, classloader leaks after redeployment. To diagnose one, I watch whether heap usage after full collections keeps climbing. Then I take a heap dump, or enable `-XX:+HeapDumpOnOutOfMemoryError`, and open it in Eclipse MAT to find the dominators and the path to GC roots. For example, if a cache dominates the heap, I'd bound it with Caffeine using a maximum size and expiry.
+F: How do you confirm a leak in production? Track heap usage after GC over time using GC logs, metrics or JFR; a steadily rising baseline is suspicious. Compare heap dumps or class histograms to find what is growing and why it is retained.
+F: `ThreadLocalMap` uses weak keys, so why can values still leak? Only the `ThreadLocal` key is weakly referenced, while the value is strongly referenced by the thread's map. A `static` `ThreadLocal` key stays reachable anyway, and stale entries of collected keys are only cleaned up opportunistically.
+F: Do virtual threads remove the `ThreadLocal` problem? Their values become collectable when the thread ends, and virtual threads should not be pooled, but many live threads with large values can still use a lot of memory. `ScopedValue` offers bounded lifetimes; it is preview in Java 21 and final in Java 25.
+---
+Q: How do you fix and prevent memory leaks?
+L: Senior
+H: Bound every cache, clean up in finally, use weak references, alert on post-GC heap.
+A:
+## Short answer
+First prove it's a leak: heap usage *after GC* keeps climbing under steady load. Then take a heap dump, follow the reference chain from the GC roots to whatever is retaining the objects, and break that chain. Prevent recurrence by bounding caches, releasing resources deterministically and alerting on post-GC heap.
+
+## How it works
+- **Root cause**: GC frees only unreachable objects, so a Java leak is an object you no longer need that is still reachable, typically from a static collection, a long-lived singleton, a listener registry or a pooled thread.
+- **Diagnose before fixing**: capture dumps with `jcmd <pid> GC.heap_dump <file>` or `-XX:+HeapDumpOnOutOfMemoryError`. In Eclipse MAT, check the dominator tree and "Path to GC Roots". Comparing two dumps or class histograms over time shows what grows.
+- **Bound every cache**: set a maximum size and, where data goes stale, a TTL. A plain `HashMap` used as a cache never evicts.
+- **Release deterministically**: use try-with-resources for anything `AutoCloseable`, and `finally` for `ThreadLocal.remove()`. Deregister listeners and shut down executors you create.
+- **Weak references, where appropriate**: `WeakHashMap` suits metadata that should live only as long as its key. It has weak *keys* but strong values, so a value that references its key keeps the entry alive. It is not a general-purpose cache.
+- **Look beyond the heap**: growing Metaspace suggests a class loader leak or runaway class generation. Growing process memory with a flat heap points to direct buffers, threads or native code; Native Memory Tracking helps with JVM allocations, but not all third-party native ones.
+- **Prevent**: run soak tests, and alert on post-GC old generation usage rather than raw heap usage, which naturally saws up and down.
+
+## Example
+```java
+// Caffeine: bounded by size and age
+private final Cache<Long, User> users = Caffeine.newBuilder()
+        .maximumSize(10_000)
+        .expireAfterWrite(Duration.ofMinutes(10))
+        .build();
+
+private static final ThreadLocal<String> TENANT = new ThreadLocal<>();
+
+void handle(String tenantId, Runnable work) {
+    TENANT.set(tenantId);
+    try {
+        work.run();
+    } finally {
+        TENANT.remove(); // pooled threads outlive the request
+    }
+}
+```
+The cache has a ceiling on entry count, and the `ThreadLocal` is cleared even if the work throws.
+
+## Common mistakes
+- **Just raising `-Xmx`**: it only delays the crash, and larger heaps produce larger dumps and may lengthen some GC pauses.
+- **Calling `System.gc()`**: it cannot reclaim objects that are still strongly reachable.
+- **Blaming the allocation site in the `OutOfMemoryError` stack trace**: it may be an innocent victim. The retaining path is what matters.
+- **Relying on restarts**: they hide the symptom while the defect remains.
+- **Using soft references as a cache policy**: eviction depends on memory pressure and is hard to predict.
+
+## Say it in an interview
+> A memory leak in Java means objects I no longer need are still reachable, so the garbage collector can't free them. First I confirm it by watching heap usage after GC. If that baseline keeps rising under similar load, I take a heap dump, open it in Eclipse MAT, find what retains the most memory and follow the path to the GC root. Common culprits are unbounded caches, static collections, listeners that are never removed and ThreadLocals on pooled threads. The fix is to break that reference: bound the cache, deregister the listener, or call remove in a finally block. To prevent it, I use try-with-resources, run soak tests and alert on post-GC heap. I wouldn't just increase Xmx, because that only postpones the failure.
+F: What is the difference between a memory leak and high memory usage? High usage can be legitimate and levels off for a given load. A leak retains unneeded objects, so the post-GC baseline keeps growing over time or with total requests served.
+F: How does a ThreadLocal leak happen with a thread pool? Each thread holds a map of its ThreadLocal values, and pool threads live long, so a value that is never removed stays reachable and can also be seen by a later task. Keys are weak but values are strong, so call `remove()` in a `finally` block.
+F: How can a redeploy cause a class loader leak? If something outside the application, such as a container thread or JDBC `DriverManager`, still references one of its objects or classes, the old class loader and all its classes cannot be unloaded. Deregister drivers, stop threads and clear ThreadLocals on shutdown.

@@ -1,0 +1,513 @@
+Q: URL shortener: what are the requirements and API?
+L: Mid
+H: Create, redirect fast, optional alias and expiry; about 100:1 reads to writes.
+A:
+## Short answer
+The service must create short URLs and redirect them quickly, with optional custom alias, expiry and basic click analytics. It is read-heavy (about 100:1), needs high availability and low redirect latency, and exposes two core endpoints: `POST /urls` to create and `GET /{code}` to redirect.
+
+## How it works
+- **Functional scope:** create, redirect, optional alias and TTL, click counts. Ask whether users need accounts, editing or deletion.
+- **Non-functional targets:** redirect under 50 ms and high availability. Analytics and propagation may be eventually consistent, but a code must never map to two URLs.
+- **Traffic:** 100M new URLs a month is about 40 writes/s. At 100:1 that is about 4,000 redirects/s on average, with higher peaks, so caching the read path matters.
+- **Capacity:** over 5 years that is 6 billion URLs, or about 3 TB at an assumed 500 bytes each, before replicas and indexes. Seven Base62 characters give about 3.5 trillion codes.
+- **Create API:** `POST /urls {longUrl, alias?, ttl?}` returns `201` with `{shortUrl}`. Use `400` for invalid input, `409` for a taken alias and `429` when rate limited.
+- **Redirect API:** `GET /{code}` returns `301` or `302` with a `Location` header. Unknown codes get `404`; expired ones can get `410`.
+- **301 vs 302:** browsers may cache a `301` (permanent), so later clicks can bypass your server. Prefer `302` for analytics, expiry or changeable targets, at the cost of more traffic.
+
+## Example
+```java
+record CreateUrl(@NotBlank String longUrl, String alias, @Positive Long ttl) {} // ttl in seconds
+record Created(String shortUrl) {}
+
+@RestController
+class UrlController {
+    private final UrlService service; // your application service
+    UrlController(UrlService service) { this.service = service; }
+
+    @PostMapping("/urls")
+    ResponseEntity<Created> create(@Valid @RequestBody CreateUrl request) {
+        URI shortUrl = service.create(request);
+        return ResponseEntity.created(shortUrl).body(new Created(shortUrl.toString()));
+    }
+
+    @GetMapping("/{code}")
+    ResponseEntity<Void> redirect(@PathVariable String code) {
+        return service.find(code) // Optional<URI>
+            .map(url -> ResponseEntity.status(HttpStatus.FOUND).location(url).<Void>build())
+            .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+}
+```
+`FOUND` is `302`. This sketch treats unknown and expired codes alike as `404`; returning `410` requires the service to distinguish them.
+
+## Common mistakes
+- **Designing before clarifying:** without traffic, retention and latency figures, you cannot justify a database or cache.
+- **Using 301 by default:** cached redirects undercount clicks and can outlive an expiry or target change.
+- **Recording analytics synchronously:** this adds latency and lets an analytics outage break redirects. Publish events asynchronously.
+- **Accepting any URL:** allow only `http` and `https`, and plan for rate limiting and malicious-link checks.
+- **Check-then-insert for aliases:** concurrent requests can both pass the check. Enforce a unique constraint.
+
+## Say it in an interview
+> I'd start by confirming the scope: create a short link and redirect it, with optional custom aliases, expiry and basic click analytics. Then I'd estimate load. With 100 million new URLs a month, that's roughly 40 writes per second, and at a 100-to-1 ratio about 4,000 redirects per second, with higher peaks. So this is read-heavy. I'd target redirects under 50 milliseconds and favour availability, while still guaranteeing each code maps to only one URL. For the API, a POST to /urls takes the long URL, an optional alias and TTL, and returns the short URL. A GET on the code returns a redirect. I'd choose 302 over 301 if we need analytics or expiry, because browsers can cache a 301 and skip our server. The trade-off is more traffic for us.
+F: How would you generate the short code? Base62-encode a unique ID, allocated in ranges to avoid a central bottleneck, or generate random codes and retry on a unique-constraint collision. Sequential IDs are guessable, so use random codes if enumeration matters.
+F: How would you keep redirects fast? Use a cache-aside store such as Redis keyed by code, backed by a database indexed on code. The cache TTL must not exceed the link's remaining lifetime.
+F: Should the same long URL always return the same short code? Not necessarily, since different users may want separate expiry and analytics. If deduplication is required, scope it per user and enforce it with a unique index.
+---
+Q: URL shortener: how do you generate short codes?
+L: Mid
+H: Base62 of a unique id, or a hash with collision checks.
+A:
+## Short answer
+I generate a unique numeric ID and encode it in base62 (`0-9`, `a-z`, `A-Z`). Seven characters give 62^7, about 3.5 trillion codes, and unique IDs mean no collisions. If codes must be hard to guess, I use cryptographically random codes with a unique constraint and retry on conflict.
+
+## How it works
+
+| Approach | How | Benefit | Cost |
+|---|---|---|---|
+| **Database sequence** | Base62-encode the next value | Simple, unique | Central dependency, guessable |
+| **ID ranges** | Each app node reserves a block, e.g. 1,000 IDs | Few database round trips | Gaps after restarts, still guessable |
+| **Snowflake-style ID** | Timestamp, machine ID and per-machine counter | No central call per ID | Too large for 7 characters (up to 11); needs unique machine IDs and care with clock rollback |
+| **Random** | `SecureRandom` picks 7 characters | Hard to predict | Needs collision check and retry |
+| **Hash of URL** | Hash, base62-encode, take a prefix | Same input gives same code | Truncation collides; needs a check and a salt to retry |
+
+- **Uniqueness:** make `code` the primary key or unique. A "check, then insert" has a race, so insert and handle the violation.
+- **Guessability:** sequential codes let people enumerate links and estimate your volume. Shuffling the ID hides the order but is not access control.
+- **Deduplication:** decide whether one URL should always map to one code. Separate owners, expiry dates or analytics usually require separate codes.
+
+## Example
+```java
+final class ShortCode {
+    private static final String ALPHABET =
+        "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    private static final long SPACE = 3_521_614_606_208L; // 62^7
+
+    static String encode(long id) {
+        if (id < 0 || id >= SPACE) throw new IllegalArgumentException("id out of range");
+        long n = (id * 1_000_003L) % SPACE; // reversible shuffle
+        char[] code = new char[7];
+        for (int i = 6; i >= 0; i--) {
+            code[i] = ALPHABET.charAt((int) (n % 62));
+            n /= 62;
+        }
+        return new String(code);
+    }
+}
+```
+The multiplier shares no factor with 62^7, so different IDs never produce the same code. This is light obfuscation and the pattern can be worked out easily.
+
+## Common mistakes
+- **"A hash is unique":** a 7-character prefix can collide, even if the full hash does not.
+- **"3.5 trillion means no random collisions":** by the birthday effect, a first collision is likely after a few million codes. With 1 billion stored, each new code has about a 0.03% chance of colliding.
+- **Ignoring case:** base62 is case-sensitive. Many MySQL collations are not, so use a binary or case-sensitive collation for the code column.
+- **Using `String.hashCode()` or `Random`:** the first has only 32 bits and collides easily; the second is predictable.
+
+## Say it in an interview
+> A short code is just a compact key for the long URL. I'd use base62, and seven characters give about three and a half trillion values. My default is a unique number encoded in base62. To avoid hitting the database for every ID, each application node reserves a range, say a thousand IDs, and hands them out from memory. That never collides, and losing part of a range on restart is fine. The downside is that codes are predictable. If that matters, I'd generate random codes with SecureRandom, keep a unique constraint on the column, and retry on conflict. I could also hash the URL, but truncated hashes collide, so I'd still need that check. And shuffling sequential IDs is only obfuscation, so private links need real authorization.
+F: How do you support custom aliases? Store them in the same unique code column and reject duplicates. Reserve system paths, and handle the case where a later generated code matches an existing alias, for example by taking the next ID.
+F: Would you redirect with 301 or 302? A 301 is permanent and cacheable by browsers, which reduces load but can hide repeat clicks and makes changing the target unreliable. A 302 is usually better when you need analytics, expiry or editable links.
+F: How do you make redirects fast? Cache the code-to-URL mapping, for example in Redis, and fall back to a primary key lookup on a miss. Mappings rarely change, so they cache well, but expiry and deletion must invalidate or limit the cache entry.
+---
+Q: URL shortener: how do you store and serve it at scale?
+L: Mid
+H: Key-value storage, then CDN and Redis caching in front of stateless redirectors.
+A:
+## Short answer
+Store it as a key-value mapping from short code to long URL in DynamoDB, Cassandra or sharded SQL, partitioned by the code. Reads far outnumber writes, so serve redirects from stateless services with a CDN or edge cache and Redis in front of the replicated database. Generate codes so that they are unique without coordinating on every request.
+
+## How it works
+- **Data model:** `code -> longUrl, createdAt, expiresAt, userId`. The redirect only looks up by `code`, so make it the primary or partition key. Add a `userId` index only if users must list their links.
+- **Store choice:** DynamoDB or Cassandra partition by key and scale horizontally. SQL works too, but you have to manage sharding, for example by hashing `code`.
+- **Code generation:** Base62-encode a unique ID, handing each instance a block of IDs, or generate random codes and insert only if absent. Seven characters give 62^7, about 3.5 trillion codes. Sequential codes are guessable.
+- **Layered caching:** CDN, then Redis (for example `allkeys-lru`), then the database. Popular links dominate traffic, so a high hit ratio is achievable.
+- **Stateless redirect tier:** Any instance can serve any request, so you scale out behind a load balancer.
+- **Replication:** Replicas add read capacity and availability. With asynchronous replication, a new link may briefly be missing, so fall back to the primary or cache it on creation.
+- **301 vs 302:** Browsers may cache a 301, reducing load but hiding repeat clicks. A 302 is better for analytics, expiry and changing the target.
+
+## Example
+Assume 100M new links a month and 100 reads per write: about 40 writes/s and 4,000 reads/s on average. Five years is 6 billion rows, or about 3 TB at 500 bytes each, before replication.
+
+```java
+@GetMapping("/{code}")
+ResponseEntity<Void> redirect(@PathVariable String code) {
+    String url = redis.opsForValue().get(code);
+    if (url == null) {
+        Link link = repo.findById(code).orElse(null);
+        Instant now = Instant.now();
+        if (link == null || !link.expiresAt().isAfter(now)) {
+            return ResponseEntity.notFound().build();
+        }
+        url = link.longUrl();
+        Duration left = Duration.between(now, link.expiresAt());
+        Duration max = Duration.ofHours(24);
+        redis.opsForValue().set(code, url, left.compareTo(max) < 0 ? left : max);
+    }
+    return ResponseEntity.status(HttpStatus.FOUND)
+            .location(URI.create(url)).build();
+}
+```
+
+This is cache-aside. The cache TTL never exceeds the link's remaining lifetime. It assumes every link has an expiry.
+
+## Common mistakes
+- **Truncating a hash and ignoring collisions:** two URLs can get the same code, so enforce uniqueness on insert.
+- **Relying on database TTL for exact expiry:** DynamoDB deletes expired items later, so check `expiresAt` when reading.
+- **Forgetting invalidation:** a deleted or malicious link keeps redirecting until Redis and CDN entries are purged or expire.
+- **Writing click counts synchronously:** this puts a write on every read. Publish events and aggregate them asynchronously.
+- **Ignoring misses:** scans for random codes reach the database. Use short negative caching and rate limits.
+
+## Say it in an interview
+> The core is a key-value lookup from short code to long URL, with creation time, expiry and owner. I'd use something like DynamoDB or Cassandra, partitioned by the code, although sharded SQL also works. The system is read-heavy, so I'd keep the redirect service stateless behind a load balancer and put Redis, and possibly a CDN, in front of the database. Popular links get most of the traffic, so caching takes much of the load. Database replicas give availability and extra read capacity. For codes, I'd Base62-encode IDs allocated in blocks, which avoids collisions, though the codes are guessable unless I obfuscate them. The main trade-off is redirect type: 301 saves traffic, but I'd choose 302 if I need click analytics or the ability to change links.
+F: How do you generate unique codes across many instances? Give each instance a distinct block of IDs from a central allocator and Base62-encode them. Unused IDs lost in a crash are harmless gaps.
+F: What happens when a very popular key expires from Redis? Many requests can hit the database at once, known as a cache stampede. Coalesce concurrent loads or refresh hot keys early, and add TTL jitter to stop many keys expiring together.
+F: How do you support custom aliases? Store them in the same key space and use a conditional write or unique constraint. If the alias is taken, return a conflict such as HTTP 409.
+---
+Q: URL shortener: analytics, abuse and trade-offs?
+L: Mid
+H: Async click events, rate limiting, and the 301 versus 302 choice.
+A:
+## Short answer
+The redirect path must stay fast and simple, so analytics is emitted as events and aggregated asynchronously. Abuse is handled with rate limits and malicious-URL checks, and expiry with a check on read plus background cleanup. The main trade-offs are 301 versus 302, predictable versus random codes, and using a database unique constraint so two users cannot claim the same alias.
+
+## How it works
+- **Async analytics**: the redirect service publishes a click event (code, timestamp, referrer, user agent) to Kafka without waiting for the result. Consumers aggregate it into an analytics store, so a slow pipeline does not slow redirects. If losing a few clicks is unacceptable, you need stronger delivery and must deduplicate by event ID.
+- **301 vs 302**: a 301 is permanent and cacheable by default, so browsers may skip your server on repeat clicks. That lowers load but loses click data and makes changing or disabling a link unreliable. A 302 is normally not cached without explicit headers, so you see more traffic and keep control.
+- **Code generation**: Base62 of a sequence is collision-free and short, but guessable and enumerable. Random codes are harder to guess, but need a unique constraint and a retry on collision. Seven Base62 characters give about 3.5 trillion values. Neither replaces authorisation for private links.
+- **Alias consistency**: "check, then insert" races across app servers. A primary key or unique constraint on the code lets exactly one insert win, and the loser gets `409 Conflict`.
+- **Abuse**: rate limit creation per user, API key or IP, and more loosely limit lookups to slow enumeration. Check destinations against a threat list such as Google Web Risk at creation, and rescan later because a safe page can turn malicious. Allow only `http` and `https`, and provide a takedown switch.
+- **Expiry**: compare `expires_at` on every redirect, so correctness does not depend on cleanup timing. Cap the cache TTL at the remaining lifetime. A batch job, or a store's native TTL, reclaims space later. DynamoDB TTL deletion, for example, is not immediate.
+- **Viral links**: cache hot codes in process (e.g. Caffeine) and in Redis, coalesce concurrent misses to avoid a stampede, and optionally use a CDN with a short TTL. CDN hits never reach your app, so count them from CDN logs.
+
+## Example
+```sql
+CREATE TABLE short_link (
+    code        VARCHAR(32) PRIMARY KEY,
+    target_url  TEXT NOT NULL,
+    expires_at  TIMESTAMPTZ
+);
+
+-- PostgreSQL: 0 rows affected means the alias is taken
+INSERT INTO short_link (code, target_url)
+VALUES ('spring-sale', 'https://example.com/sale')
+ON CONFLICT (code) DO NOTHING;
+```
+The database decides the winner atomically, so no distributed lock is needed. Generated codes and custom aliases share one namespace.
+
+## Common mistakes
+- **Writing a click counter synchronously**: every redirect becomes a write, and a viral link causes row-lock contention.
+- **Using 301 and expecting accurate analytics**: repeat visits may be served from the browser cache.
+- **Relying on a pre-insert existence check**: two concurrent requests can both pass it.
+- **Treating random codes as security**: URLs leak through logs, history and sharing.
+- **Relying only on the cleanup job for expiry**: expired links keep working until it runs.
+
+## Say it in an interview
+> Beyond the basic redirect, I'd cover analytics, abuse and expiry. For analytics, I publish a click event to Kafka and aggregate it asynchronously, so redirects stay fast. I'd return 302 rather than 301, because browsers can cache a 301 and I'd lose clicks and control over the link. For abuse, I'd rate limit creation, check destinations against a malicious-URL list, and keep a way to disable a link quickly. Expiry is checked on every read, with a background job cleaning up later. For codes, sequential Base62 is simple but guessable, while random codes need collision retries. In both cases, a unique constraint guarantees that two servers can't claim the same code or alias. The trade-off I'd call out is control and analytics versus server load.
+F: How do you avoid collisions across several app servers? Give each server a distinct block of IDs from a central sequence, or generate random codes and retry on conflict. In both designs keep a unique constraint on the code, which also covers clashes with custom aliases.
+F: How would you handle a link that suddenly goes viral? Serve it from local and Redis caches, coalesce cache misses, and scale the stateless redirect servers, possibly adding a short-TTL CDN. Keep analytics asynchronous and partition Kafka events so that one short code does not overload a single partition, for example by not keying on the code alone.
+F: What happens if Kafka is unavailable during a redirect? The redirect should still succeed, with a bounded producer buffer and a small `max.block.ms`, since `send()` can block on missing metadata or a full buffer. Some click events may be dropped, so count and alert on the losses.
+---
+Q: Rate limiter: what are the requirements?
+L: Senior
+H: Limit per user, key or IP, across servers, returning 429 with Retry-After.
+A:
+## Short answer
+A rate limiter caps how many requests a client (user, API key or IP) can make in a given time, for example 100 per minute with a short burst allowance. It must enforce that limit across many servers with very little added latency, and reject excess requests with `429 Too Many Requests` and a `Retry-After` header. Before designing it, I would clarify who is limited, where it runs, how accurate it must be and what happens when it fails.
+
+## How it works
+- **Identity and scope:** Decide the key: user, API key, IP, endpoint or a combination. IP limits help with anonymous traffic, but users behind one NAT share an address.
+- **Limit and bursts:** Define the rate, the burst size and any tiers (free vs paid). A **token bucket** fits well because capacity controls bursts and refill rate controls sustained traffic.
+- **Placement:** An API gateway or middleware rejects traffic before it consumes application resources. Limits that depend on business rules may belong in the service.
+- **Distributed enforcement:** Local counters let a client get up to N times the limit across N instances. A shared store such as Redis with atomic updates (e.g. a Lua script) prevents this and avoids read-then-write races.
+- **Low overhead:** The check runs on every request, so set a latency budget (say a few milliseconds) and a short store timeout.
+- **Failure behaviour:** If the store is down, **fail open** to keep the API available, or **fail closed** for sensitive operations such as login or OTP.
+- **Client response:** Return 429 with `Retry-After`. Limit and remaining-quota headers are useful, but `X-RateLimit-*` is a convention rather than a standard.
+- **Operability:** Rules should be changeable without redeploying, with metrics on allowed and rejected requests.
+
+## Example
+Assumed requirements: 100 requests/minute per API key, burst of 20, 10,000 requests/s at peak, 1 million active keys.
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 1
+X-RateLimit-Limit: 100
+X-RateLimit-Remaining: 0
+```
+
+A token bucket with capacity 20 refills one token every 0.6 s, so `Retry-After` rounds up to 1 second. A full bucket allows about 120 requests in the first minute, so confirm that this is acceptable. At a rough 100 to 200 bytes per key, state needs about 100 to 200 MB; 10,000 operations/s and availability need checking too.
+
+## Common mistakes
+- **Jumping to an algorithm:** The key, limits, accuracy and failure policy determine which algorithm is suitable.
+- **Counting in each instance's memory:** The effective limit grows with the number of instances.
+- **Using separate GET and SET calls:** Concurrent requests can read the same value and all pass.
+- **Ignoring window boundaries:** A fixed window of 100/minute can admit 200 requests within moments around the reset.
+- **Treating it as full DDoS protection:** Large network attacks need protection upstream, such as a CDN or provider-level filtering.
+
+## Say it in an interview
+> A rate limiter controls how many requests a client can make over time, to protect the service and share capacity fairly. First I'd ask what we limit by: user, API key or IP. Then the numbers, say 100 requests per minute with bursts of 20. I'd put it in the API gateway so excess traffic is rejected early. Since we have many instances, they need shared state, typically Redis with atomic updates. It runs on every request, so it must add only a few milliseconds. Rejected calls get a 429 with Retry-After. Finally, I'd agree what happens if Redis is down. For normal reads I'd probably fail open to stay available, but for login attempts I'd fail closed, trading availability for safety.
+F: Which algorithm would you choose and why? Token bucket is a good default because it stores little state and supports both a sustained rate and controlled bursts. A sliding window log is exact but stores a timestamp per request.
+F: How do you avoid race conditions with Redis? Perform the read, refill calculation and decrement in one Lua script, which Redis executes atomically. In Redis Cluster, all keys used by the script must be in the same hash slot.
+F: Does Spring offer this out of the box? Spring Cloud Gateway has a `RequestRateLimiter` filter with a Redis-backed token bucket implementation. You configure the replenish rate and burst capacity, and supply a `KeyResolver` to choose the client key.
+---
+Q: Which rate limiting algorithms exist?
+L: Senior
+H: Fixed window, sliding window, token bucket and leaky bucket.
+A:
+## Short answer
+The five common ones are fixed window counter, sliding window log, sliding window counter, token bucket and leaky bucket. They differ in accuracy, memory cost and how they treat bursts. Token bucket is a common, flexible default because it enforces an average rate while allowing bursts up to a set size.
+
+## How it works
+
+| Algorithm | Mechanism | State per key | Trade-off |
+|---|---|---|---|
+| **Fixed window counter** | Count requests in each time window and reset at the next | One counter | Simple, but allows up to 2x the limit around a boundary |
+| **Sliding window log** | Store every timestamp, drop old ones, count the rest | One entry per request | Exact, but memory heavy |
+| **Sliding window counter** | Weight the previous window's count and add the current one | Two counters | Cheap and accurate enough, but approximate |
+| **Token bucket** | Tokens refill at a steady rate up to a capacity; each request spends one | Token count and last refill time | Allows controlled bursts |
+| **Leaky bucket** | Requests fill a queue that drains at a fixed rate; overflow is rejected | Queue, or level and timestamp | Smooth output, but queued requests wait |
+
+- **Boundary burst:** with 100 per minute, a client can send 100 at 0:59 and 100 at 1:00, because the counter has reset.
+- **Weighted estimate:** with 84 requests in the previous minute, 36 in the current one and 25% of it elapsed, the estimate is `36 + 84 × 0.75 = 99`. It assumes the previous requests were evenly spread.
+- **Two leaky buckets:** the queue form shapes traffic. The meter form only accepts or rejects, and behaves much like a token bucket.
+- **Distributed limits:** local counters let each instance grant its own quota. A shared store such as Redis needs atomic updates, for example a Lua script.
+
+## Example
+A token bucket for a single JVM:
+
+```java
+final class TokenBucket {
+    private final double capacity;
+    private final double refillPerSecond;
+    private double tokens;
+    private long last = System.nanoTime();
+
+    TokenBucket(double capacity, double refillPerSecond) {
+        this.capacity = capacity;
+        this.refillPerSecond = refillPerSecond;
+        this.tokens = capacity;
+    }
+
+    synchronized boolean tryAcquire() {
+        long now = System.nanoTime();
+        double refill = (now - last) / 1e9 * refillPerSecond;
+        tokens = Math.min(capacity, tokens + refill);
+        last = now;
+        if (tokens < 1) return false;
+        tokens -= 1;
+        return true;
+    }
+}
+```
+
+Refill is calculated on each call, so no timer thread is needed. `new TokenBucket(20, 5)` allows a burst of 20, then about 5 requests per second.
+
+## Common mistakes
+- **"Fixed window guarantees N per minute":** only per aligned window. Any rolling 60 seconds can see up to 2N.
+- **Treating token and leaky bucket as identical:** a queue-based leaky bucket delays bursts, while a token bucket lets them through.
+- **Read-then-write against Redis:** concurrent requests read the same count and both pass.
+- **Ignoring the rejected client:** return HTTP 429, ideally with `Retry-After`, so clients can back off.
+
+## Say it in an interview
+> Rate limiting caps how many requests a client can make over time. The simplest approach is a fixed window counter, but it can let through twice the limit at a window boundary. A sliding window log fixes that exactly by storing every timestamp, which costs memory. A sliding window counter approximates it with just two counters. Token bucket refills tokens at a steady rate and allows bursts up to the bucket size. Leaky bucket drains a queue at a constant rate, so it smooths traffic. I'd usually pick token bucket for an API, because real clients are bursty. With several instances, I'd keep the state in Redis and update it atomically, or enforce the limit at the gateway.
+F: How would you rate limit across several service instances? Keep the state in a shared store such as Redis and update it atomically with a Lua script, or enforce the limit at the API gateway. Decide in advance whether to fail open or closed if the store is unavailable.
+F: Which algorithm does Spring Cloud Gateway's `RedisRateLimiter` use? It uses a token bucket, configured with `replenishRate`, `burstCapacity` and `requestedTokens`.
+F: How does rate limiting differ from concurrency limiting? Rate limiting caps requests per unit of time, while concurrency limiting caps requests in flight at once, for example with a semaphore or a bulkhead.
+---
+Q: How do you build a distributed rate limiter?
+L: Senior
+H: Shared Redis state with an atomic Lua script or INCR plus EXPIRE.
+A:
+## Short answer
+Run the limiter at the API gateway or in a filter on every instance, and keep the counters in a shared store, usually **Redis**, keyed by user, API key or IP. Make "read, decide, update" one atomic operation with a Lua script, typically implementing a token bucket. Reject excess requests with HTTP 429, and decide in advance what happens if Redis is unavailable.
+
+## How it works
+- **Shared state:** with per-instance counters, 10 instances allowing 100 requests/s each could admit 1,000/s. A common store enforces one limit across all of them.
+- **Atomicity:** a separate GET then SET lets two servers both see the last token and both allow. Redis runs a Lua script without interleaving other commands.
+- **Token bucket:** tokens refill at a steady rate up to a capacity, and each request spends one. This permits short bursts while bounding the average rate.
+- **Alternatives:** a fixed window (`INCR` plus expiry) is simple but can admit about twice the limit around a boundary. Set the expiry atomically with the first increment, or a crash between the two commands can leave a key that never expires. A sliding window log is exact but memory-heavy; a sliding window counter approximates it cheaply.
+- **One clock:** use Redis `TIME`, so clock skew between application servers does not distort refills.
+- **Failure policy:** use short timeouts. Fail open to protect availability, or fail closed for sensitive operations such as login. A looser local limiter is a useful fallback.
+- **Scaling:** Redis Cluster spreads different keys across shards, but one very hot key stays on one shard. Leasing token batches to instances reduces calls at the cost of precision.
+
+## Example
+A token bucket script (Redis 7):
+
+```lua
+-- KEYS[1]=bucket  ARGV[1]=capacity  ARGV[2]=tokens per second
+local cap, rate = tonumber(ARGV[1]), tonumber(ARGV[2])
+local t = redis.call('TIME')
+local now = t[1] + t[2] / 1000000
+local b = redis.call('HMGET', KEYS[1], 'tokens', 'ts')
+local tokens = tonumber(b[1]) or cap
+local ts = tonumber(b[2]) or now
+tokens = math.min(cap, tokens + math.max(0, now - ts) * rate)
+local allowed = 0
+if tokens >= 1 then
+  tokens = tokens - 1
+  allowed = 1
+end
+redis.call('HSET', KEYS[1], 'tokens', tokens, 'ts', now)
+redis.call('PEXPIRE', KEYS[1], math.ceil(cap / rate * 1000))
+return allowed
+```
+
+With capacity 20 and rate 5, a client can burst 20 requests, then sustain 5 per second. An idle key expires after 4 seconds, when the bucket would be full anyway.
+
+## Common mistakes
+- Assuming `INCR` followed by `EXPIRE` is atomic. They are two separate commands.
+- Calling `INCR` plus expiry a token bucket. It is a fixed window counter.
+- Treating Redis as strictly accurate during failover. Replication is asynchronous, so recent updates can be lost and extra requests admitted.
+- Returning a generic 500. Use 429, ideally with `Retry-After`.
+
+## Say it in an interview
+> A distributed rate limiter enforces one limit across many application instances. I'd put it at the gateway and keep the state in Redis, keyed by user or API key. My default algorithm is a token bucket, because it allows short bursts but caps the average rate. The important part is atomicity: if two servers read and then write separately, both can spend the same token, so I do the refill, check and decrement in one Lua script, using Redis time. Rejected requests get a 429. Then I'd discuss trade-offs: if Redis is down, do we fail open or closed? For very hot keys, instances can lease tokens in batches, which is faster but less precise. In Spring, I could use Spring Cloud Gateway's Redis rate limiter instead of writing my own.
+F: How would you limit traffic across multiple regions? Give each region its own share of the global quota and rebalance periodically. A synchronous global counter is more precise but adds cross-region latency to requests.
+F: How is a leaky bucket different from a token bucket? A leaky bucket used as a queue drains at a constant rate and smooths output. A token bucket lets saved-up tokens be spent as a burst.
+F: How do you enforce several limits, such as per second and per day? Check all buckets in one script and deduct only if every one allows the request. In Redis Cluster, the keys must share a hash slot, for example by using a hash tag such as `{user42}`.
+---
+Q: Rate limiter: scaling, failure modes and observability?
+L: Senior
+H: Shard Redis, decide fail-open or closed, and track allowed and rejected counts.
+A:
+## Short answer
+I scale the limiter by sharding counters by client key across Redis nodes, and for very high throughput I let each instance spend from a local allowance, trading some accuracy for lower latency. I decide per endpoint what happens when Redis fails: fail open, fail closed or fall back to a local limit. I monitor allowed and rejected requests, limiter latency and errors, and alert on abuse patterns.
+
+## How it works
+- **Sharding:** Redis Cluster maps keys to 16,384 hash slots, so different clients spread across nodes. A Lua script keeps read-and-update atomic, but all its keys must be in the same slot (use hash tags).
+- **Hot keys:** Sharding doesn't split one busy key. Divide its quota into sub-keys, or lease tokens to instances in batches.
+- **Local counting:** Spending leased or local tokens avoids a network call per request. The cost is uneven enforcement, unused tokens or overshoot, depending on how instances synchronise.
+- **Failure policy:** Fail open protects availability but exposes the backend. Fail closed protects login, OTP or expensive APIs but turns a Redis outage into an API outage. A conservative local limit is a useful middle ground.
+- **Slow Redis and failover:** Use short timeouts and a circuit breaker so the limiter doesn't stall requests. Redis replication is asynchronous, so failover can lose recent updates and admit extra requests.
+- **Dynamic limits:** Store limits per tier and endpoint in configuration that reloads without redeploying. Keep the last valid version if a reload fails.
+- **Observability:** Track decisions, latency, Redis errors and fallback use. Tag by tier and endpoint, not user ID, which causes high metric cardinality. Put per-client detail in sampled logs.
+
+## Example
+With a limit of 1,000 requests/s and 10 instances, the fallback can give each instance 100 requests/s.
+
+```java
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.function.BooleanSupplier;
+
+record ResilientLimiter(MeterRegistry metrics) {
+    boolean allow(BooleanSupplier redis, BooleanSupplier local, String tier) {
+        String source = "redis";
+        boolean allowed;
+        try {
+            allowed = redis.getAsBoolean();
+        } catch (RuntimeException e) {
+            source = "local";
+            allowed = local.getAsBoolean();
+        }
+        metrics.counter("ratelimit.requests", "tier", tier,
+                "source", source, "allowed", Boolean.toString(allowed))
+            .increment();
+        return allowed;
+    }
+}
+```
+
+The `source` tag makes degraded mode visible. The 100/s split assumes even load balancing and a fixed instance count; autoscaling changes the total.
+
+## Common mistakes
+- **"Adding shards fixes every bottleneck."** A single hot key still lands on one shard.
+- **"Local limits equal a global limit."** Giving all 10 instances the full 1,000/s can admit 10,000/s.
+- **Failing open silently.** Protection disappears and nobody notices until the backend overloads.
+- **Only counting rejections.** Without total traffic and latency, you can't tell abuse from a badly set limit or a slow limiter.
+
+## Say it in an interview
+> I'd keep shared counters in Redis, sharded by client key, with atomic Lua updates. If throughput gets very high, instances can lease tokens in batches, which cuts network calls but makes the limit less precise. For failures, I'd set short timeouts and choose a policy per endpoint. A public read API might fail open or use a local fallback, while OTP sending should probably fail closed, because abuse costs money. Limits would be configurable by tier and endpoint. I'd monitor allowed and rejected requests, limiter latency, Redis errors and fallback usage, and alert on sudden rejection spikes. The main trade-off is accuracy against latency and availability, with memory depending on the algorithm: a sliding log costs more than a token bucket.
+F: How do you rate limit across several data centres? Give each region a share of the global quota and rebalance periodically, which keeps decisions local. Asynchronous counter replication is another option but can overshoot; a strict global limit needs cross-region coordination and pays its latency.
+F: How is a rate limiter different from a load shedder? A rate limiter enforces a quota per client, key or API, even when the system is healthy. A load shedder rejects work, often low-priority first, because the service itself is overloaded.
+F: What should a rejected client receive? Return HTTP 429, ideally with a `Retry-After` header. Clients should back off with jitter so they don't all retry at once.
+---
+Q: How do you scale a service from 1,000 to 1 million users?
+L: Senior
+H: In stages guided by measurement: stateless app, DB tuning, caching, async work, partitioning.
+A:
+## Short answer
+Scale in stages driven by measurements, and don't start with the final architecture. First clarify what "1 million users" means in peak requests per second, read/write ratio, data size and latency target. Then fix the current bottleneck: typically make the app stateless, tune the database, add caching and asynchronous processing, and only then shard or split services.
+
+## How it works
+- **Baseline and measure:** Start with one app and one database, plus metrics, tracing and load tests. Set a target such as peak RPS and p99 latency, so you know which resource saturates first.
+- **Stateless app tier:** Move sessions to Redis (or use signed tokens), files to object storage and config outside the artifact. Any instance can then serve any request, so you can add instances behind a **load balancer** and survive losing one.
+- **Database first:** It is often the first bottleneck because it is harder to scale than the app. Fix slow queries and N+1s, add indexes and size connection pools. Then scale up, and add **read replicas** for read-heavy traffic, remembering that asynchronous replicas can return stale data.
+- **Caching:** A CDN serves static content near users, and Redis or a local cache absorbs hot reads. You need a TTL or invalidation strategy.
+- **Asynchronous work:** Send emails, reports and image processing to a queue with workers. This shortens requests, smooths peaks and isolates failures, but consumers must be idempotent because messages can be redelivered.
+- **Partitioning:** When one primary can no longer handle the writes or data volume, shard by a key such as user ID. Cross-shard joins, transactions and rebalancing become hard. CQRS is a separate technique that splits read and write models; it does not by itself shard writes.
+- **Protection and service splits:** Use timeouts, rate limits, backpressure and autoscaling. Split services when teams or scaling needs differ, not earlier.
+- **Global reach:** Go multi-region for latency or availability, with geo-routing and a clear plan for data locality, replication conflicts and failover.
+
+## Example
+Assumed numbers for 1 million registered users:
+
+```text
+Daily active users:    10% of 1,000,000 = 100,000
+Requests per day:      100,000 x 50     = 5,000,000
+Average load:          5,000,000 / 86,400 s ≈ 58 RPS
+Peak (10x average):    ≈ 580 RPS
+
+20 app instances x 10 DB connections (HikariCP default) = 200 connections
+PostgreSQL default max_connections = 100
+```
+
+This load does not justify sharding or dozens of microservices. Adding app instances blindly can also exhaust database connections, so budget the pools or use a pooler such as PgBouncer. One million *concurrent* users would be a very different design.
+
+## Common mistakes
+- **Treating registered users as concurrent users:** This leads to heavy over-engineering. Estimate peak RPS first.
+- **Starting with microservices and sharding:** You add network failures and distributed data problems before you have a bottleneck that needs them.
+- **Assuming more instances always help:** If the database or a downstream API is saturated, more instances make it worse.
+- **Treating virtual threads as extra capacity:** In Java 21 (Spring Boot 3.2+), they help blocking I/O concurrency, but CPU and database connections stay limited.
+- **Adding a cache without planning for failure:** Expired hot keys or a Redis outage can send a stampede to the database.
+
+## Say it in an interview
+> "First I'd ask what a million users means: daily actives, peak requests per second, read/write ratio and latency target. Then I'd scale in stages, based on measurements. I'd add monitoring and load tests, make the service stateless, and run several instances behind a load balancer. Next I'd look at the database, because it's usually harder to scale: queries, indexes, connection pools, then read replicas, accepting some replication lag. I'd cache hot reads and use a CDN for static content. Slow work like emails would go to a queue with idempotent workers. Only if a single primary couldn't handle the writes would I shard, for example by user ID, because that complicates joins and transactions. I'd split services or go multi-region only when there's a clear need."
+F: How do you handle stale reads from replicas? Route reads that need read-your-own-writes to the primary, for instance for a short window after a user's write. Less sensitive reads can stay on replicas while you monitor replication lag.
+F: How do you choose a shard key? Pick a high-cardinality key that spreads load evenly and appears in most queries, so they hit one shard. Watch for hot keys such as one very large tenant.
+F: How do you know what to scale next? Load test and check latency, traffic, errors and saturation, using traces to find where time goes. Fix the limiting resource, then measure again because the bottleneck usually moves.
+---
+Q: What cross-cutting concerns matter when scaling?
+L: Senior
+H: Consistency, reliability, observability and cost; avoid premature splitting.
+A:
+## Short answer
+When you scale out, the concerns that cut across every layer are **consistency, reliability, observability and cost**. More instances, replicas and caches mean more stale data, more partial failures and more places to look when something breaks. First measure where the real bottleneck is, then decide what the business can tolerate for each of these.
+
+## How it works
+- **Consistency:** asynchronous read replicas lag and caches go stale, so a user may not see their own write. Route those reads to the primary, or accept and bound the staleness (TTL, invalidation).
+- **Statelessness:** any instance should be able to serve any request. Keep sessions and uploaded files in shared stores, and make scheduled jobs safe when several replicas run them.
+- **Reliability:** autoscaling and health checks replace capacity, while timeouts, circuit breakers and bulkheads stop a slow dependency from exhausting threads or connections. Degrade gracefully, for example by hiding recommendations but keeping checkout.
+- **Safe retries and overload:** retries multiply load, so limit them and add backoff with jitter. Make writes idempotent, and use rate limiting and backpressure to reject excess work early.
+- **Observability:** metrics, structured logs and distributed tracing show where time goes. SLOs and alerts on latency percentiles and error rate tell you when users are affected.
+- **Cost:** autoscale down as well as up, right-size instances and cache effectively. Each extra replica, region or shard also adds operational work.
+- **Shared limits and data:** stateless apps are easy to multiply, but the database often is not. Poor shard keys create hot partitions, and premature microservices or sharding add complexity before it pays off.
+
+## Example
+Scaling a Spring Boot 3 service to 20 pods, with HikariCP's default pool of 10, allows up to 200 database connections. PostgreSQL's default `max_connections` is 100.
+
+```yaml
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 4      # 20 pods x 4 = 80 connections
+      connection-timeout: 2000  # ms; default is 30000
+server:
+  shutdown: graceful            # default from Boot 3.4
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true           # liveness and readiness
+```
+
+Size the pool against the **maximum** replica count, including extra pods during rolling deployments. A pooler such as PgBouncer is another option. These values are illustrative, so load test them.
+
+## Common mistakes
+- **Scaling the app when the database is the limit:** more pods add connections and contention, which can make latency worse.
+- **Expecting replicas to scale writes:** every replica still has to apply the writes.
+- **Putting downstream checks in liveness probes:** a database outage can then restart every healthy pod.
+- **Sharding or splitting into microservices too early:** you take on cross-shard queries and distributed failures without a proven need.
+- **Watching only averages:** they hide slow tail requests and hot partitions.
+
+## Say it in an interview
+> When I scale a system, I look at four things across all layers. First, consistency: replicas lag and caches go stale, so I ask which reads must be fresh. Second, reliability: health checks, autoscaling, timeouts, circuit breakers and graceful degradation, so one slow dependency doesn't take everything down. Third, observability: metrics, logs, traces and SLOs, so I can find the actual bottleneck. Fourth, cost: scaling down, right-sizing and caching well. A typical trap is adding application pods when the database is the limit. Twenty pods with ten connections each is two hundred connections, which can overwhelm it. So I measure first, try the simpler fixes like indexing and caching, and only then consider sharding or splitting services.
+F: How do you choose a shard key? Pick one with high cardinality and even traffic that appears in most queries, so requests hit a single shard. Watch for skew such as one huge tenant, and for monotonically increasing keys under range partitioning.
+F: How do you scale writes, not just reads? First reduce and batch writes, tune indexes and scale the primary up, then partition the data across shards. Queues can absorb bursts, but consumers and the database must still keep up with the average rate.
+F: How do you handle a user not seeing their own update because of replica lag? Read from the primary for that user for a short window or for critical flows. Alternatively, track the write's log position and use a replica only once it has replayed it.

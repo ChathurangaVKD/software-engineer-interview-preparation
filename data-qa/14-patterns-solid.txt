@@ -1,0 +1,460 @@
+Q: What are the five SOLID principles?
+L: Junior
+H: Single responsibility, open/closed, Liskov substitution, interface segregation, dependency inversion.
+A:
+## Short answer
+SOLID is five object-oriented design principles: Single Responsibility, Open/Closed, Liskov Substitution, Interface Segregation and Dependency Inversion. Their shared goal is code where a change stays local, so you can extend and test it without breaking unrelated behaviour. They are guidelines for managing change, not rules to apply everywhere.
+
+## How it works
+
+| Principle | Meaning | Why it matters | Typical smell |
+|---|---|---|---|
+| **S**ingle Responsibility | A class has one reason to change, meaning one actor or concern drives its changes | Changes for one concern cannot break another | `OrderService` also renders PDFs and sends emails |
+| **O**pen/Closed | Open for extension, closed for modification | New behaviour arrives as new code, leaving tested code alone | A growing `if/else` or `switch` on discount type |
+| **L**iskov Substitution | A subtype must work wherever its supertype is expected | Callers can rely on the supertype's contract | `Square extends Rectangle` breaks independent `setWidth`/`setHeight` |
+| **I**nterface Segregation | Clients should not depend on methods they do not use | Fewer forced implementations and less ripple from changes | Methods that throw `UnsupportedOperationException` |
+| **D**ependency Inversion | High-level policy and low-level details both depend on abstractions | Business logic is isolated from databases and vendors | A service doing `new StripeClient()` |
+
+- **LSP contract:** a subtype must not strengthen preconditions, weaken postconditions or break the supertype's invariants. Compiling is not enough.
+- **DIP vs DI:** Dependency Inversion is a design principle. Dependency Injection, such as Spring constructor injection, is a technique that helps apply it. Injecting a concrete class is DI without inversion.
+- **Trade-off:** abstractions add indirection. Introduce them where variation or a test boundary really exists.
+
+## Example
+```java
+interface DiscountPolicy {
+    long discountCents(long totalCents);
+}
+
+@Component
+class BlackFridayDiscount implements DiscountPolicy {
+    public long discountCents(long totalCents) { return totalCents * 30 / 100; }
+}
+
+@Service
+class CheckoutService {
+    private final DiscountPolicy policy;
+
+    CheckoutService(DiscountPolicy policy) { this.policy = policy; }
+
+    long payableCents(long totalCents) {
+        return totalCents - policy.discountCents(totalCents);
+    }
+}
+```
+`CheckoutService` depends only on the interface (DIP), and a new discount is a new class (OCP). Once there are several `DiscountPolicy` beans, Spring needs a selection rule such as `@Primary`, `@Qualifier` or an injected `List<DiscountPolicy>`.
+
+## Common mistakes
+- **"SRP means one method per class."** It is about reasons to change. A cohesive class can have many methods.
+- **"OCP means never edit existing code."** Bug fixes and changed requirements still need edits. OCP targets predictable points of variation.
+- **"Inheritance is safe if it models 'is-a'."** A square is mathematically a rectangle, yet a mutable `Square` can still violate the `Rectangle` contract.
+- **"Every class needs an interface."** One-implementation interfaces with no boundary to protect often just add noise.
+
+## Say it in an interview
+> SOLID is five design principles that keep object-oriented code easy to change. Single Responsibility means a class has one reason to change. Open/Closed means I add behaviour by adding code rather than editing stable code. Liskov Substitution means a subclass must honour its parent's contract, so callers aren't surprised. Interface Segregation means small, focused interfaces instead of one fat one. Dependency Inversion means business logic depends on abstractions, not concrete details. For example, in a checkout service I'd inject a `DiscountPolicy` interface through the constructor. A new discount becomes a new class, and I can test checkout with a fake. I wouldn't add interfaces everywhere, though, because unnecessary abstraction makes code harder to follow.
+F: How is Dependency Inversion different from Dependency Injection and Inversion of Control? Dependency Inversion is a rule about which way source dependencies point, while Inversion of Control means a framework controls object creation or program flow. Dependency Injection is one form of IoC, where dependencies are supplied from outside the object.
+F: Can you give a Liskov Substitution violation from the JDK? `List.of()` returns a `List` whose `add` throws `UnsupportedOperationException`. The `Collection` contract marks `add` as an optional operation so it is formally permitted, but callers still cannot assume every `List` is mutable.
+F: How do sealed interfaces in Java relate to Open/Closed? A sealed interface (Java 17+) deliberately closes the set of subtypes, and an exhaustive pattern-matching `switch` (Java 21) makes the compiler flag missing cases. It suits a fixed set of variants with changing operations, while open polymorphism suits frequently added variants.
+---
+Q: Why does SOLID matter, and when is it overkill?
+L: Junior
+H: Lower coupling and easier tests, but avoid an interface for everything.
+A:
+## Short answer
+SOLID is five design principles that keep a change in one place from breaking code elsewhere, which makes code easier to change and test. It becomes overkill when you add interfaces and layers for variation that doesn't exist and isn't likely, so you pay in indirection and get nothing back.
+
+## How it works
+- **Single Responsibility (SRP)**: a class should have one reason to change, not one method. Separating pricing rules from PDF rendering means a layout change can't break pricing.
+- **Open/Closed (OCP)**: add behaviour by adding code, such as a new strategy class, instead of editing a growing `switch` in tested code.
+- **Liskov Substitution (LSP)**: a subtype must honour the base type's contract. Otherwise callers need `instanceof` checks or get surprise exceptions.
+- **Interface Segregation (ISP)**: small, client-specific interfaces stop callers depending on methods they never use.
+- **Dependency Inversion (DIP)**: business logic depends on abstractions it owns, not on infrastructure details. Spring's dependency injection helps wire this, but injecting a concrete class is not by itself DIP.
+- **Why it matters**: lower coupling gives a smaller blast radius, easier unit tests (fake or mock a boundary) and easier parallel work.
+- **When it's overkill**: scripts, prototypes, simple CRUD or stable logic. Apply it where change is likely or a boundary is costly, such as payments or external APIs.
+
+## Example
+```java
+interface DiscountPolicy {
+    long discountCents(long totalCents);
+}
+
+final class Checkout {
+    private final DiscountPolicy policy;
+
+    Checkout(DiscountPolicy policy) {
+        this.policy = policy;
+    }
+
+    long payableCents(long totalCents) {
+        return totalCents - policy.discountCents(totalCents);
+    }
+}
+
+// in a test or configuration
+var checkout = new Checkout(total -> total / 10);
+```
+A new discount needs no edit to `Checkout`, and a test passes a lambda without a mocking library. If there were only ever one fixed rule, a plain method would be better.
+
+## Common mistakes
+- **An interface for every class**: a single `FooService`/`FooServiceImpl` pair often adds navigation noise without decoupling anything.
+- **Reading SRP as "one method per class"**: this scatters one concept across many tiny classes.
+- **Treating OCP as "never modify code"**: bug fixes and changed requirements still mean edits.
+- **Thinking LSP is satisfied because it compiles**: `List.of(1).add(2)` compiles but throws `UnsupportedOperationException`. `add` is documented as optional, but callers can still be surprised.
+- **Abstracting too early**: a guessed abstraction is often the wrong shape and harder to remove than duplication.
+
+## Say it in an interview
+> SOLID is five principles for managing dependencies so that change stays local. A class has one reason to change, you extend behaviour without rewriting tested code, subtypes keep their parent's promises, interfaces stay small, and business logic depends on abstractions instead of infrastructure. The payoff is lower coupling and easier testing. For example, if checkout depends on a discount policy interface, I can add a new discount without touching checkout, and test it with a simple lambda. But I don't apply it mechanically. An interface for every class just adds indirection. In a small CRUD service or a prototype I keep things concrete, and I introduce an abstraction when I see real variation, or at a boundary such as a payment provider. So for me SOLID is a tool for likely change, not a checklist.
+F: Which principle does the strategy pattern support? Mainly Open/Closed, since you add a new strategy without editing the context class. It also supports Dependency Inversion when the context depends only on the strategy abstraction.
+F: Can you give an example of a Liskov violation? A mutable `Square` extending a mutable `Rectangle`: code that sets width to 5 and height to 4 expects an area of 20, but a square that keeps its sides equal gives 16.
+F: How do Dependency Inversion and Dependency Injection differ? Inversion is a design rule about which way source dependencies point, while injection is a technique for supplying an object's collaborators from outside. You can use injection with concrete classes and still not invert anything.
+---
+Q: What is the Singleton pattern and how do you implement it safely?
+L: Mid
+H: One instance via an enum or holder idiom; double-checked locking needs volatile.
+A:
+## Short answer
+A Singleton ensures a class has only one instance and gives global access to it. In plain Java, I'd use a single-element `enum`, or the static holder idiom when I want a lazily created ordinary class. The catch is that it is effectively a global variable, so in Spring Boot I'd normally use a singleton-scoped bean with constructor injection.
+
+## How it works
+- **Single access point**: a private constructor stops normal `new` calls from outside, and a static member exposes the instance.
+- **Class initialisation**: the JVM initialises a class once, under synchronisation, on first active use. Enum and holder singletons get thread safety from this without explicit locks.
+- **Enum**: reflection cannot construct enum constants, and Java serialisation restores them by name, so neither creates a second instance.
+- **Holder idiom**: the nested class is initialised only when `get()` first reads it, giving lazy creation. Reflection can still bypass the private constructor, and a `Serializable` version needs `readResolve()`.
+- **Double-checked locking**: the field must be `volatile` (Java 5+ memory model). Without it, another thread can see a non-null reference to a partially initialised object.
+- **Scope**: a static singleton is one per class loader, not necessarily one per JVM or cluster. A Spring singleton is one per bean definition per `ApplicationContext`.
+- **Testability**: callers that use `Config.get()` hide their dependency and are hard to isolate. Injecting it through a constructor lets a test pass a fake.
+
+## Example
+```java
+enum IdGenerator {
+    INSTANCE;
+    private final java.util.concurrent.atomic.AtomicLong seq =
+            new java.util.concurrent.atomic.AtomicLong();
+    long next() { return seq.incrementAndGet(); }
+}
+
+class Config {
+    private Config() {}
+    private static class Holder { static final Config I = new Config(); }
+    static Config get() { return Holder.I; }
+}
+
+class Cache {
+    private static volatile Cache instance;
+    private Cache() {}
+    static Cache get() {
+        Cache local = instance;
+        if (local == null) {
+            synchronized (Cache.class) {
+                local = instance;
+                if (local == null) instance = local = new Cache();
+            }
+        }
+        return local;
+    }
+}
+```
+`IdGenerator` needs `AtomicLong` because one instance does not make its mutable state thread-safe. `Cache` shows double-checked locking, which is more verbose and rarely needed for a static singleton.
+
+## Common mistakes
+- **Unsynchronised lazy `if (instance == null)`**: two threads can both pass the check and create two instances.
+- **Omitting `volatile` in double-checked locking**: the lock alone does not protect the unlocked first read.
+- **Assuming a private constructor is enough**: reflection, serialisation or multiple class loaders can produce more instances.
+- **Keeping request or user data in a singleton bean**: concurrent requests share it, which can cause races and data leaks.
+- **Treating it as cluster-wide**: three application replicas have three separate instances.
+
+## Say it in an interview
+> Singleton means a class has one instance with a global access point. In plain Java, my first choice is a single-element enum, because the JVM handles thread-safe initialisation and it holds up against serialisation and reflection. If I want a lazy ordinary class, I use the static holder idiom, where the instance is created only when the nested class is first used. I can also write double-checked locking, but the field must be volatile, otherwise a thread may see a partially initialised object. The trade-off is that a Singleton is basically global state, which couples callers to it and makes testing harder. So in Spring, I let the container manage a singleton bean and inject it through the constructor. I also keep it stateless or make its state thread-safe.
+F: Is a Spring singleton bean thread-safe? Not automatically. The scope controls how many instances exist, so shared mutable state still needs protection or should be removed.
+F: How can reflection break a holder-based singleton, and can you prevent it? It can make the private constructor accessible and invoke it. A constructor guard can block simple cases but can itself be circumvented with reflection, so an enum is the stronger choice.
+F: What happens if the constructor in the holder idiom throws? The first access fails with `ExceptionInInitializerError` for an unchecked exception, and later accesses throw `NoClassDefFoundError`. The JVM does not retry initialisation of that class in the same class loader.
+---
+Q: Why is Singleton controversial?
+L: Mid
+H: Hidden global state: hard to test, couples code and risks thread-safety issues.
+A:
+## Short answer
+Singleton is controversial because it bundles two things: "there is only one instance" and "anyone can reach it through a global static accessor". The second part is global state, which hides dependencies, couples code to a concrete class and makes tests interfere with each other. Having one instance is often fine, especially when a DI container such as Spring manages it and injects it.
+
+## How it works
+- **Hidden dependencies**: a class calls `Config.get()` inside a method and nothing in its constructor shows it, so you must read the implementation to know what it needs.
+- **Tight coupling**: callers name the concrete class, so substituting a fake or a second implementation means editing them.
+- **Test pollution**: the instance lives as long as its class loader, so state set by one test can leak into the next. Results then depend on test order, and parallel tests can collide.
+- **Concurrency hazards**: every thread shares the instance, so mutable state needs synchronization or concurrent types. A thread-safe *creation* does not make the *methods* thread-safe.
+- **"Only one" is limited**: each class loader that loads the class gets its own instance, and each JVM or pod has its own too. Reflection or deserialization can also create extra instances unless guarded; an `enum` singleton protects against both.
+- **Mixed responsibilities**: the class does its job and also controls its own lifecycle, which makes it hard to change that decision later.
+- **Spring is different**: a singleton bean means one instance per bean definition per `ApplicationContext`. It is normally passed in through the constructor, which avoids the global access problem, though shared mutable state is still unsafe.
+
+## Example
+```java
+import java.math.BigDecimal;
+
+final class Config {
+    private static final Config INSTANCE = new Config();
+    static Config get() { return INSTANCE; }
+    BigDecimal taxRate() { return new BigDecimal("0.20"); }
+}
+
+class HiddenPricing {                  // dependency is invisible
+    BigDecimal tax(BigDecimal net) {
+        return net.multiply(Config.get().taxRate());
+    }
+}
+
+interface TaxRates { BigDecimal taxRate(); }
+
+class InjectedPricing {                // dependency is declared
+    private final TaxRates rates;
+    InjectedPricing(TaxRates rates) { this.rates = rates; }
+    BigDecimal tax(BigDecimal net) {
+        return net.multiply(rates.taxRate());
+    }
+}
+```
+A test can write `new InjectedPricing(() -> BigDecimal.ZERO)`. `HiddenPricing` offers no such seam without changing the code or using static mocking.
+
+## Common mistakes
+- **"Singletons can't be tested"**: an injected single instance tests easily. Static access is what causes the trouble.
+- **"Spring singletons are thread-safe"**: Spring does not synchronize your bean's methods.
+- **Double-checked locking without `volatile`**: another thread can see a partially initialized object. Prefer an `enum` or the static holder idiom.
+- **"One instance across the cluster"**: a singleton cannot enforce that. You need something external, such as a database lock or leader election.
+
+## Say it in an interview
+> A Singleton guarantees one instance and gives global access to it. The controversy is mostly about that global access. A class can call `Config.get()` deep inside a method, so its dependency is hidden and it's coupled to a concrete class. That makes mocking harder, and state can leak between tests. If the singleton is mutable, every thread shares it, so you also have concurrency risks. And "single" is narrower than people think: it's per class loader and per JVM, not per cluster. In practice, I keep the single instance but let Spring manage it and inject it through the constructor, ideally behind an interface where I need substitution. I also keep it stateless or immutable. A hand-written singleton is reasonable for something small and stateless, and then I'd use an enum.
+F: How would you write a thread-safe lazy singleton in plain Java? Use the static holder idiom: a private nested class holds the instance in a static final field, and JVM class initialization makes it lazy and thread-safe. An `enum` is the simplest choice when you also need protection against reflection and serialization.
+F: How does a Spring singleton differ from the GoF Singleton? Spring creates one instance per bean definition per container and injects it, so the class needs no static accessor or private constructor. Two bean definitions of the same class give two instances.
+F: What happens if a singleton bean depends on a prototype bean? The prototype is injected once when the singleton is created, so the same object is reused. Use `ObjectProvider`, `@Lookup` or a scoped proxy to get new instances.
+---
+Q: What is a better alternative to Singleton, and when is it fine?
+L: Mid
+H: Let the DI container own one instance; plain singletons suit stateless utilities.
+A:
+## Short answer
+Prefer dependency injection: create one instance, let a container such as Spring (or your own startup code) own it, and pass it to the classes that need it through their constructors. You still get a single instance, but without the hidden global access of `getInstance()`. A hand-written singleton is fine for small, stateless or immutable objects that you never need to replace.
+
+## How it works
+- **Separate "one instance" from "global access":** the usual problem is that any code can reach into a static accessor. Injection keeps the single instance and drops that access path.
+- **Explicit dependencies:** the constructor shows what a class needs, so coupling is visible instead of buried inside method bodies.
+- **Testability:** a test can pass a fake or a fixed implementation. Static state can leak from one test to the next, making results depend on execution order.
+- **Container-owned lifecycle:** Spring beans are singleton scoped by default. The container creates them, wires them and runs destruction callbacks when the context closes.
+- **Scope of "single":** a Spring singleton is one instance per bean definition per `ApplicationContext`. A GoF singleton is typically one per class loader. Neither is one per cluster.
+- **Without a framework:** construct the object once in `main` (the composition root) and pass it down.
+- **If you really need a GoF singleton:** use a single-element `enum`, or the static holder idiom for lazy, thread-safe initialisation. The `enum` also protects against extra instances through serialisation and ordinary reflection.
+
+## Example
+```java
+@Configuration
+class TimeConfig {
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
+    }
+}
+
+@Service
+class TokenService {
+    private final Clock clock;
+
+    TokenService(Clock clock) {
+        this.clock = clock;
+    }
+
+    boolean isExpired(Instant expiresAt) {
+        return !clock.instant().isBefore(expiresAt);
+    }
+}
+```
+In a test, call `new TokenService(Clock.fixed(instant, ZoneOffset.UTC))`. No Spring context or static mocking is needed, and the result does not depend on the real time.
+
+## Common mistakes
+- **"Spring singletons are thread-safe":** scope only controls the number of instances. Mutable fields shared across request threads still need synchronisation, concurrent types or a redesign.
+- **Calling `applicationContext.getBean()` everywhere:** this is the service locator pattern, which hides dependencies much like `getInstance()` does.
+- **Unsafe lazy initialisation:** an unsynchronised null check can create two instances. Double-checked locking requires a `volatile` field.
+- **Treating one instance as a distributed guarantee:** three application replicas have three instances, so a "run once" job needs external coordination.
+
+## Say it in an interview
+> I'd usually replace a classic Singleton with dependency injection. The problem is rarely having one instance. It's the global static access, which hides dependencies, makes testing harder and lets state leak between tests. In Spring, beans are singleton scoped by default, so I declare the bean and inject it through the constructor. For example, I inject a `Clock`, and in tests I pass a fixed one. I still keep in mind that singleton scope doesn't make a bean thread-safe, so I keep services stateless. A hand-written singleton is fine for something small, stateless or read-only that I'll never need to swap, and I'd implement it as an enum. Static loggers are also perfectly normal, and pure utility methods don't need an instance at all.
+F: How does Spring's singleton scope differ from the GoF singleton? Spring keeps one instance per bean definition per `ApplicationContext`, so two definitions of the same class give two objects. A GoF singleton enforces the limit in the class itself, typically per class loader, and exposes a static accessor.
+F: How would you test a class that uses a singleton? Refactor it to receive the dependency through its constructor, ideally as an interface, and pass a fake or mock. If the code can't be changed yet, Mockito's `mockStatic` can stub the static accessor, but treat that as a temporary measure.
+F: What happens when a singleton bean depends on a prototype bean? The prototype is injected once, when the singleton is created, so the same object is reused. To get a new one on each use, inject an `ObjectProvider` or use a `@Lookup` method.
+---
+Q: Which design patterns does Spring use?
+L: Mid
+H: Factory, singleton scope, proxy, template method, observer, strategy and chain of responsibility.
+A:
+## Short answer
+Spring relies on well-known patterns: a factory (the IoC container) creates and wires beans, proxies add transactions, security and caching, template classes remove boilerplate, and events implement observer. Strategy, adapter and chain of responsibility shape much of Spring MVC and Spring Security. Naming where each one appears matters more than listing them.
+
+## How it works
+- **Factory and dependency injection:** `BeanFactory` and `ApplicationContext` build the object graph, so classes declare what they need instead of constructing it. A `FactoryBean` is a bean that produces another object.
+- **Singleton (as a scope):** the default is one instance per bean definition per container, not one per JVM as in the GoF pattern. Singletons are shared between threads, and Spring does not make them thread-safe.
+- **Proxy:** AOP, `@Transactional`, `@Cacheable` and `@Async` wrap the bean so behaviour runs around a call without changing your code. Spring uses JDK interface proxies or CGLIB subclasses; Spring Boot defaults to CGLIB.
+- **Template method (with callbacks):** `JdbcTemplate` owns connection handling, cleanup and exception translation, while you supply the SQL and a `RowMapper`. It mostly uses callback objects rather than the classic subclass override. `RestTemplate` has a similar style, but `RestClient` (Spring 6.1+) is preferred for new synchronous code.
+- **Observer:** `ApplicationEventPublisher` and `@EventListener` decouple the publisher from whoever reacts.
+- **Strategy:** interchangeable implementations behind one interface, such as `PasswordEncoder`, `AuthenticationProvider` and `HandlerMapping`.
+- **Adapter:** `HandlerAdapter` lets `DispatcherServlet` invoke different controller styles in a uniform way.
+- **Chain of responsibility:** servlet filters and the Spring Security filter chain. Each filter can pass the request on or stop it.
+
+## Example
+```java
+@Service
+public class OrderService {
+    private final JdbcTemplate jdbc;                 // template
+    private final ApplicationEventPublisher events;  // observer
+
+    public OrderService(JdbcTemplate jdbc, ApplicationEventPublisher events) {
+        this.jdbc = jdbc;
+        this.events = events;
+    }
+
+    @Transactional                                   // proxy
+    public void place(String item) {
+        jdbc.update("INSERT INTO orders(item) VALUES (?)", item);
+        events.publishEvent(new OrderPlaced(item));
+    }
+}
+
+record OrderPlaced(String item) {}
+```
+An `@EventListener` for `OrderPlaced` runs synchronously on the same thread by default, so its exception can roll back the order. Use `@TransactionalEventListener` to react after commit.
+
+## Common mistakes
+- **"Spring singletons are GoF singletons":** two containers, or two bean definitions of one class, give separate instances.
+- **Expecting self-invocation to be intercepted:** in default proxy mode, `this.place(...)` bypasses the proxy, so the annotation has no effect on that call.
+- **Annotating private or final methods:** the proxy cannot intercept them.
+- **Assuming events are asynchronous:** they are synchronous unless you configure otherwise, for example with `@Async` and `@EnableAsync`.
+
+## Say it in an interview
+> Spring uses several classic patterns. The core is a factory: the application context creates beans and injects their dependencies, and by default each bean is a singleton within that container. The one I watch most is proxy. For `@Transactional` or `@Cacheable`, Spring wraps my bean and runs extra logic around the method call. The catch is that a method calling another method on the same object skips the proxy. `JdbcTemplate` follows the template idea, handling resources while I provide the SQL and row mapping. Application events are observer. `PasswordEncoder` is a good strategy example, `HandlerAdapter` is an adapter, and the Security filter chain is chain of responsibility. These keep my business code separate from infrastructure concerns.
+F: When does Spring use a JDK dynamic proxy versus CGLIB? A JDK proxy implements the target's interfaces, while CGLIB generates a subclass of the target class. Plain Spring uses JDK proxies when interfaces exist, but Spring Boot defaults to CGLIB (`spring.aop.proxy-target-class=true`).
+F: How is a singleton bean different from a prototype bean? A singleton is created once per bean definition per container, while a prototype is created on every request to the container. Spring does not call destruction callbacks on prototypes.
+F: How would you use the strategy pattern in your own Spring code? Define an interface, register each implementation as a bean, and inject a `List` or a `Map<String, YourInterface>` keyed by bean name. Then select the implementation at runtime, which avoids a growing `switch`.
+---
+Q: When do you use Strategy, Factory or Observer?
+L: Mid
+H: Strategy swaps algorithms, Factory hides creation, Observer broadcasts events.
+A:
+## Short answer
+Use **Strategy** when there are several interchangeable ways to do the same job and one is picked at runtime. Use **Factory** when creating the object is the complicated or variable part and callers shouldn't know the concrete type. Use **Observer** when one event should trigger several independent reactions without the publisher knowing who reacts.
+
+## How it works
+
+| Pattern | What varies | Typical use | Cost |
+|---|---|---|---|
+| Strategy | The algorithm | Pricing, payment providers | More classes; something must select one |
+| Factory | Which object is built, and how | Parser chosen by file type, configured API clients | Extra indirection |
+| Observer | Who reacts to a change | Order placed: email, analytics, stock update | Control flow is harder to trace |
+
+- **Strategy in Spring:** inject `Map<String, PaymentStrategy>`. Spring fills it with all matching beans, keyed by bean name, so a new provider needs no change to a central `switch`.
+- **Factory and Strategy together:** a factory or registry *selects or creates* the object; the strategy *does the work*.
+- **Factory variants:** a static factory method names a way of creating (`List.of`), Factory Method lets subclasses choose the product, and Abstract Factory creates families of related objects.
+- **Observer in Spring:** `ApplicationEventPublisher` sends events to `@EventListener` methods. By default they run synchronously on the publisher's thread, so a listener's exception reaches the publisher and can roll back its transaction.
+- **Transaction timing:** use `@TransactionalEventListener` (default phase `AFTER_COMMIT`) for effects such as email that must not happen if the order rolls back.
+- **When not to use them:** for two stable branches, an `if` is clearer. In Java 21, a `switch` over a sealed interface works well for a closed set of types, with compiler-checked exhaustiveness.
+
+## Example
+```java
+interface PaymentStrategy { void pay(long cents); }
+
+@Component("card")
+class CardPayment implements PaymentStrategy {
+    public void pay(long cents) { /* call card gateway */ }
+}
+
+record OrderPlaced(long orderId) {}
+
+@Service
+class Checkout {
+    private final Map<String, PaymentStrategy> strategies;
+    private final ApplicationEventPublisher events;
+
+    Checkout(Map<String, PaymentStrategy> strategies, ApplicationEventPublisher events) {
+        this.strategies = strategies;
+        this.events = events;
+    }
+
+    @Transactional
+    public void place(long orderId, String method, long cents) {
+        var strategy = strategies.get(method);
+        if (strategy == null) throw new IllegalArgumentException("Unknown method: " + method);
+        strategy.pay(cents);
+        events.publishEvent(new OrderPlaced(orderId));
+    }
+}
+
+@Component
+class EmailOnOrder {
+    @TransactionalEventListener
+    void on(OrderPlaced e) { /* send email for e.orderId() */ }
+}
+```
+The map selects the strategy, and `Checkout` knows nothing about email. A real payment flow also needs idempotency, because a database rollback cannot undo a charge.
+
+## Common mistakes
+- **Assuming Spring events are asynchronous:** they aren't by default. `@Async` requires `@EnableAsync`.
+- **Treating in-process events as reliable messaging:** a crash after commit can lose the reaction. Use a transactional outbox when it must not be lost.
+- **Using Observer for mandatory, ordered steps:** if stock must be reserved for the order to be valid, call it explicitly.
+- **Adding patterns too early:** an interface and factory for one implementation usually add noise.
+
+## Say it in an interview
+> I choose based on what's changing. If the algorithm changes, like different payment providers, I use Strategy: one interface, one class per provider, and in Spring I inject a map of them and pick by key. If creating the object is the messy part, for example it depends on configuration or input type, I put that in a Factory so callers only see the interface. If one event needs several independent reactions, like an order triggering email and analytics, I use Observer through Spring events. The trade-off there is that the flow is less visible, and listeners are synchronous by default. For email I'd listen after commit, and if losing the message were unacceptable, I'd use an outbox. And for a simple, stable choice, I'd just write a switch.
+F: How is Strategy different from State? Their structure is similar, but a Strategy is usually chosen by the caller or configuration, while State changes behaviour as the object's internal state changes, often with states triggering the transitions.
+F: What happens if you write to the database in an `AFTER_COMMIT` listener? The original transaction has already committed, so writes that join it are not committed; run them in a new transaction with `@Transactional(propagation = Propagation.REQUIRES_NEW)`.
+F: Is a Spring singleton bean safe to use as a strategy? Yes, if it is stateless or its shared state is thread-safe, because concurrent requests use the same instance.
+---
+Q: What are common pattern pitfalls?
+L: Mid
+H: Forced patterns add indirection; Spring events are synchronous by default.
+A:
+## Short answer
+The biggest pitfall is treating patterns as goals rather than tools: forcing one onto a simple problem adds indirection without buying flexibility. The others come from not knowing how a pattern behaves at runtime, such as mutable state in a singleton bean, Spring proxies being bypassed, or events that look decoupled but run synchronously.
+
+## How it works
+- **Speculative abstraction:** A Strategy or Factory with one implementation and no clear reason to vary adds types to navigate. Wait for a real variation point or testing boundary.
+- **Wrong pattern for the problem:** A large class hierarchy may be harder to read than a `switch`. In Java 21, sealed interfaces with pattern-matching `switch` suit a closed set of variants, and the compiler checks exhaustiveness.
+- **Stateful singletons:** Spring beans are singletons by default, so concurrent requests share their fields. Unsynchronised per-request state causes races and data leaks between users.
+- **Proxy self-invocation:** `@Transactional`, `@Async` and `@Cacheable` normally work through proxies. A call to `this.method()` skips the proxy, so the added behaviour is not applied.
+- **Synchronous events:** Spring events run on the publisher's thread by default. A slow listener slows the publisher, and a listener exception propagates to it, possibly rolling back its transaction.
+- **Hidden control flow:** Heavy use of events or decorator chains makes it hard to see what runs and in what order. Keep essential business steps as explicit calls.
+- **Fragile inheritance:** Template Method couples subclasses to the base class's call order. Composition with Strategy is often easier to change and test.
+
+## Example
+```java
+record OrderPlaced(long orderId) {}
+
+@Service
+class OrderService {
+    private final ApplicationEventPublisher events;
+
+    OrderService(ApplicationEventPublisher events) {
+        this.events = events;
+    }
+
+    @Transactional
+    public void place(long orderId) {
+        // save the order here
+        events.publishEvent(new OrderPlaced(orderId));
+    }
+}
+
+@Component
+class ConfirmationMailer {
+    @Async // requires @EnableAsync
+    @TransactionalEventListener // AFTER_COMMIT by default
+    void on(OrderPlaced event) {
+        // send the email
+    }
+}
+```
+The email is sent only after a successful commit, on another thread. It can still be lost if the application crashes, so use a transactional outbox when delivery must be guaranteed.
+
+## Common mistakes
+- **"More patterns means better design."** Extra layers make debugging and onboarding harder unless they solve a concrete problem.
+- **"Publishing an event makes it asynchronous."** It does not. You need `@Async` or an asynchronous event multicaster.
+- **"`@TransactionalEventListener` always fires."** Without an active transaction, the event is ignored unless `fallbackExecution = true`.
+- **"Async is free."** Exceptions from `void` async methods do not reach the caller, and thread-bound context such as the transaction does not follow. Configure executor limits and error handling.
+
+## Say it in an interview
+> The main pitfall is using a pattern because I know it, not because the code needs it. Every pattern adds some indirection, so I want a real reason, like several behaviours that actually vary, or a boundary I need for testing. The second group of problems is about runtime behaviour. In Spring, beans are singletons by default, so I avoid mutable request state in them. Annotations like `@Transactional` work through proxies, so a self-call bypasses them. And application events are synchronous by default, so a slow listener slows the publisher. For something like a confirmation email, I'd use an after-commit listener running asynchronously, and if losing the message weren't acceptable, I'd move to an outbox.
+F: What is the difference between Strategy and State? Strategy swaps interchangeable algorithms, usually chosen by the caller or configuration. State changes an object's behaviour according to its internal state, and transitions are part of the design.
+F: How do the decorator and proxy patterns differ? Both wrap an object behind the same interface. A decorator's intent is to add responsibilities, often by stacking wrappers, while a proxy's intent is to control access to the target, for example through lazy loading, security or remoting.
+F: What happens if an AFTER_COMMIT listener needs to write to the database? The original transaction has already committed, so a write that merely joins it will not be committed. Run the write in a new transaction, for example with `Propagation.REQUIRES_NEW`.

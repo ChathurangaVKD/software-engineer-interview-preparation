@@ -1,0 +1,568 @@
+Q: Java: check whether a string is a palindrome, ignoring punctuation and case.
+L: Junior
+H: Two pointers from both ends, skipping non-alphanumeric characters: O(n) time, O(1) space.
+R: java
+A:
+## Problem
+Return `true` if the text reads the same forwards and backwards, ignoring case and anything that is not a letter or digit.
+
+## Solution
+```java
+public class Main {
+    static boolean isPalindrome(String s) {
+        int i = 0, j = s.length() - 1;
+        while (i < j) {
+            while (i < j && !Character.isLetterOrDigit(s.charAt(i))) i++;
+            while (i < j && !Character.isLetterOrDigit(s.charAt(j))) j--;
+            if (Character.toLowerCase(s.charAt(i++)) != Character.toLowerCase(s.charAt(j--))) return false;
+        }
+        return true;
+    }
+    public static void main(String[] args) {
+        System.out.println(isPalindrome("A man, a plan, a canal: Panama"));
+        System.out.println(isPalindrome("race a car"));
+    }
+}
+```
+
+## Output
+```
+true
+false
+```
+
+## How it works
+- Two indexes move inward and skip characters that are not letters or digits.
+- Compare lowercase characters. Any mismatch returns false.
+- No new string is built, so extra space is constant.
+
+## Complexity
+Time O(n), space O(1).
+---
+Q: Java: count word frequencies with streams.
+L: Junior
+H: Split on non-word characters, then groupingBy with Collectors.counting(). Use a TreeMap for sorted output.
+R: java
+A:
+## Problem
+Count how many times each word appears in a sentence, ignoring case.
+
+## Solution
+```java
+import java.util.*;
+import java.util.stream.*;
+
+public class Main {
+    static Map<String, Long> frequencies(String text) {
+        return Arrays.stream(text.toLowerCase().split("\\W+"))
+                .filter(w -> !w.isBlank())
+                .collect(Collectors.groupingBy(w -> w, TreeMap::new, Collectors.counting()));
+    }
+    public static void main(String[] args) {
+        System.out.println(frequencies("To be, or not to be"));
+    }
+}
+```
+
+## Output
+```
+{be=2, not=1, or=1, to=2}
+```
+
+## How it works
+- `split("\\W+")` breaks on anything that is not a word character.
+- `groupingBy` with `counting()` builds the counts. `TreeMap::new` makes the result sorted by word.
+- Use `Function.identity()` instead of `w -> w` if you prefer.
+
+## Complexity
+Time O(n), space O(k) for k distinct words.
+---
+Q: Java: find the first non-repeating character in a string.
+L: Junior
+H: Count occurrences in a LinkedHashMap (keeps insertion order), then return the first entry with count 1.
+R: java
+A:
+## Problem
+Return the first character that appears exactly once, or a message if there is none.
+
+## Solution
+```java
+import java.util.*;
+
+public class Main {
+    static Optional<Character> firstUnique(String s) {
+        Map<Character, Integer> counts = new LinkedHashMap<>();
+        for (char c : s.toCharArray()) counts.merge(c, 1, Integer::sum);
+        return counts.entrySet().stream()
+                .filter(e -> e.getValue() == 1)
+                .map(Map.Entry::getKey)
+                .findFirst();
+    }
+    public static void main(String[] args) {
+        System.out.println(firstUnique("swiss"));
+        System.out.println(firstUnique("aabb"));
+    }
+}
+```
+
+## Output
+```
+Optional[w]
+Optional.empty
+```
+
+## How it works
+- `merge` counts characters in one pass. `LinkedHashMap` keeps first-seen order.
+- The stream returns the first entry with a count of 1, wrapped in `Optional` so "none" is explicit instead of a magic value.
+
+## Complexity
+Time O(n), space O(k).
+---
+Q: Java: check whether brackets are balanced.
+L: Junior
+H: Push opening brackets on a stack; each closing bracket must match the top. The stack must be empty at the end.
+R: java
+A:
+## Problem
+Given a string containing `()[]{}`, return `true` if every bracket is closed in the correct order.
+
+## Solution
+```java
+import java.util.*;
+
+public class Main {
+    static boolean balanced(String s) {
+        Map<Character, Character> pairs = Map.of(')', '(', ']', '[', '}', '{');
+        Deque<Character> stack = new ArrayDeque<>();
+        for (char c : s.toCharArray()) {
+            if (pairs.containsValue(c)) {
+                stack.push(c);
+            } else if (pairs.containsKey(c)) {
+                if (stack.isEmpty() || stack.pop() != pairs.get(c)) return false;
+            }
+        }
+        return stack.isEmpty();
+    }
+    public static void main(String[] args) {
+        System.out.println(balanced("{[()]}"));
+        System.out.println(balanced("([)]"));
+        System.out.println(balanced("(("));
+    }
+}
+```
+
+## Output
+```
+true
+false
+false
+```
+
+## How it works
+- Use `ArrayDeque` as a stack. `java.util.Stack` is legacy and synchronized.
+- A closing bracket with an empty stack, or the wrong opener on top, fails immediately.
+- A non-empty stack at the end means unclosed brackets.
+
+## Complexity
+Time O(n), space O(n).
+---
+Q: Java: merge two sorted arrays.
+L: Junior
+H: Walk both arrays with two indexes and always copy the smaller element: O(n + m).
+R: java
+A:
+## Problem
+Merge two sorted `int` arrays into one sorted array without calling a sort method.
+
+## Solution
+```java
+import java.util.*;
+
+public class Main {
+    static int[] merge(int[] a, int[] b) {
+        int[] out = new int[a.length + b.length];
+        int i = 0, j = 0, k = 0;
+        while (i < a.length && j < b.length) out[k++] = a[i] <= b[j] ? a[i++] : b[j++];
+        while (i < a.length) out[k++] = a[i++];
+        while (j < b.length) out[k++] = b[j++];
+        return out;
+    }
+    public static void main(String[] args) {
+        System.out.println(Arrays.toString(merge(new int[]{1, 3, 5}, new int[]{2, 4, 6, 8})));
+    }
+}
+```
+
+## Output
+```
+[1, 2, 3, 4, 5, 6, 8]
+```
+
+## How it works
+- This is the merge step of merge sort.
+- `<=` keeps the merge stable: equal values from the first array come first.
+- Two tail loops copy whatever remains once one array is exhausted.
+
+## Complexity
+Time O(n + m), space O(n + m).
+---
+Q: Java: total order amounts per customer with streams, sorted by total.
+L: Mid
+H: Collectors.groupingBy with summingDouble, then sort the entries by value descending.
+R: java
+A:
+## Problem
+Given a list of orders, return each customer's total, highest first.
+
+## Solution
+```java
+import java.util.*;
+import java.util.stream.*;
+
+public class Main {
+    record Order(String customer, double amount) {}
+
+    static List<String> totals(List<Order> orders) {
+        return orders.stream()
+                .collect(Collectors.groupingBy(Order::customer, Collectors.summingDouble(Order::amount)))
+                .entrySet().stream()
+                .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
+                .map(e -> String.format("%s=%.2f", e.getKey(), e.getValue()))
+                .toList();
+    }
+    public static void main(String[] args) {
+        var orders = List.of(new Order("ann", 30), new Order("bob", 20.5), new Order("ann", 10),
+                new Order("cara", 5), new Order("bob", 9.5));
+        System.out.println(totals(orders));
+    }
+}
+```
+
+## Output
+```
+[ann=40.00, bob=30.00, cara=5.00]
+```
+
+## How it works
+- A `record` models the immutable order.
+- `groupingBy` plus a downstream `summingDouble` aggregates per key in one pass.
+- Sort the entries by value in reverse order. For money, prefer `BigDecimal` over `double` in real code.
+
+## Complexity
+Time O(n + k log k) for k customers.
+---
+Q: Java: implement binary search.
+L: Junior
+H: Keep lo and hi, compare the middle, and halve the range each step. Use lo + (hi - lo) / 2 to avoid overflow.
+R: java
+A:
+## Problem
+Return the index of `target` in a sorted array, or `-1` if it is not present.
+
+## Solution
+```java
+public class Main {
+    static int binarySearch(int[] a, int target) {
+        int lo = 0, hi = a.length - 1;
+        while (lo <= hi) {
+            int mid = lo + (hi - lo) / 2;
+            if (a[mid] == target) return mid;
+            if (a[mid] < target) lo = mid + 1; else hi = mid - 1;
+        }
+        return -1;
+    }
+    public static void main(String[] args) {
+        int[] data = {1, 3, 5, 7, 9, 11};
+        System.out.println(binarySearch(data, 7));
+        System.out.println(binarySearch(data, 4));
+    }
+}
+```
+
+## Output
+```
+3
+-1
+```
+
+## How it works
+- Each step discards half of the remaining range.
+- `(lo + hi) / 2` can overflow for huge arrays, so compute the offset from `lo`.
+- In real code use `Arrays.binarySearch`, which returns `-(insertionPoint) - 1` when the value is missing.
+
+## Complexity
+Time O(log n), space O(1).
+---
+Q: Java: check whether two strings are anagrams.
+L: Junior
+H: Count letters of the first string up and the second string down in an int[26]; all zeros means anagram.
+R: java
+A:
+## Problem
+Return `true` if two lowercase strings contain exactly the same letters with the same counts.
+
+## Solution
+```java
+public class Main {
+    static boolean anagrams(String a, String b) {
+        if (a.length() != b.length()) return false;
+        int[] counts = new int[26];
+        for (int i = 0; i < a.length(); i++) {
+            counts[a.charAt(i) - 'a']++;
+            counts[b.charAt(i) - 'a']--;
+        }
+        for (int c : counts) if (c != 0) return false;
+        return true;
+    }
+    public static void main(String[] args) {
+        System.out.println(anagrams("listen", "silent"));
+        System.out.println(anagrams("rat", "car"));
+    }
+}
+```
+
+## Output
+```
+true
+false
+```
+
+## How it works
+- Sorting both strings works in O(n log n). Counting is O(n).
+- Different lengths can never be anagrams, so check that first.
+- For Unicode text use a `HashMap<Character, Integer>` instead of 26 slots.
+
+## Complexity
+Time O(n), space O(1).
+---
+Q: Java: producer and consumer with a BlockingQueue.
+L: Mid
+H: A bounded BlockingQueue handles waiting and back-pressure; a poison-pill value tells the consumer to stop.
+R: java
+A:
+## Problem
+One thread produces the numbers 1 to 5 and another sums them. Shut down cleanly and print the sum.
+
+## Solution
+```java
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class Main {
+    public static void main(String[] args) throws Exception {
+        BlockingQueue<Integer> queue = new ArrayBlockingQueue<>(2);
+        AtomicInteger sum = new AtomicInteger();
+        final int POISON = -1;
+
+        Thread producer = new Thread(() -> {
+            try {
+                for (int i = 1; i <= 5; i++) queue.put(i);   // blocks when the queue is full
+                queue.put(POISON);
+            } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        });
+        Thread consumer = new Thread(() -> {
+            try {
+                for (int v; (v = queue.take()) != POISON; ) sum.addAndGet(v);   // blocks when empty
+            } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        });
+        producer.start(); consumer.start();
+        producer.join(); consumer.join();
+        System.out.println("sum=" + sum.get());
+    }
+}
+```
+
+## Output
+```
+sum=15
+```
+
+## How it works
+- `put` blocks when the queue is full, which gives natural back-pressure. `take` blocks when it is empty.
+- The poison pill is a sentinel that tells the consumer to finish.
+- Restore the interrupt flag when catching `InterruptedException`.
+- With several consumers, put one poison pill per consumer.
+
+## Complexity
+Capacity 2 means the producer can run at most two items ahead.
+---
+Q: Java: run tasks in parallel and combine results with CompletableFuture.
+L: Mid
+H: supplyAsync starts each task; thenCombine joins two results; join() waits. Always give blocking work its own executor.
+R: java
+A:
+## Problem
+Call three slow lookups in parallel and add their results.
+
+## Solution
+```java
+import java.util.concurrent.*;
+
+public class Main {
+    static int slowValue(int v) {
+        try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        return v;
+    }
+    public static void main(String[] args) {
+        ExecutorService pool = Executors.newFixedThreadPool(3);
+        try {
+            var a = CompletableFuture.supplyAsync(() -> slowValue(10), pool);
+            var b = CompletableFuture.supplyAsync(() -> slowValue(20), pool);
+            var c = CompletableFuture.supplyAsync(() -> slowValue(30), pool);
+            int total = a.thenCombine(b, Integer::sum).thenCombine(c, Integer::sum).join();
+            System.out.println("total=" + total);
+        } finally {
+            pool.shutdown();
+        }
+    }
+}
+```
+
+## Output
+```
+total=60
+```
+
+## How it works
+- The three tasks run concurrently, so the total wait is about 100 ms, not 300 ms.
+- `thenCombine` merges two independent futures. Use `allOf` for a list of futures.
+- Pass your own executor. The default common pool is shared and sized for CPU work.
+- Add `exceptionally` or `handle` for error handling and `orTimeout` for deadlines.
+---
+Q: Java: write a retry helper with exponential backoff.
+L: Mid
+H: Loop up to N attempts, sleep base * 2^attempt between failures, and rethrow the last error. Retry only idempotent work.
+R: java
+A:
+## Problem
+Implement `retry(task, attempts, baseMillis)` that retries a failing task, doubling the delay each time.
+
+## Solution
+```java
+import java.util.function.Supplier;
+
+public class Main {
+    static <T> T retry(Supplier<T> task, int attempts, long baseMillis) throws InterruptedException {
+        RuntimeException last = null;
+        for (int i = 0; i < attempts; i++) {
+            try {
+                return task.get();
+            } catch (RuntimeException e) {
+                last = e;
+                System.out.println("attempt " + (i + 1) + " failed: " + e.getMessage());
+                if (i < attempts - 1) Thread.sleep(baseMillis << i);   // 10, 20, 40 ...
+            }
+        }
+        throw last;
+    }
+    static int calls = 0;
+    public static void main(String[] args) throws Exception {
+        String result = retry(() -> {
+            if (++calls < 3) throw new IllegalStateException("temporary error");
+            return "ok after " + calls + " calls";
+        }, 5, 10);
+        System.out.println(result);
+    }
+}
+```
+
+## Output
+```
+attempt 1 failed: temporary error
+attempt 2 failed: temporary error
+ok after 3 calls
+```
+
+## How it works
+- Backoff gives a struggling dependency room to recover. Add random jitter so many clients do not retry in sync.
+- Only retry transient errors and idempotent operations.
+- Production code usually uses Resilience4j `Retry` or Spring Retry instead of a hand-written loop.
+---
+Q: Java: remove duplicates from a list but keep the original order.
+L: Junior
+H: LinkedHashSet or stream().distinct() both preserve first-seen order.
+R: java
+A:
+## Problem
+Return a list without duplicates, keeping the first occurrence of each value in its original position.
+
+## Solution
+```java
+import java.util.*;
+
+public class Main {
+    static <T> List<T> dedupe(List<T> items) {
+        return new ArrayList<>(new LinkedHashSet<>(items));
+    }
+    public static void main(String[] args) {
+        var input = List.of(3, 1, 3, 2, 1, 4);
+        System.out.println(dedupe(input));
+        System.out.println(input.stream().distinct().toList());
+    }
+}
+```
+
+## Output
+```
+[3, 1, 2, 4]
+[3, 1, 2, 4]
+```
+
+## How it works
+- `HashSet` drops order. `LinkedHashSet` keeps insertion order.
+- `distinct()` on an ordered stream is stable too.
+- Elements need a correct `equals` and `hashCode`.
+
+## Complexity
+Time O(n), space O(n).
+---
+Q: Java: design an immutable value object.
+L: Mid
+H: Final class, final fields, validate in the constructor, no setters, defensive copies, and return new instances. A record does most of this.
+R: java
+A:
+## Problem
+Create a `Money` type that cannot change after creation and refuses to add different currencies.
+
+## Solution
+```java
+import java.math.BigDecimal;
+import java.util.Objects;
+
+public class Main {
+    record Money(BigDecimal amount, String currency) {
+        Money {   // compact constructor validates
+            Objects.requireNonNull(amount);
+            Objects.requireNonNull(currency);
+            if (amount.signum() < 0) throw new IllegalArgumentException("negative amount");
+        }
+        Money plus(Money other) {
+            if (!currency.equals(other.currency))
+                throw new IllegalArgumentException("currency mismatch: " + currency + " vs " + other.currency);
+            return new Money(amount.add(other.amount), currency);
+        }
+    }
+    public static void main(String[] args) {
+        var a = new Money(new BigDecimal("10.50"), "EUR");
+        var b = new Money(new BigDecimal("19.50"), "EUR");
+        System.out.println(a.plus(b));
+        try {
+            a.plus(new Money(BigDecimal.ONE, "USD"));
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
+        }
+    }
+}
+```
+
+## Output
+```
+Money[amount=30.00, currency=EUR]
+currency mismatch: EUR vs USD
+```
+
+## How it works
+- A record gives final fields, `equals`, `hashCode` and `toString`. The compact constructor is the place for validation.
+- `BigDecimal` avoids floating-point money errors.
+- Operations return new objects instead of mutating, so instances are safe to share between threads.
+- If a component is a mutable type (a `List`), copy it defensively with `List.copyOf`.

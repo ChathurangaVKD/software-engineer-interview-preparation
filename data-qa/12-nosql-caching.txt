@@ -1,0 +1,591 @@
+Q: What are the strengths of relational databases?
+L: Mid
+H: Strong consistency, ACID transactions and flexible queries.
+A:
+## Short answer
+Relational databases give you ACID transactions, integrity rules enforced by the database itself, and flexible querying with joins and aggregates, backed by mature tooling. That makes PostgreSQL or MySQL a sensible default unless you have a clear reason not to use one. NoSQL is worth choosing when specific access patterns or scale needs call for it.
+
+## How it works
+- **ACID transactions:** Several changes commit or roll back together, so a crash or error doesn't leave half a business operation behind. Durability comes from write-ahead or redo logging, given durable flush settings.
+- **Controlled concurrency:** Isolation levels, locks and MVCC manage simultaneous access. Defaults don't prevent every anomaly: PostgreSQL uses Read Committed, while MySQL InnoDB uses Repeatable Read.
+- **Integrity constraints:** Primary keys, foreign keys, `UNIQUE`, `NOT NULL` and `CHECK` reject invalid data whichever application writes it (MySQL enforces `CHECK` from 8.0.16).
+- **Normalisation:** Each fact can be stored once and referenced by key, which reduces update anomalies.
+- **Ad hoc queries:** SQL is declarative and the optimiser picks the execution plan, so you can join and aggregate in ways you didn't foresee when designing the schema. Good indexes still matter.
+- **Mature ecosystem:** Backups, point-in-time recovery, replication, monitoring, migration tools such as Flyway, and solid Java support through JDBC, JPA and Spring.
+- **Known limits:** You can scale up and add read replicas, but replicas don't add write capacity and asynchronous ones can return stale data. Horizontal sharding is harder, especially for cross-shard joins and transactions.
+
+## Example
+```sql
+CREATE TABLE account (
+  id      BIGINT PRIMARY KEY,
+  owner   VARCHAR(100)  NOT NULL,
+  balance NUMERIC(12,2) NOT NULL CHECK (balance >= 0)
+);
+INSERT INTO account VALUES (1, 'Ana', 100), (2, 'Ben', 50);
+
+BEGIN;
+UPDATE account SET balance = balance + 150 WHERE id = 2;
+UPDATE account SET balance = balance - 150 WHERE id = 1; -- violates CHECK
+ROLLBACK; -- Ben's credit is undone too
+```
+The database rejects the overdraft, and rolling back undoes the earlier credit. In Spring, `@Transactional` rolls back automatically when the resulting unchecked `DataAccessException` propagates out of the method.
+
+## Common mistakes
+- **"ACID means no race conditions."** A read-then-write in application code can still lose updates. Use an atomic `UPDATE`, locking, a version column or a stricter isolation level with retries.
+- **"Foreign keys create all the indexes I need."** PostgreSQL does not automatically index the referencing columns; MySQL InnoDB does.
+- **"Relational databases can't scale."** Indexing, query tuning, bigger hardware, caching, replicas and partitioning go a long way before sharding is needed.
+- **"Only NoSQL handles flexible data."** PostgreSQL `jsonb` and MySQL `JSON` cover many semi-structured cases.
+
+## Say it in an interview
+> A relational database stores data in related tables and lets me query it with SQL. Its first strength is ACID transactions: in a money transfer, the debit and credit both happen or neither does. Second, the database enforces integrity through foreign keys, unique and check constraints, so a bug in one service is less likely to corrupt data. Third, querying is flexible: I can join and aggregate in ways I didn't plan for up front. It also has mature tooling for backups, replication and migrations. The trade-off is scaling writes. I can scale vertically and add read replicas, but sharding is harder. So I start with something like PostgreSQL, and move to NoSQL when access patterns or scale clearly justify it.
+F: What does each letter in ACID mean? Atomicity is all or nothing, consistency means a transaction preserves the defined rules, isolation controls how concurrent transactions see each other, and durability means committed data survives a crash.
+F: When would you choose NoSQL instead? When access patterns are well known and need a specialised model or horizontal write scaling, such as very high-volume key-value lookups. Check the chosen product's consistency and transaction guarantees, because they vary.
+F: Do read replicas give strong consistency? Not with asynchronous replication, since a replica can lag behind the primary. Send reads that must see the latest write to the primary, or use a synchronous setup that waits until replicas have applied the change.
+---
+Q: What NoSQL families exist?
+L: Mid
+H: Document, key-value, wide-column, graph and search.
+A:
+## Short answer
+The main NoSQL families are **document, key-value, wide-column and graph** stores. **Search engines** such as OpenSearch and Elasticsearch are often listed alongside them. Each is optimised for a particular data model and access pattern, so I choose based on how the data is queried, not on "SQL versus NoSQL".
+
+## How it works
+
+| Family | Examples | Best for | Main limitation |
+|---|---|---|---|
+| **Document** | MongoDB | Nested, evolving JSON-like data read as a whole | Cross-document joins and duplicated data need care |
+| **Key-value** | Redis, DynamoDB (also document) | Lookups by key at very low latency or huge scale | Weak for ad hoc queries on values |
+| **Wide-column** | Cassandra, HBase | Massive write throughput, time-series style data | Tables are designed around known queries |
+| **Graph** | Neo4j | Relationship-heavy, multi-hop queries | Harder to scale out by partitioning |
+| **Search** | OpenSearch, Elasticsearch | Full-text search, relevance ranking, aggregations | Near real-time, usually not the source of truth |
+
+- **Model around access patterns:** data that is read together is often stored together, which avoids joins but duplicates data that you must keep in sync.
+- **Partitioning:** many of these stores spread data across nodes by a key. A good key distributes load; a poor one creates hot partitions.
+- **Consistency varies:** it depends on the product and configuration. Cassandra has tunable consistency levels, and DynamoDB reads are eventually consistent by default, with strongly consistent reads available on tables.
+- **Other categories:** time-series and vector databases are frequently discussed too, and many products now cover more than one model.
+
+## Example
+A Cassandra (CQL) table designed for one query: "the latest 20 orders of a customer".
+
+```sql
+CREATE TABLE orders_by_customer (
+    customer_id uuid,
+    created_at  timestamp,
+    order_id    uuid,
+    total       decimal,
+    PRIMARY KEY ((customer_id), created_at, order_id)
+) WITH CLUSTERING ORDER BY (created_at DESC, order_id ASC);
+
+SELECT * FROM orders_by_customer WHERE customer_id = ? LIMIT 20;
+```
+
+`customer_id` selects the partition and `created_at` keeps its rows sorted. Querying by `order_id` alone would normally call for another table.
+
+## Common mistakes
+- **"NoSQL means no schema":** the schema still exists, but the application often enforces it and must handle old record shapes.
+- **"NoSQL has no transactions":** MongoDB supports multi-document ACID transactions (replica sets since 4.0, sharded clusters since 4.2), and DynamoDB has transactional APIs.
+- **"Wide-column means columnar analytics":** Cassandra organises rows into partitions. It is not a column-oriented warehouse.
+- **"NoSQL always scales better":** a bad partition key still overloads one node, and a relational database is enough for many workloads.
+
+## Say it in an interview
+> NoSQL is a group of non-relational databases, each built for a particular access pattern. Document stores like MongoDB suit nested data that I read as a whole. Key-value stores like Redis or DynamoDB give fast lookups by key. Wide-column stores like Cassandra handle very high write volumes, such as time-series data. Graph databases like Neo4j are for queries that follow many relationships. Search engines like Elasticsearch handle full-text search and analytics. The trade-off is that I usually design around known queries and give up some flexibility with joins. For example, I might keep orders in PostgreSQL as the source of truth, cache hot data in Redis, and index products in Elasticsearch.
+F: When would you choose a relational database over NoSQL? When the data is highly relational, needs constraints and multi-row transactions, or must support varied ad hoc queries. It is a sensible default until a specific access pattern or scale requirement says otherwise.
+F: What does the CAP theorem say? During a network partition, a distributed system must give up either linearizable consistency or availability for some requests. It does not mean you permanently pick any two of three.
+F: How do you keep a search index in sync with the primary database? Publish changes through a transactional outbox or change data capture, and make the indexing consumer idempotent. The index is then eventually consistent and can be rebuilt from the source of truth.
+---
+Q: What is the CAP theorem?
+L: Mid
+H: Under a partition you choose consistency or availability.
+A:
+## Short answer
+The CAP theorem says a distributed data store cannot guarantee **Consistency**, **Availability** and **Partition tolerance** all at once. Network partitions can't be ruled out, so the real decision is what to do during one: reject or delay some requests to stay consistent (CP), or keep answering and risk stale or conflicting data (AP). Without a partition, a system can be both consistent and available.
+
+## How it works
+- **Consistency:** means linearizability. Once a write completes, every later read sees it or a newer value, as if there were a single copy. This is not the "C" in ACID, which is about preserving invariants.
+- **Availability:** every request to a non-failed node eventually gets a non-error response. This is stricter than "99.99% uptime".
+- **Partition tolerance:** the system keeps its guarantees although the network drops or indefinitely delays messages between nodes.
+- **Why you can't have both:** if nodes A and B can't talk and A accepts a write, B must either answer with old data (losing C) or refuse or wait (losing A).
+- **CP behaviour:** typically only the side with a majority (quorum) makes progress. etcd is a common example: a minority side cannot commit writes or serve linearizable reads.
+- **AP behaviour:** replicas on both sides keep accepting requests and reconcile later, using techniques such as last-write-wins (can silently lose updates), version vectors or CRDTs.
+- **Tunable systems:** in Cassandra the consistency level is chosen per request, so the trade-off is not one fixed label. `QUORUM` reads and writes overlap when R + W > N, but that alone does not guarantee linearizability.
+- **PACELC:** *if Partition, choose A or C; Else, choose Latency or Consistency*. Waiting for more replicas costs latency even on a healthy network.
+
+## Example
+```text
+5 replicas, the network splits into {n1, n2, n3} and {n4, n5}. x = 1 everywhere.
+
+A client writes x = 2 to n1. Another client then reads x from n4.
+
+CP (majority quorum): write commits on 3 of 5. n4 cannot reach a quorum,
+                      so the read fails or times out.
+AP (any replica):     write succeeds on the n1 side. n4 returns x = 1 (stale).
+                      Replicas converge after the partition heals.
+```
+Notice that the choice only becomes forced once the two sides cannot communicate. A bank balance check usually favours CP, while a "likes" counter can favour AP.
+
+## Common mistakes
+- **"Pick any two of three":** misleading. A distributed system can't opt out of partitions, so "CA" is not a meaningful choice once the network splits.
+- **"AP means no consistency":** AP systems can still offer eventual consistency, and some offer guarantees such as read-your-writes through sticky sessions.
+- **"CP means the whole system goes down":** usually only the nodes that can't reach a quorum stop serving.
+- **Labelling a whole product CP or AP:** behaviour depends on configuration and on the individual operation.
+- **Ignoring slow nodes:** a timeout can't tell a crashed node from a delayed one, so long pauses can act like partitions.
+
+## Say it in an interview
+> CAP says that a distributed data store can't guarantee consistency, availability and partition tolerance all at the same time. Consistency here means linearizability, so every read sees the latest completed write. Availability means every working node still answers. Partitions will happen in real networks, so the actual question is what we give up during one. A CP system refuses requests on the side that lacks a quorum, which suits things like locks or account balances. An AP system keeps answering on both sides and reconciles later, which suits shopping carts or like counts. I'd also mention PACELC: even with no partition, stronger consistency costs latency because we wait for more replicas. And I'd decide this per operation, not for the whole system.
+F: Can a system be CA? Only if you assume partitions never happen, as on a single node. A real distributed system must decide how to behave when one occurs, so CA isn't a practical category.
+F: Does R + W > N give strong consistency? It guarantees that read and write replica sets overlap, but concurrent or partially failed writes and sloppy quorums can still break linearizability. Extra mechanisms such as consensus, or synchronous read repair in some designs, are needed.
+F: How is CAP consistency different from ACID consistency? CAP consistency is linearizability across replicas. ACID consistency means a transaction takes the database from one state that satisfies its invariants to another.
+---
+Q: How do you decide between SQL and NoSQL?
+L: Mid
+H: Start relational; pick NoSQL for specific access patterns or scale.
+A:
+## Short answer
+I decide from the data and its access patterns: relationships, consistency guarantees, query flexibility, and realistic scale. I default to a relational database such as PostgreSQL, and choose a NoSQL store when a specific need justifies it, such as very high key-based write throughput. "NoSQL" covers several different models, so I pick the model, not just the label.
+
+## How it works
+
+| Need | Good fit | Why / trade-off |
+|---|---|---|
+| Multi-row invariants, joins, ad hoc reporting | Relational (PostgreSQL, MySQL) | ACID transactions and constraints; scaling writes across nodes takes more work |
+| Lookup by key, caching, sessions | Key-value (Redis, DynamoDB) | Fast and simple; querying by other attributes is limited or needs indexes |
+| Self-contained aggregates, varying fields | Document (MongoDB) | One read returns the aggregate; duplicated data must be kept in sync |
+| Huge write volume, known queries | Wide-column (Cassandra) | Scales horizontally; tables are designed per query |
+| Deep relationship traversal | Graph (Neo4j) | Natural multi-hop queries; more specialised |
+| Full-text search, relevance ranking | Search engine (OpenSearch) | Usually a derived index, not the source of truth |
+
+- **Access patterns first**: relational modelling starts from entities and supports new queries well. Many NoSQL designs start from the queries, so a new query may need a new index or table.
+- **Consistency**: it varies by product and setting. DynamoDB reads are eventually consistent by default, and MongoDB has supported multi-document transactions since 4.0 (sharded clusters since 4.2). "NoSQL has no transactions" is wrong.
+- **Scale**: indexing, query tuning, read replicas and partitioning take a relational database a long way. Sharding across nodes adds routing and cross-shard complexity.
+- **Polyglot persistence**: for example, PostgreSQL as the source of truth, Redis for cache and OpenSearch for search. The cost is synchronisation, lag and more operations work.
+
+## Example
+An order system with a few flexible product attributes:
+
+```sql
+CREATE TABLE orders (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    customer_id bigint NOT NULL,
+    total       numeric(12,2) NOT NULL CHECK (total >= 0),
+    attributes  jsonb NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX orders_attributes_idx ON orders USING gin (attributes);
+```
+
+A flexible schema alone does not force a document database: `jsonb` sits alongside constraints, joins and transactions.
+
+## Common mistakes
+- **Choosing NoSQL "for scale" you do not have**: you give up query flexibility for capacity you may never use.
+- **Modelling documents like relational tables**: you end up joining in application code or with repeated lookups.
+- **"Schemaless means no schema"**: the schema moves into application code, which must handle old and new shapes.
+- **Dual writes to two stores**: one can succeed while the other fails. Use a transactional outbox or change data capture.
+
+## Say it in an interview
+> I start with the data and how it will be accessed, not with the technology. I ask what must stay consistent, which queries we need, how much they might change, and what load we realistically expect. If there are relationships, multi-row transactions or reporting, I use a relational database, and that's usually my default. If access is mostly by a known key at very large scale, a key-value or wide-column store fits well. If we read and write self-contained objects with varying fields, a document database makes sense. The trade-off is often less query flexibility and more duplicated data. We can also combine them, for example PostgreSQL as the source of truth, Redis for caching and OpenSearch for search, as long as we handle synchronisation between them.
+F: What is eventual consistency? If no new writes occur, all replicas eventually converge to the same value. Until then, a read may return stale data.
+F: How do you model one-to-many data in DynamoDB? A common way is to give parent and child items the same partition key and use sort keys such as `PROFILE` and `ORDER#<date>#<id>`, so one Query fetches related items. Small, bounded child sets can be embedded in the parent item, within the 400 KB item limit.
+F: How does the CAP theorem affect the choice? During a network partition, a distributed system must give up either linearizable consistency or availability for some requests. It is not a simple SQL versus NoSQL split, since behaviour depends on the product and its configuration.
+---
+Q: What caching strategies exist?
+L: Senior
+H: Cache-aside, read-through, write-through and write-behind.
+A:
+## Short answer
+The main strategies are cache-aside, read-through, write-through, write-behind, write-around and refresh-ahead. A cache trades freshness for speed, so for each one you decide who populates it, who invalidates it, and how much staleness the business can accept. Cache-aside with a TTL (time to live) is the most common default.
+
+## How it works
+
+| Strategy | Mechanism | Gain | Cost |
+|---|---|---|---|
+| **Cache-aside** (lazy loading) | App reads the cache; on a miss it loads from the database and stores the value. On a write it updates the database, then deletes (or updates) the entry | Caches only what is read; can fall back to the database | Slow first read, stale-data races |
+| **Read-through** | The cache layer loads missing data itself, e.g. a Caffeine `LoadingCache` | Loading logic in one place | Needs a loader or provider support |
+| **Write-through** | Writes go through the cache, which writes the database synchronously | Cache stays current | Slower writes; not automatically atomic |
+| **Write-behind** (write-back) | Writes go to the cache and are flushed to the database asynchronously | Fast writes, batching | Data loss if the cache fails before flushing |
+| **Write-around** | Writes go only to the database; the cache fills on later reads | Avoids caching rarely read data | An existing entry must be invalidated or expire |
+| **Refresh-ahead** | Entries are reloaded before or around expiry, e.g. Caffeine `refreshAfterWrite` | Hot keys avoid miss latency | Extra loads; stale values may be served |
+
+- **Delete over update:** concurrent writers can update the cache in the wrong order, so deleting the entry is usually safer.
+- **Remaining race:** a slow reader can load the old value, then put it in the cache after a writer has deleted the key. A TTL limits how long that lasts.
+- **Stampede:** when a hot key expires, many requests hit the database at once. Use request coalescing, locks, early refresh or TTL jitter.
+- **Local or distributed:** Caffeine is in-process and very fast, but each instance has its own copy. Redis is shared, but costs a network hop.
+
+## Example
+Cache-aside in Spring Boot 3, with `@EnableCaching` configured:
+
+```java
+@Cacheable(cacheNames = "products", key = "#id", sync = true)
+public ProductDto find(long id) {
+    return repo.findById(id).map(ProductDto::from).orElseThrow();
+}
+
+@Transactional
+public void rename(long id, String name) {
+    repo.findById(id).orElseThrow().setName(name);
+    events.publishEvent(new ProductChanged(id)); // record ProductChanged(long id)
+}
+
+@TransactionalEventListener // runs AFTER_COMMIT by default
+@CacheEvict(cacheNames = "products", key = "#event.id()")
+public void onChanged(ProductChanged event) {}
+```
+
+Eviction happens after the commit, so a reader cannot re-cache the old row between eviction and commit. `sync = true` asks the provider to let only one caller load a key; do not assume this is a cluster-wide lock.
+
+## Common mistakes
+- **Evicting before the commit:** another request can reload the old row and cache it again.
+- **No TTL:** one missed invalidation can leave data stale indefinitely.
+- **Assuming write-through means consistency:** a partial failure or a direct database update can still make the two differ.
+- **Self-invocation:** with default proxy-based Spring caching, calling a `@Cacheable` method from the same class bypasses the cache.
+- **Treating the cache as always available:** decide on timeouts and fallback, and check that the database can survive a cold cache.
+
+## Say it in an interview
+> A cache trades freshness for speed, so I first ask how stale the data may be. My default is cache-aside: read the cache, load from the database on a miss, and after a write commits, delete the entry. I add a TTL as a safety net. Read-through moves the loading into the cache layer. Write-through updates cache and database synchronously, so writes are slower but the cache stays current. Write-behind flushes to the database later, which is fast but can lose data. Write-around skips the cache on writes, and refresh-ahead reloads hot keys early. For a product catalogue, I'd use cache-aside with Redis, and watch for stampedes when popular keys expire.
+F: How do you prevent a cache stampede? Let one request load the key while others wait or receive the stale value, using single-flight loading or a distributed lock with a timeout. Add TTL jitter so many keys do not expire together.
+F: What is the difference between expiration and eviction? Expiration removes an entry because its lifetime has ended. Eviction removes entries to free capacity, using a policy such as LRU or LFU, although Spring's `@CacheEvict` uses the word for explicit invalidation.
+F: How do you handle lookups for keys that do not exist? Cache the "not found" result with a short TTL, or use a Bloom filter to reject keys that are definitely absent. This stops repeated misses from reaching the database.
+---
+Q: How do you invalidate a cache?
+L: Senior
+H: TTLs, delete on write, event-driven invalidation and versioned keys.
+A:
+## Short answer
+You invalidate a cache by expiring entries with a TTL, deleting them when the source data changes, or switching to a new key version so old entries are no longer read. A common default is cache-aside: commit the database write, delete the key, and keep a TTL as a safety net. The right mix depends on how much staleness the business can tolerate.
+
+## How it works
+- **TTL (time to live):** entries expire automatically, which bounds staleness even if an explicit eviction is lost. A shorter TTL means fresher data but more database load.
+- **Delete on write:** prefer deleting over updating. Two concurrent writers can update the cache in the opposite order to their database commits, leaving the older value cached. After a delete, the next read reloads it.
+- **After commit:** evicting before the commit lets a concurrent reader reload the old row and cache it again.
+- **Remaining race:** a reader can load the old value, pause, and store it *after* the writer's delete. TTL limits the damage; version checks or a delayed second delete reduce the risk.
+- **Event-driven:** change data capture (CDC, for example Debezium) or application messages tell consumers what to evict. CDC also catches writes that bypass your service, but invalidation is asynchronous.
+- **Versioned keys:** move from `user:42:v7` to `user:42:v8` instead of mass deleting. Readers must know the current version, and old entries need a TTL or eviction policy to free memory.
+- **Local caches:** with several instances, evicting in one JVM leaves the others stale. Broadcast the invalidation and keep a short TTL, since Redis Pub/Sub can lose messages for disconnected subscribers.
+
+## Example
+```java
+record ProductChanged(long id) {}
+
+// In the service; events is an ApplicationEventPublisher
+@Transactional
+public void rename(long id, String name) {
+    repository.updateName(id, name);
+    events.publishEvent(new ProductChanged(id));
+}
+
+// In a separate Spring bean; redis is a StringRedisTemplate
+@TransactionalEventListener // default phase: AFTER_COMMIT
+public void evict(ProductChanged event) {
+    redis.delete("product:" + event.id());
+}
+```
+A rollback means no eviction. If the process crashes or Redis fails after the commit, the entry can stay stale until its TTL expires, so use an outbox or CDC when eviction must be retried reliably.
+
+## Common mistakes
+- **"`@CacheEvict` with `@Transactional` always evicts after commit."** Do not rely on that without configuring it, for example with a transaction-aware cache manager.
+- **No TTL because writes evict explicitly.** One missed delete can leave data stale indefinitely.
+- **Updating the cache on every write.** Concurrent writers can leave an older value behind.
+- **Expiring many keys at once.** This can overload the database; add TTL jitter and coalesce concurrent reloads of hot keys.
+
+## Say it in an interview
+> Cache invalidation means making sure readers stop using data after the source has changed. My usual approach is cache-aside: I update the database, delete the cache key after the commit, and let the next read reload it. I prefer deleting to updating because concurrent writers can otherwise leave an old value cached. I also set a TTL, because evictions can fail and there are still race conditions between readers and writers. In a distributed system, I might publish change events through CDC or an outbox so invalidation can be retried. For bulk changes, versioned keys can avoid mass deletes. The trade-off is freshness against complexity and database load, so I first ask how stale the data is allowed to be.
+F: What is a cache stampede and how do you prevent it? Many requests miss the same key at once and all hit the database. Use request coalescing or a lock per key, TTL jitter, or refresh hot entries before they expire.
+F: How does write-through differ from cache-aside? With write-through, writes go through the cache layer, which synchronously writes to the backing store. With cache-aside, the application writes to the database and manages the cache itself.
+F: What if the data must never be stale? Read it from the authoritative database, or use a protocol that validates the version against that source on each read. TTL and asynchronous invalidation cannot guarantee this.
+---
+Q: What is a cache stampede and how do you prevent it?
+L: Senior
+H: Many requests rebuild a hot expired key; use locking, jitter and early refresh.
+A:
+## Short answer
+A cache stampede (thundering herd) happens when a popular key expires or is evicted and many concurrent requests miss at once, so they all hit the database to rebuild the same value. You prevent it by letting only one caller rebuild (single-flight or a lock), refreshing hot keys before they expire or serving stale data meanwhile, and adding random jitter to TTLs.
+
+## How it works
+- **Cause:** between the miss and the cache being repopulated, every request does the same expensive work. More load makes the query slower, which widens that window and can cascade into timeouts.
+- **Single-flight:** the first miss loads and concurrent callers for that key wait for its result. In one JVM, use a map of futures or Caffeine's `get(key, loader)`. In Spring, `@Cacheable(sync = true)` does this if the cache provider supports it.
+- **Distributed lock:** with many instances, `SET lockKey token NX PX 5000` in Redis elects one rebuilder. Others serve stale or retry with backoff. The expiry covers a crashed owner, and release must check the token atomically (for example, with a Lua script).
+- **Early or background refresh:** reload before expiry. Caffeine's `refreshAfterWrite` returns the old value while reloading asynchronously, triggered by access. Probabilistic early expiration (XFetch) lets an occasional request refresh early.
+- **Stale-while-revalidate:** keep a soft TTL inside a longer hard TTL. After the soft TTL, return the old value while one worker refreshes it.
+- **TTL jitter:** randomising expiry stops keys written together from expiring together. It does not protect a single hot key.
+
+## Example
+```java
+class SingleFlight<K, V> {
+    private final ConcurrentHashMap<K, CompletableFuture<V>> inFlight = new ConcurrentHashMap<>();
+
+    V load(K key, Supplier<V> loader) {
+        var mine = new CompletableFuture<V>();
+        var running = inFlight.putIfAbsent(key, mine);
+        if (running != null) return running.join();
+        try {
+            V value = loader.get();
+            mine.complete(value);
+            return value;
+        } catch (Throwable t) {
+            mine.completeExceptionally(t);
+            throw t;
+        } finally {
+            inFlight.remove(key, mine);
+        }
+    }
+}
+```
+The loader should re-check the cache, then query and store with a jittered TTL such as 600 s plus 0 to 60 s. The re-check covers a caller that missed just before the previous load finished. With 10 instances, this still allows up to 10 concurrent loads per key.
+
+## Common mistakes
+- **Relying on jitter alone:** one hot key still expires at a single moment.
+- **Assuming a local lock is global:** `synchronized` or an in-memory map only coordinates one instance.
+- **Waiting without limits:** a slow loader can pile up blocked requests. Set timeouts and a fallback.
+- **Confusing it with cache penetration:** that is repeated lookups for keys that do not exist. Use short-TTL negative caching or a Bloom filter for it.
+
+## Say it in an interview
+> A cache stampede is when a hot key expires and lots of requests miss at the same time, so they all hit the database for the same data. First, I'd collapse duplicate loads with single-flight, so one request rebuilds and the rest wait. Across several instances, I might add a Redis lock with an expiry, if one load per instance is still too many. For very hot keys, I'd rather not let users wait at all, so I'd refresh in the background and serve the slightly stale value. I'd also add jitter to TTLs so large groups of keys don't expire together. The trade-off is freshness against latency and database load. For something like a product page, a few seconds of staleness is usually fine. For an account balance, it may not be.
+F: How does a cache avalanche differ from a stampede? An avalanche is many keys expiring together, or the cache itself failing, while a stampede is usually concentrated on one hot key. Jitter, high availability and load shedding help against avalanches.
+F: What happens if the Redis lock expires before the rebuild finishes? Another instance can acquire it and load concurrently, and the slower one may overwrite newer data. Token-checked release protects the lock, but preventing stale writes needs a version check or fencing token.
+F: Does `@Cacheable(sync = true)` prevent stampedes across a cluster? Not necessarily, because the behaviour depends on the cache provider and is often only local to one instance. Verify the provider or add distributed coordination.
+---
+Q: How do you size and evict a cache?
+L: Senior
+H: Bound its size, choose LRU or LFU and watch the hit ratio.
+A:
+## Short answer
+Bound the cache by entry count or bytes, sized to the working set (the hot data) and the memory you can spare. Evict by recency or frequency (LRU, LFU or a hybrid), add a TTL to limit staleness, then tune using hit ratio, evictions, memory and load latency from production.
+
+## How it works
+- **Size from a budget:** Estimate entries × (key + value + overhead). For example, 100,000 × 2 KB is about 200 MB. On the JVM heap, measure it, because object overhead and GC pressure matter.
+- **Working set over total data:** With skewed traffic, a small share of keys serves most reads. Beyond that point, extra memory buys little hit ratio.
+- **LRU vs LFU:** LRU evicts the least recently used entry, so a large scan can flush hot data. LFU keeps frequently used entries, but needs aging so that formerly popular keys can leave. Caffeine uses Window TinyLFU, which combines recency and frequency.
+- **Eviction vs expiry:** Eviction frees space; expiry limits how old data can be. `expireAfterWrite` bounds the age since the last write, while `expireAfterAccess` can keep a frequently read stale value alive indefinitely.
+- **Redis limits:** Set `maxmemory` and `maxmemory-policy`. The default, `noeviction`, rejects writes that need more memory. `allkeys-lru` or `allkeys-lfu` suit a pure cache; `volatile-*` only evicts keys with a TTL. Redis LRU and LFU are approximations.
+- **Feedback loop:** Going from 90% to 99% hit ratio cuts backend reads from 10% to 1%, a tenfold drop. Low hit ratio with many evictions suggests the cache is too small or the access pattern is poorly suited to caching.
+
+## Example
+```java
+Cache<Long, byte[]> products = Caffeine.newBuilder()
+    .maximumWeight(200L * 1024 * 1024)
+    .weigher((Long id, byte[] json) -> json.length)
+    .expireAfterWrite(Duration.ofMinutes(10))
+    .recordStats()
+    .build();
+
+double hitRate = products.stats().hitRate();
+```
+The limit counts payload bytes only, so actual heap use is higher. Use `maximumSize` instead when entries are similar in size. In production, export the stats through Micrometer.
+
+## Common mistakes
+- **No bound:** The cache can grow until the application runs out of memory. A TTL alone does not cap size.
+- **Shared keys for per-user data:** One user can receive another's data. Include the user or tenant identity in the key.
+- **Stacked cache layers:** Each layer can serve a different version, producing confusing staleness.
+- **Identical TTLs on bulk-loaded keys:** They expire together and can stampede the database. Add jitter.
+- **Judging by hit ratio alone:** Also check memory, evictions, latency and whether stale data is acceptable.
+
+## Say it in an interview
+> I start by asking what's hot, how big an entry is, and how stale it may be. Then I set a hard limit, by entry count or by bytes, based on the working set and my memory budget. For eviction, LRU is a simple default, LFU helps when some keys stay popular, and Caffeine's Window TinyLFU balances both. I add a TTL separately, because eviction is about space and expiry is about freshness. For example, 100,000 products at about 2 KB each is roughly 200 MB before overhead. After release I watch hit ratio, evictions, memory and backend load. If evictions are high and hits are low, I try a bigger cache, but I also check whether that data is worth caching at all.
+F: Local cache (Caffeine) versus distributed cache (Redis): when each? Use Caffeine for very low latency when per-instance copies and some divergence are acceptable. Use Redis when instances need a shared cache that survives application restarts, at the cost of network calls and another system to operate.
+F: How do you keep the cache and database consistent when a write fails halfway? Commit to the database first, then invalidate the key, and retry failed invalidations durably through an outbox or change data capture. Races can still leave stale data, so keep a TTL as a backstop.
+F: How do you prevent a cache stampede when a hot key expires? Let only one caller load it, for example with Caffeine's `get(key, loader)` within one instance. Also consider `refreshAfterWrite` with a `LoadingCache`, TTL jitter, or a distributed lock when a single load across instances matters.
+---
+Q: What is Redis used for?
+L: Mid
+H: Caching, sessions, counters, queues, leaderboards and locks.
+A:
+## Short answer
+Redis is an in-memory data store with rich data types, used mainly as a cache, and also for sessions, counters, rate limiting, leaderboards, locks and lightweight messaging. It typically answers in under a millisecond on a local network. Commands execute on a single main thread, so each command is atomic.
+
+## How it works
+| Type | Typical use | Why it fits |
+|---|---|---|
+| **String** | Cache values, counters, simple locks | `INCR` is atomic; `SET key val NX PX ms` sets only if absent, with expiry |
+| **Hash** | Objects, sessions | Read or update individual fields |
+| **List** | Simple queues | Push and pop at both ends, with blocking pop |
+| **Set** | Unique tags, membership | No duplicates, fast membership test |
+| **Sorted set** | Leaderboards, sliding-window rate limits | Members stay ordered by score |
+| **Stream** | Event log with consumer groups | Entries are retained and acknowledged |
+| **Pub/Sub** (messaging, not a stored type) | Live broadcast | Fire-and-forget: offline subscribers miss messages |
+
+- **Speed:** data is served from RAM, and one command thread avoids lock contention. Redis 6+ can use extra threads for network I/O.
+- **Atomicity:** one command cannot interleave with another. For several steps, use a Lua script or `MULTI`/`EXEC` (with `WATCH` for optimistic checks). `MULTI` has no rollback.
+- **Expiry and eviction:** TTLs remove stale keys. At `maxmemory`, the eviction policy decides what happens, such as `allkeys-lru`, or `noeviction`, which rejects writes that need memory.
+- **Durability:** RDB takes snapshots and AOF logs writes. Either can lose recent data, depending on configuration.
+- **Scaling:** replicas copy data asynchronously, Sentinel handles failover, and Redis Cluster shards keys across 16,384 hash slots.
+
+## Example
+Cache-aside with Spring Boot 3:
+
+```java
+@Service
+public class ProductService {
+    private final StringRedisTemplate redis;
+    private final ProductRepository repo; // your database access
+
+    public ProductService(StringRedisTemplate redis, ProductRepository repo) {
+        this.redis = redis;
+        this.repo = repo;
+    }
+
+    public String findName(long id) {
+        String key = "product:name:" + id;
+        String cached = redis.opsForValue().get(key);
+        if (cached != null) return cached;
+
+        String name = repo.findNameById(id);
+        if (name != null) {
+            redis.opsForValue().set(key, name, Duration.ofMinutes(10));
+        }
+        return name;
+    }
+}
+```
+
+The database stays the source of truth. On update, write the database and then delete the key; the TTL limits how long stale data can survive.
+
+## Common mistakes
+- **"Single-threaded means no race conditions."** A `GET` followed by a `SET` can still interleave with other clients.
+- **Treating it as a fully durable database.** A crash or failover can lose acknowledged writes.
+- **Running `KEYS *` in production.** It blocks other commands while it scans; use `SCAN`.
+- **Trusting a simple lock completely.** It can expire while the holder is still working. Release it only if the token matches, and use fencing tokens where correctness is critical.
+- **Omitting TTLs on cache keys.** Memory fills and stale data lingers.
+
+## Say it in an interview
+> Redis is an in-memory data store that I mostly use as a cache in front of a database, to cut latency and reduce load. It's more than key-value: it has strings, hashes, lists, sets, sorted sets and streams. So I can use it for sessions, counters, rate limiting or leaderboards. Commands run on a single thread, so each one is atomic, and for multi-step logic I'd use a Lua script. A typical pattern is cache-aside: check Redis, fall back to the database on a miss, then store the value with a TTL. The trade-offs are memory cost, stale data and weaker durability. It can persist with snapshots or an append-only file, but I wouldn't make it the only copy of critical data without thinking carefully about data loss.
+F: What is a cache stampede and how do you prevent it? Many requests miss the same expired key at once and hit the database together. Use per-key locking or request coalescing, early refresh, and TTL jitter to spread expirations.
+F: When would you use Streams instead of Pub/Sub? Use Streams when messages must be retained, acknowledged or replayed. Pub/Sub only delivers to subscribers connected at the time of publishing.
+F: How does Redis Cluster handle multi-key operations? The keys must generally be in the same hash slot, or the command fails with a `CROSSSLOT` error. Hash tags such as `{user:42}:cart` and `{user:42}:profile` place related keys together.
+---
+Q: How does Redis persist data?
+L: Mid
+H: RDB snapshots, an AOF log, or both.
+A:
+## Short answer
+Redis serves data from memory and persists it to disk in two ways: **RDB**, which takes point-in-time snapshots, and **AOF** (append-only file), which logs every write command. RDB is compact and fast to load but can lose the writes since the last snapshot, while AOF loses less at the cost of larger files and more disk I/O. You can combine both, or disable both for a pure cache.
+
+## How it works
+- **RDB snapshots:** `BGSAVE`, or an automatic `save` rule, forks a child process that writes the dataset to `dump.rdb`, while the parent keeps serving clients. `SAVE` does it in the main thread and blocks everyone.
+- **Copy-on-write:** parent and child share memory pages after the fork, and only modified pages are copied. A write-heavy, large instance can therefore need significant extra memory, and the fork itself can cause a latency spike.
+- **AOF logging:** each command that changes data is appended to a log, which Redis replays on startup. It is off by default (`appendonly no`).
+- **Fsync policy:** `appendfsync always` syncs before replying (safest, slowest). `everysec`, the default, can lose about one or two seconds of writes. `no` leaves flushing to the operating system.
+- **AOF rewrite:** the log keeps growing, so `BGREWRITEAOF`, also triggered automatically, compacts it to what is needed to rebuild the current data. Since Redis 7.0, AOF is split into a base file, incremental files and a manifest.
+- **Hybrid format:** with `aof-use-rdb-preamble yes` (the default since 5.0), the rewritten base is in RDB format and later writes are commands. This gives faster loading with AOF durability.
+- **Recovery:** if AOF is enabled, Redis loads from the AOF rather than the RDB file, because it is normally more complete.
+
+## Example
+```bash
+# redis.conf (both enabled)
+# snapshot after 3600s if >=1 change, 300s if >=100, 60s if >=10000
+save 3600 1 300 100 60 10000
+appendonly yes
+appendfsync everysec
+
+# pure cache instead:
+# save ""
+# appendonly no
+```
+If the server loses power 4 minutes after the last snapshot, RDB alone loses those 4 minutes of writes. With `everysec` AOF, the loss is typically about a second.
+
+## Common mistakes
+- **"AOF means zero data loss":** not with `everysec`. Even `always` depends on the disk honouring fsync, and does not protect against losing the disk.
+- **"Replication replaces persistence":** replication is asynchronous and copies deletes too. A master that restarts empty can cause its replicas to wipe their data.
+- **Enabling AOF by editing the config and restarting:** on an RDB-only instance this can start with an empty dataset. First run `CONFIG SET appendonly yes`, wait for the rewrite to finish, then update the config file.
+- **Ignoring fork cost:** not leaving memory headroom can lead to failed snapshots or the process being OOM-killed.
+- **No off-host backups:** copy RDB files elsewhere, since local persistence is not a backup.
+
+## Say it in an interview
+> Redis is in-memory, but it has two persistence options. RDB takes periodic snapshots: Redis forks a child, which writes the whole dataset to a compact file using copy-on-write. It restarts quickly, but I can lose everything written since the last snapshot. AOF logs every write command and replays the log on restart. I choose how often it fsyncs: always, every second, or whenever the OS decides. Every second is the usual compromise, losing only a second or two. The log grows, so Redis rewrites it in the background. In production, if the data matters, I'd enable both and keep off-host RDB backups. If Redis is only a cache that I can rebuild from the database, I might disable persistence altogether.
+F: What happens if writes arrive while a BGSAVE is running? The parent keeps processing them, and copy-on-write preserves the child's view as of the fork. Those writes are not in that snapshot.
+F: What if the AOF is truncated by a crash? With `aof-load-truncated yes`, the default, Redis discards the incomplete tail and starts. Corruption in the middle needs inspection and repair with `redis-check-aof`.
+F: Does persistence make Redis safe as a primary database? Not by itself. You also need to accept the loss window, plan replication, failover and backups, and remember that the dataset must fit in memory in open-source Redis.
+---
+Q: How does Redis scale and stay available?
+L: Mid
+H: Replicas with Sentinel failover, and Cluster sharding over 16384 slots.
+A:
+## Short answer
+Redis uses **replication** for redundancy and read scaling, with automatic failover handled by **Sentinel** when there is one primary. To scale writes and memory beyond one primary, **Redis Cluster** shards keys over 16384 hash slots and has its own built-in failover. Replication is asynchronous, so a failover can lose recently acknowledged writes.
+
+## How it works
+
+| Setup | Scales | Failover | Use when |
+|---|---|---|---|
+| Primary + replicas | Reads | Manual | Brief manual recovery is acceptable |
+| Sentinel | Reads | Automatic | Data and writes fit on one primary |
+| Cluster | Reads, writes, memory | Automatic, built in | One primary is not enough |
+
+- **Replication:** replicas copy the primary's command stream. Reading from them spreads load, but results can be stale.
+- **Sentinel:** separate processes monitor the primary. A *quorum* agrees it is down, then a majority of Sentinels must authorise the failover. Run at least three on independent machines.
+- **Hash slots:** a key's slot is `CRC16(key) mod 16384`, and each primary owns some slots. Adding a node means moving slots to it.
+- **Client routing:** cluster-aware clients cache the slot map. A node answers `MOVED` for a slot it does not own, or `ASK` during a slot migration.
+- **Cluster failover:** a majority of primaries must agree before a replica takes over, so use at least three primaries, each with a replica. By default, an uncovered slot makes the cluster stop serving queries (`cluster-require-full-coverage yes`).
+- **Multi-key limits:** transactions, Lua scripts and commands like `MGET` need keys in one slot, otherwise you get `CROSSSLOT`. A *hash tag* such as `{42}` hashes only the text inside the braces.
+- **Persistence:** RDB snapshots and AOF help a node recover after a restart. They complement replication and do not provide failover.
+
+## Example
+Spring Boot 3 with Lettuce connecting to a cluster:
+
+```yaml
+spring:
+  data:
+    redis:
+      cluster:
+        nodes: redis-1:6379,redis-2:6379,redis-3:6379
+      lettuce:
+        cluster:
+          refresh:
+            adaptive: true
+            period: 30s
+```
+
+Keys `cart:{42}` and `profile:{42}` share a slot, so they can be used in one transaction. The refresh settings help the client notice topology changes after a failover or resharding.
+
+## Common mistakes
+- **"Replicas scale writes."** All writes for a dataset or slot go to its primary.
+- **"An acknowledged write is safe."** The primary can fail before replicating it. `WAIT` and `min-replicas-to-write` reduce the risk but do not give strong consistency.
+- **"Cluster needs Sentinel."** Cluster detects failures and promotes replicas itself.
+- **Overusing one hash tag.** Putting many keys under `{app}` sends them all to one node.
+- **"Sharding fixes hot keys."** A single key still lives on one primary.
+
+## Say it in an interview
+> Redis has two main levels. First, replication: a primary copies data to replicas, which can serve reads if slightly stale data is fine. Sentinel monitors that setup and promotes a replica if the primary dies. That gives availability, but writes and memory are still limited to one primary. When that isn't enough, I'd use Redis Cluster. It splits keys into 16384 hash slots spread across several primaries, each with replicas, and handles failover itself. The trade-off is that multi-key operations must stay within one slot, so I use hash tags for related keys, like all data for one user. I'd also remember that replication is asynchronous, so failover can lose recent writes. I wouldn't treat Redis replication as a strong durability guarantee.
+F: What is the difference between Sentinel's quorum and majority? The quorum is how many Sentinels must agree the primary is unreachable to mark it objectively down. A majority of all Sentinels must then authorise one of them to perform the failover.
+F: How do you deal with a hot key in Redis Cluster? Adding shards alone does not help, so use local caching, replica reads where staleness is acceptable, or split the key into several keys and combine or choose between them in the application.
+F: Why 16384 slots rather than one hash per node? Slots separate keys from nodes, so resharding moves selected slots without remapping the whole keyspace. The count also keeps the slot bitmap in heartbeat messages small, at 2 KB.
+---
+Q: What are the Redis trade-offs?
+L: Mid
+H: Memory limits, async replication, debated locks and blocking commands.
+A:
+## Short answer
+Redis gives very low latency and rich data structures because it serves data from memory and executes commands mostly on one thread. The price is that RAM limits capacity and drives cost, durability and consistency are weaker than in a typical relational database, and one slow command can stall every client on that node. It fits caches, counters, sessions and rate limits well, but needs care as a system of record.
+
+## How it works
+- **Memory bound:** The dataset must fit in RAM. Set `maxmemory` and an eviction policy. The default, `noeviction`, rejects memory-growing writes when full. `allkeys-lru` (approximate LRU) suits a pure cache, but can silently drop data you meant to keep.
+- **Persistence:** RDB snapshots are compact and quick to reload, but lose writes made since the last snapshot. AOF logs writes; with `appendfsync everysec` you can lose about a second, while `always` is safer and slower.
+- **Asynchronous replication:** The primary replies before replicas have the write, so failover can lose acknowledged writes. `WAIT` narrows this window but does not make Redis strongly consistent.
+- **Single-threaded execution:** Each command runs without interleaving, which simplifies atomicity. However, `KEYS *`, large range reads or deleting a huge key block others. I/O threads (Redis 6+) do not make command execution parallel.
+- **Scaling:** Redis Cluster shards keys over 16,384 hash slots. Multi-key commands, transactions and scripts generally require keys in the same slot, arranged with hash tags such as `{user42}:cart`. A single hot key still lands on one shard.
+- **Distributed locks:** `SET key token NX PX ttl` is fine for avoiding duplicate work. A paused client can outlive its lock, and Redlock's safety is debated. For strict correctness, have the protected resource check fencing tokens, or use database constraints or locks.
+
+## Example
+```java
+void deleteSessions(StringRedisTemplate redis) {
+    var options = ScanOptions.scanOptions()
+            .match("session:*").count(500).build();
+
+    try (Cursor<String> keys = redis.scan(options)) {
+        while (keys.hasNext()) {
+            redis.unlink(keys.next());
+        }
+    }
+}
+```
+`SCAN` works in small increments instead of blocking like `KEYS`, and `UNLINK` frees memory in the background. `COUNT` is only a hint, and `SCAN` may return a key more than once. This version makes one round trip per deletion, so batch or pipeline for large volumes.
+
+## Common mistakes
+- Treating Redis as the only source of truth without planning persistence, backups and recovery.
+- Assuming replication or AOF means no data loss. The guarantee depends on configuration and failure type.
+- Caching without TTLs or a memory limit, leading to memory growth, rejected writes or an out-of-memory kill.
+- Assuming `MULTI`/`EXEC` rolls back like SQL. A command that fails during execution does not undo the others.
+
+## Say it in an interview
+> Redis is an in-memory data store, so its main strength is speed, plus useful structures like hashes and sorted sets. The first trade-off is that RAM is limited and expensive, so I set a memory limit and pick an eviction policy. Second is durability: snapshots and the append-only file can both lose recent writes depending on settings. Third, replication is asynchronous, so a failover may lose a write the client was told had succeeded. Also, commands execute on one main thread, so big keys or `KEYS` can stall everyone. I use `SCAN` instead. So I'm happy using Redis for caching or rate limiting, but for something like payments I'd keep the source of truth in a relational database and treat Redis as a rebuildable copy.
+F: How would you implement a rate limiter with Redis? For a fixed window, run `INCR` on a per-user, per-window key and set its expiry on the first increment, atomically in a Lua script. For smoother limits, use a sliding window with a sorted set or a token bucket in Lua.
+F: What happens to clients during a failover? Requests can fail or time out until a replica is promoted and clients discover the new primary through Sentinel or Cluster topology refresh. Use timeouts and bounded retries with backoff, and make writes idempotent because an outcome may be unknown.
+F: How do you prevent a cache stampede when a hot key expires? Add jitter to TTLs to spread expirations, and for a single hot key let one caller rebuild it while others wait or receive stale data. Refreshing before expiry also helps.

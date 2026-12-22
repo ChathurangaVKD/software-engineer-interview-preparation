@@ -1,0 +1,483 @@
+Q: What are the core REST design rules?
+L: Mid
+H: Nouns for resources, HTTP verbs for actions, idempotent PUT and DELETE.
+A:
+## Short answer
+Model the API around resources (nouns), use HTTP methods and status codes with their standard meanings, and keep each request stateless. Then be predictable: use consistent naming, errors, pagination and versioning, so clients can guess how an unfamiliar endpoint behaves.
+
+## How it works
+- **Resources, not actions:** Use plural nouns such as `/orders/42/items`, because the method already supplies the verb. Keep nesting shallow. A non-CRUD action can be modelled as a resource, e.g. `POST /orders/42/cancellations`.
+- **Method semantics:** `GET` reads, `POST` creates or triggers processing, `PUT` creates or replaces at a known URI, `PATCH` partially updates and `DELETE` removes.
+- **Safety and idempotency:** `GET`, `HEAD` and `OPTIONS` are safe (read-only). Safe methods, `PUT` and `DELETE` are idempotent: repeating a request has the same intended effect, though the response may differ (`204`, then `404`). `POST` and `PATCH` are not guaranteed to be.
+- **Safe retries:** After a timeout, the client cannot know whether a `POST` succeeded. For payments and similar actions, accept an `Idempotency-Key` header, store the key with the result, and replay it for duplicates. This is a widespread convention, not a finalised HTTP standard.
+- **Status codes:** Use `200`, `201` with `Location`, `202` for async work and `204` for no body. For errors, use `400`, `401` (not authenticated), `403` (not allowed), `404`, `409` (conflict) and `5xx` for server faults.
+- **Statelessness:** Each request carries what the server needs, including credentials, so any instance can serve it. This makes horizontal scaling easier.
+- **Consistency:** Return one error format, such as Problem Details (RFC 9457; `ProblemDetail` in Spring 6). Paginate collections, define filtering and sorting parameters, and version breaking changes.
+- **Caching and concurrency:** `ETag` with `If-None-Match` allows `304` responses. `If-Match` prevents lost updates by returning `412` when the resource has changed.
+
+## Example
+```java
+@PostMapping("/orders")
+ResponseEntity<Order> create(
+        @RequestHeader("Idempotency-Key") String key,
+        @Valid @RequestBody CreateOrder request) {
+    Order order = orderService.createOnce(key, request);
+    URI location = URI.create("/orders/" + order.id());
+    return ResponseEntity.created(location).body(order);
+}
+```
+The response is `201` with a `Location` header. `createOnce` must enforce key uniqueness atomically, for example with a database constraint, or concurrent retries can create two orders.
+
+## Common mistakes
+- **Verbs in paths:** `/createOrder` or `/getOrders` duplicates the method and leads to inconsistent naming.
+- **`200` for every outcome:** Clients, proxies and monitoring will treat failures as successes.
+- **"Idempotent means identical response":** It refers to the intended effect on the server.
+- **Writes behind `GET`:** Crawlers, prefetching or retries can trigger them unexpectedly.
+- **Exposing JPA entities directly:** The API becomes coupled to the schema and may leak internal fields.
+
+## Say it in an interview
+> I design REST APIs around resources, so paths are nouns like orders, and HTTP methods express the action. I respect their semantics: GET is safe, while PUT and DELETE are idempotent, so repeating them has the same intended effect. POST isn't, so for something like a payment I'd accept an idempotency key to make retries safe. I return meaningful status codes, such as 201 for creation or 409 for a conflict, with a consistent error format like Problem Details. I keep requests stateless so any instance can handle them. I also plan pagination and versioning early, because changing them later can break clients. The main goal is predictability.
+F: What is the difference between PUT and PATCH? PUT replaces the target resource's state with the supplied representation, while PATCH applies a set of changes. PUT is idempotent by definition; PATCH may or may not be, depending on the patch.
+F: When would you return 409 rather than 400? Use 409 when a valid request conflicts with the resource's current state, such as cancelling a shipped order. Use 400 for a malformed or invalid request; many APIs use 422 for semantic validation errors.
+F: How do you version a REST API? Common options are the URI (`/v1/orders`), a header or a media type. URI versioning is the most visible and easy to route, and additive, backward-compatible changes usually need no new version.
+---
+Q: Which HTTP status codes matter most?
+L: Mid
+H: 200, 201, 204, 400, 401, 403, 404, 409, 422, 429, 500, 503.
+A:
+## Short answer
+The first digit gives the class: 2xx means success, 3xx redirection, 4xx a client error and 5xx a server error. The ones I rely on most are 200, 201 and 204 for success, 400, 401, 403, 404, 409, 422 and 429 for client errors, and 500 and 503 for server errors. They matter because clients, caches, gateways and monitoring act on the code without reading the body.
+
+## How it works
+
+| Code | Meaning | Use it when |
+|---|---|---|
+| `200` / `201` / `204` | OK / Created / No Content | Result returned / resource created (add `Location`) / success with no body |
+| `202` | Accepted | Work is queued and not yet finished |
+| `301`, `304` | Moved Permanently / Not Modified | Permanent new URL / cached copy still valid (conditional `GET`) |
+| `400` / `422` | Bad Request / Unprocessable Content | Malformed syntax / well-formed but semantically invalid |
+| `401` / `403` | Unauthorized / Forbidden | Missing or invalid credentials (with `WWW-Authenticate`) / request understood but refused |
+| `404` / `409` | Not Found / Conflict | No such resource (or hiding it) / clashes with current state, e.g. duplicate key |
+| `429` | Too Many Requests | Rate limited; optionally send `Retry-After` |
+| `500` / `502` / `503` / `504` | Server Error / Bad Gateway / Unavailable / Gateway Timeout | Unexpected failure / bad upstream reply / temporarily unable / upstream too slow |
+
+- **Retry behaviour**: `429` and `503` suggest trying later. Most `4xx` will fail again unless something changes. After a timeout or `5xx`, retrying a `POST` can duplicate work, so use an idempotency key.
+- **Spring Boot 3 validation**: a failed `@Valid @RequestBody` returns `400` by default, not `422`. Choose one convention and document it.
+- **Error bodies**: Spring 6 offers `ProblemDetail` (RFC 9457 format, `application/problem+json`) so clients get details alongside the status.
+
+## Example
+```java
+@PostMapping("/orders")
+ResponseEntity<Order> create(@Valid @RequestBody OrderRequest req) {
+    Order order = service.create(req);
+    URI location = URI.create("/orders/" + order.id());
+    return ResponseEntity.created(location).body(order); // 201 + Location
+}
+
+@ExceptionHandler(DuplicateOrderException.class)
+ProblemDetail duplicate(DuplicateOrderException ex) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage()); // 409
+}
+```
+Notice that creation returns `201` with the new resource's address, and a business conflict becomes `409` instead of leaking out as `500`.
+
+## Common mistakes
+- **Returning `200` with `{"error": ...}`**: clients and dashboards count it as success.
+- **Mixing up `401` and `403`**: despite its name, `401 Unauthorized` is about authentication.
+- **Letting bad input become `500`**: this triggers false alerts and may invite pointless retries.
+- **Assuming `404` always means the record is missing**: it can also be a wrong route, or deliberate hiding of a forbidden resource.
+
+## Say it in an interview
+> I think of status codes as the contract that tells a client what to do next. For success, I use 200 when returning data, 201 with a Location header after creating something, and 204 when there's no body. For client errors, 400 is a malformed request, 401 means I don't know who you are, 403 means you're not allowed, 404 is not found, 409 is a state conflict like a duplicate, 422 is semantically invalid input, and 429 is rate limiting. On the server side, 500 is an unexpected failure and 503 means temporarily unavailable. The key point is never returning 200 for an error, because retries and monitoring depend on the code. In Spring Boot, I'd pair these with ProblemDetail so error responses stay consistent.
+F: What is the difference between 502, 503 and 504? A 502 means a gateway got an invalid response from upstream, 503 means the server is temporarily unable to handle the request, and 504 means a gateway did not get an upstream response in time.
+F: What is the difference between 301/302 and 307/308? 307 (temporary) and 308 (permanent) require the client to keep the method and body, while with 301 and 302 clients may change a `POST` into a `GET`.
+F: Which status should a repeated DELETE return? Either 404 or 204 is reasonable; idempotency concerns the effect on server state, not identical responses, so pick one and document it.
+---
+Q: What else makes an API well designed?
+L: Mid
+H: Pagination, consistent errors, versioning, caching, validation and DTOs.
+A:
+## Short answer
+A well-designed API is predictable, safe to use and able to evolve without breaking clients. Beyond good resource names and correct HTTP methods and status codes, I'd expect bounded lists, one consistent error format, safe retries, caching, security, a compatibility policy and an OpenAPI contract.
+
+## How it works
+- **Bounded collections:** never return unbounded lists. `page`/`size` is simple and allows page jumps, but deep offsets get slower and concurrent writes can cause skipped or repeated rows. Cursor pagination over a stable, indexed sort key avoids this. Cap the size and return a next link or cursor, plus a total if it is worth the cost.
+- **Filtering and sorting:** use query parameters such as `?status=PAID&sort=createdAt,desc`, and allow only known fields.
+- **Consistent errors:** use RFC 9457 `ProblemDetail` (successor to RFC 7807), with a correct 4xx/5xx status and a machine-readable code. Clients can branch on the code instead of parsing messages. Don't leak stack traces.
+- **Safe retries:** timeouts leave clients unsure whether a request succeeded. `GET`, `PUT` and `DELETE` are defined as idempotent. For a `POST` such as a payment, accept an idempotency key and store it with the result.
+- **Evolution:** prefer additive, backward-compatible changes. For breaking ones, version by URL (`/v1`), header or media type, and announce deprecation.
+- **Caching and concurrency:** `Cache-Control` and `ETag`/`If-None-Match` allow `304 Not Modified`. `If-Match` with an ETag prevents lost updates by returning `412` when the resource has changed.
+- **Security and limits:** require HTTPS, authenticate, authorize access to each object, validate input, and return `429` (optionally with `Retry-After`) when rate limiting. Expose DTOs, not entities, so the database model stays private.
+- **Documentation and observability:** publish an OpenAPI contract with examples, and propagate trace IDs so failures can be diagnosed.
+
+## Example
+```java
+record OrderDto(long id, String status) {}
+record OrderPage(List<OrderDto> items, Long nextCursor) {}
+interface OrderService { OrderPage list(Long after, int size); }
+
+@RestController
+class OrderController {
+    private final OrderService service;
+
+    OrderController(OrderService service) { this.service = service; }
+
+    @GetMapping("/v1/orders")
+    OrderPage list(@RequestParam(required = false) Long after,
+                   @RequestParam(defaultValue = "20") int size) {
+        return service.list(after, Math.clamp(size, 1, 100));
+    }
+}
+```
+The server enforces the size limit (`Math.clamp` is Java 21), and the response is a DTO carrying the next cursor.
+
+## Common mistakes
+- **`200` with an error body:** clients, proxies and monitoring treat the call as successful.
+- **Side effects on `GET`:** crawlers, prefetching and retries can trigger the action unintentionally.
+- **Authentication without object-level authorization:** a user can read another user's order by changing the ID.
+- **Assuming a new field or enum value is always safe:** strict clients may fail on it, so state that unknown values must be tolerated.
+
+## Say it in an interview
+> For me, a good API is predictable and hard to misuse. I start with clear resources and correct HTTP methods and status codes. Then I think about behaviour in production. Lists are always paginated with a maximum size, and errors share one format, usually Problem Details, with a stable error code. Retries must be safe, so for something like creating a payment I'd use an idempotency key. I avoid breaking clients by making additive changes, and version only when I have to. I also cover authorization, input validation and rate limiting, and I keep entities behind DTOs. Finally, I publish an OpenAPI contract. The trade-off I'd mention is pagination: offsets are simple, but cursors behave better on large, changing data.
+F: What is the difference between PUT and PATCH? `PUT` replaces the target resource with the supplied representation and is idempotent. `PATCH` applies a partial change and is not guaranteed to be idempotent, although a particular patch can be designed to be.
+F: How would you make a payment endpoint safe to retry? Require a client-generated idempotency key and record it under a unique constraint, together with a request hash and the result. Return the stored result for a repeat, reject reuse with a different payload, handle in-progress duplicates, and pass a key to the payment provider too.
+F: When would you choose cursor pagination over offset pagination? Choose it for large or frequently changing datasets and infinite scrolling. It needs a unique, stable sort order and does not easily support jumping to an arbitrary page.
+---
+Q: How does JWT authentication work?
+L: Mid
+H: The server signs a token with claims; clients send it as a bearer token on each request.
+A:
+## Short answer
+A JWT (JSON Web Token) is a compact token of the form `header.payload.signature`, usually **signed, not encrypted**. After login, the client sends it with each request, and any service holding the verification key can check it and read the user's claims without a session lookup. The trade-off is that revoking it before it expires is hard.
+
+## How it works
+- **Structure:** The header names the algorithm (`alg`) and often the key ID (`kid`). The payload holds claims such as `sub`, `iss`, `aud` and `exp`. Header and payload are only Base64URL encoded, so anyone with the token can read them.
+- **Signature:** It covers the encoded header and payload, so changing either makes verification fail. Encryption is a separate format (JWE).
+- **Issuing:** After checking credentials, the server issues a short-lived **access token** (for example 5 to 15 minutes) and a longer-lived **refresh token**, which may be an opaque string rather than a JWT.
+- **Verification:** The client sends `Authorization: Bearer <token>`. A filter verifies the signature, `exp`, `iss` and `aud`, then builds the security context from the claims.
+- **Keys:** With HS256, every verifier holds the shared secret and could also forge tokens. With RS256 or ES256, only the issuer has the private key, and services use public keys, often fetched from a JWKS endpoint.
+- **Revocation:** A stateless check does not know about logout or a banned user. Short lifetimes limit the damage; a denylist of `jti` values or revocable refresh tokens add control at the cost of server state.
+
+## Example
+A Spring Boot 3 resource server:
+
+```yaml
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://auth.example.com
+          audiences: orders-api
+```
+
+With `spring-boot-starter-oauth2-resource-server`, Spring Security reads the Bearer token and verifies the signature, issuer, timestamps and audience, so no custom JWT filter is needed. By default, scopes become authorities such as `SCOPE_orders.read`.
+
+## Common mistakes
+- **Putting secrets in the payload:** A signature prevents tampering, not reading.
+- **Trusting the token's `alg`:** The server must restrict accepted algorithms, or it risks `none` or RS256-to-HS256 confusion attacks.
+- **Only checking the signature:** A valid token meant for another API is accepted if `aud` is ignored.
+- **Assuming logout kills the token:** Deleting it on the client does not invalidate a stolen copy.
+- **Treating storage as trivial:** `localStorage` is readable through XSS. `HttpOnly` cookies prevent that read, but need CSRF protection.
+
+## Say it in an interview
+> A JWT is a signed token with three parts: a header, a payload of claims, and a signature. The user logs in, and the server returns a short-lived access token and a longer-lived refresh token. The client sends the access token as a Bearer header. The API verifies the signature, expiry, issuer and audience, then builds the security context from the claims, without looking up a session. That makes it easy to scale across services. I'd normally sign with RS256, so services only need the public key and can't create tokens. The payload is readable, so I keep secrets out of it. The main trade-off is revocation: a stolen token works until it expires, so I keep lifetimes short and revoke refresh tokens, or add a denylist if I need immediate logout.
+F: How do refresh tokens work, and what is rotation? The client exchanges the refresh token at the authorization server for a new access token. With rotation, each exchange also issues a new refresh token and invalidates the old one, so reuse of an old one signals theft and the token family can be revoked.
+F: When would you choose server-side sessions over JWTs? Sessions suit a single web application that needs immediate logout and simple permission changes. JWTs suit multiple services that need to verify identity without a shared session store.
+F: How do you rotate signing keys without breaking existing tokens? Publish the new public key in the JWKS alongside the old one, then sign new tokens with the new key and its `kid`. Remove the old key only after all tokens signed with it have expired.
+---
+Q: What are JWT's strengths and risks?
+L: Mid
+H: Stateless and scalable, but hard to revoke and exposed if stolen.
+A:
+## Short answer
+A JWT is a signed, self-contained token, so any service holding the right key can verify it without a session lookup, which makes it easy to scale across instances and microservices. The price is that it stays valid until it expires, so revocation is hard and a stolen token can be replayed. Use short lifetimes, strict validation and careful storage.
+
+## How it works
+- **Stateless verification:** a signed JWT (JWS) is `header.payload.signature`. Services check the signature and claims locally, so there is no shared session store and horizontal scaling is simple.
+- **Revocation is the trade-off:** with no lookup, logout or a role change doesn't affect issued tokens. Keep access tokens short (for example 5 to 15 minutes), rotate refresh tokens with reuse detection, and keep a `jti` deny list for emergencies, accepting that this brings state back.
+- **Theft and replay:** a bearer token works for whoever holds it. `localStorage` is readable by injected script (XSS). Prefer memory or `HttpOnly`, `Secure`, `SameSite` cookies; cookies are sent automatically, so also consider CSRF protection.
+- **Readable payload:** Base64URL is encoding, not encryption. Never put secrets in it; use JWE or an opaque token if claims must be hidden.
+- **Algorithm confusion:** if the verifier trusts the header's `alg`, an attacker may send `none`, or sign with HS256 using the RSA public key as the secret. Pin the expected algorithm.
+- **Keys:** weak HMAC secrets can be brute-forced offline. RS256 or ES256 lets services verify with only the public key, so they cannot mint tokens. Use `kid` and a JWKS endpoint for rotation.
+- **Claim validation:** a valid signature is not enough. Check `exp`, `nbf`, `iss` and `aud`, or a token meant for one API may be accepted by another.
+
+## Example
+A Spring Security 6 (Spring Boot 3) resource server decoder:
+
+```java
+@Bean
+JwtDecoder jwtDecoder() {
+    NimbusJwtDecoder decoder = NimbusJwtDecoder
+        .withJwkSetUri("https://auth.example.com/oauth2/jwks")
+        .jwsAlgorithm(SignatureAlgorithm.RS256)
+        .build();
+    OAuth2TokenValidator<Jwt> audience = new JwtClaimValidator<List<String>>(
+        JwtClaimNames.AUD, aud -> aud != null && aud.contains("orders-api"));
+    decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+        JwtValidators.createDefaultWithIssuer("https://auth.example.com"), audience));
+    return decoder;
+}
+```
+
+The algorithm is pinned, and issuer, timestamps and audience are all checked. The audience check is added explicitly because the default validators don't include it.
+
+## Common mistakes
+- Thinking a signed token is encrypted. Anyone who gets it can read the claims.
+- Believing logout invalidates it. Deleting the client's copy does nothing to a stolen one.
+- Issuing access tokens that live for days, which leaves a long window for abuse.
+- Decoding the payload and trusting it without verifying the signature.
+
+## Say it in an interview
+> A JWT is a signed token carrying claims, so a service can verify it locally without calling a session store. That's the main strength: it scales well and works nicely across microservices. The main risk is revocation, because the token stays valid until it expires. So I keep access tokens short, rotate refresh tokens, and use a deny list only for emergencies. Second is theft, so in browsers I prefer memory or HttpOnly cookies over localStorage, and handle CSRF if I use cookies. Third is validation: I pin the algorithm and check expiry, issuer and audience. The payload is only encoded, so no secrets go in it. If I needed instant logout everywhere, I'd consider server sessions or opaque tokens instead.
+F: When would you choose server-side sessions or opaque tokens over JWTs? When immediate revocation matters or claims must stay private, and a lookup or introspection call per request is acceptable.
+F: Why prefer RS256 or ES256 over HS256 in microservices? With HS256, every verifier holds the secret and can therefore forge tokens, while asymmetric algorithms give verifiers only the public key.
+F: What is refresh token rotation with reuse detection? Each refresh returns a new refresh token and invalidates the old one; if an old one is presented again, the server assumes theft and revokes that token family.
+---
+Q: JWT or server-side sessions: which should you choose?
+L: Mid
+H: Sessions for simple browser apps; JWT/OAuth2 for APIs and service-to-service.
+A:
+## Short answer
+For a browser app with a single backend, I default to server-side sessions in a secure cookie, because they are simpler and easy to revoke. For APIs called by other services or third parties, short-lived JWT access tokens issued through OAuth2 fit well, because each service can verify them locally. The real trade-off is revocation and control versus independent verification.
+
+## How it works
+
+| Aspect | Server-side session | JWT access token |
+|---|---|---|
+| **Client holds** | Opaque random ID | Signed claims (`sub`, `iss`, `aud`, `exp`) |
+| **Validation** | Look up state on the server | Check signature and claims locally |
+| **Revocation** | Delete the session | Hard before `exp` without a denylist or introspection |
+| **Scaling** | Shared store (e.g. Spring Session with Redis) or sticky routing | No session store; services need the issuer's public keys |
+| **Permission changes** | Can apply on the next request, if reloaded or the session is invalidated | Claims stay stale until a new token is issued |
+| **Size** | Small | Larger, sent on every request |
+
+- **Signed is not encrypted:** a typical JWT (JWS) is only Base64URL-encoded, so anyone holding it can read the claims. Keep secrets out.
+- **Storage is a separate choice:** JWT describes a token format, not where it lives. `localStorage` is readable by injected script (XSS). `HttpOnly`, `Secure`, `SameSite` cookies prevent script reads, but cookie authentication still needs CSRF protection.
+- **Hybrid for browsers:** with a backend-for-frontend (BFF), the browser holds only a session cookie, while the backend keeps the OAuth2 tokens and calls APIs with them.
+
+## Example
+A Spring Boot 3.1+ resource server that validates JWTs:
+
+```yaml
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://auth.example.com/realms/shop
+          audiences: orders-api
+```
+
+`issuer-uri` enables key discovery and issuer validation. Audience is **not** checked unless configured, so a token meant for another API from the same issuer could otherwise be accepted.
+
+## Common mistakes
+- **"JWT is more secure":** a stolen bearer token works until it expires, just as a stolen session ID works until the session ends.
+- **Using one token for everything:** limit scopes and audiences. An OpenID Connect ID token is for the client, not for calling APIs.
+- **Skipping claim checks:** verify signature, allowed algorithm, issuer, audience and expiry. Decoding is not validating.
+- **Long-lived access tokens:** logout cannot recall them. Use short lifetimes plus revocable, rotated refresh tokens.
+- **"JWT means no server state":** denylists and refresh token tracking bring state back.
+
+## Say it in an interview
+> It depends on who the client is and how quickly I need to revoke access. With sessions, the browser holds a random ID and the server holds the state, so logout is just deleting it. The cost is a shared store or sticky routing when I run several instances. With JWTs, the token carries signed claims, so each service can verify it without a lookup, but I can't easily revoke it before it expires. So for a browser app with one backend, I'd pick sessions in an HttpOnly, Secure cookie with CSRF protection. For service-to-service or third-party API access, I'd use OAuth2 with short-lived JWTs, and validate signature, issuer, audience and expiry. If a browser app needs those APIs, I'd consider a backend-for-frontend that keeps tokens server-side.
+F: How would you implement logout with JWTs? Revoke the refresh token, end the identity provider session if needed, and have the client discard its tokens. The access token stays valid until expiry unless APIs also check a denylist or use introspection.
+F: What is the difference between OAuth2 and OpenID Connect? OAuth2 is a framework for delegated authorization. OpenID Connect adds authentication on top of it, including an ID token (a JWT) that tells the client who the user is.
+F: How do services handle signing key rotation? With asymmetric signing, the issuer publishes public keys at a JWKS endpoint and tags tokens with a `kid`. It publishes the new key before using it and keeps the old one until tokens signed with it have expired.
+---
+Q: How do you prevent SQL injection?
+L: Mid
+H: Always use parameterised queries and a least-privilege database account.
+A:
+## Short answer
+Never build SQL by concatenating input: send the SQL text with placeholders and pass values separately as bound parameters, through `PreparedStatement`, `JdbcTemplate` or JPA parameters. Parts that can't be parameterised, such as column names and sort direction, must come from an allow-list. Least-privilege database accounts and input validation limit the damage but don't replace parameterisation.
+
+## How it works
+- **Root cause:** concatenation lets input change the query's structure. A `name` of `' OR '1'='1` turns a lookup for one user into one that returns every row.
+- **Bound parameters:** placeholders mark where values go, so a value is treated as data and never as SQL. The driver either sends it separately or escapes it safely, depending on the driver and its settings.
+- **JPA and Spring Data:** derived queries and `:name` or `?1` parameters are bound. Concatenating input into `@Query` strings (through constants or custom code), `createQuery` or `createNativeQuery` is still injectable, in JPQL as well as native SQL.
+- **Identifiers and keywords:** `?` can't stand for a table name, column name or `ASC`/`DESC`. Map user choices to fixed strings in your code.
+- **Other hiding places:** MyBatis `${}` substitutes raw text, while `#{}` binds. A stored procedure is injectable if it builds dynamic SQL by concatenation.
+- **Second-order injection:** a value stored safely can attack later if another query concatenates it. Treat database content as untrusted too.
+- **Defence in depth:** give the application account only the permissions it needs (no DDL or superuser), keep migrations on a separate account, hide SQL errors from clients, and validate input type, length and format.
+
+## Example
+```java
+private static final Map<String, String> SORTABLE =
+        Map.of("name", "name", "created", "created_at");
+
+List<User> find(String name, String sort, boolean desc) {
+    String column = SORTABLE.getOrDefault(
+            Objects.requireNonNullElse(sort, "name"), "name");
+    String sql = "SELECT id, name FROM users WHERE name = ? ORDER BY "
+            + column + (desc ? " DESC" : " ASC");
+    return jdbc.query(sql,
+            (rs, i) -> new User(rs.getLong("id"), rs.getString("name")),
+            name);
+}
+```
+The value `name` is bound. The concatenated parts are strings written by the developer: the input only selects among them.
+
+## Common mistakes
+- **"An ORM makes me safe":** only if parameters are bound. String-built JPQL is injectable.
+- **"I use `PreparedStatement`, so it's fine":** preparing an already concatenated string protects nothing.
+- **Hand-written escaping or blocklists:** they miss cases, such as numeric contexts with no quotes to escape, and can reject legitimate names like `O'Brien`.
+- **Confusing `LIKE` wildcards with injection:** a bound value is safe, but `%` and `_` still act as wildcards. Escape them if users should search literally.
+
+## Say it in an interview
+> SQL injection happens when user input becomes part of the SQL code, usually through string concatenation. My main defence is parameterised queries: the SQL has placeholders and the values are bound separately, so they're treated only as data. In Spring that means `JdbcTemplate` with `?`, or JPA named parameters and derived queries. An ORM alone isn't enough, because concatenating into JPQL or a native query is still vulnerable. The tricky part is things you can't bind, like a sort column or direction. For those I map the user's choice to an allow-list of fixed strings. Then I add defence in depth: a least-privilege database account, input validation, and no SQL errors leaked to clients. In code review, any SQL built with a plus sign gets a close look.
+F: How do you safely bind a variable-length `IN` list? Use `NamedParameterJdbcTemplate` or `JdbcClient` (Spring 6.1+) with a collection parameter, or generate one `?` per element and bind each value. Handle the empty list explicitly and consider database parameter limits for very large lists.
+F: Why can't a table name be a bound parameter? The database needs identifiers to parse and plan the statement, while parameters only supply values. Choose the table name from a fixed allow-list in code.
+F: How would you find injection vulnerabilities in an existing codebase? Search for concatenated or formatted SQL, `${}` in MyBatis and dynamic SQL in stored procedures. Back this up with static analysis in CI and authorised dynamic testing with a tool such as sqlmap.
+---
+Q: How do you prevent XSS?
+L: Mid
+H: Encode output, set a Content-Security-Policy and use HttpOnly cookies.
+A:
+## Short answer
+Treat all untrusted data as data, never as code: **encode it on output for the exact context** it lands in, preferably through a template engine or framework that escapes by default. If users may submit HTML, **sanitise it with an allow-list library**. Add a Content-Security-Policy and `HttpOnly` cookies as defence in depth, to limit the damage if something slips through.
+
+## How it works
+- **The threat:** XSS (cross-site scripting) is attacker-controlled script running in the victim's browser under your site's origin. It can read page data and send requests as the user.
+- **Three types:** *stored* (saved, then served to others), *reflected* (echoed from the request) and *DOM-based* (client-side JavaScript writes untrusted data into a dangerous sink).
+- **Contextual output encoding:** HTML body, attributes, JavaScript, CSS and URLs have different parsing rules, so one escaping function is not safe everywhere. URLs also need a scheme check to block `javascript:`.
+- **Safe defaults:** Thymeleaf `th:text` escapes, while `th:utext` does not. React escapes text in JSX, but `dangerouslySetInnerHTML` bypasses that. In plain DOM code, use `textContent` rather than `innerHTML`.
+- **Sanitising rich text:** encoding would display the tags as text, so parse the HTML and keep only permitted elements, attributes and URL schemes.
+- **Content-Security-Policy:** restricts which scripts may run. A strict policy uses nonces or hashes and avoids `'unsafe-inline'`. Spring Security does not add a CSP by default.
+- **HttpOnly cookies:** stop JavaScript reading the session cookie. They do not stop injected script from making authenticated requests.
+
+## Example
+```html
+<p th:text="${comment}"></p>   <!-- safe: escaped -->
+<p th:utext="${comment}"></p>  <!-- unsafe for untrusted input -->
+```
+
+```java
+// OWASP Java HTML Sanitizer
+PolicyFactory policy = Sanitizers.FORMATTING.and(Sanitizers.LINKS);
+String safeHtml = policy.sanitize(userHtml);
+
+// Spring Security 6, inside the SecurityFilterChain bean
+http.headers(headers -> headers
+    .contentSecurityPolicy(csp -> csp.policyDirectives(
+        "script-src 'self'; object-src 'none'; base-uri 'none'")));
+```
+
+With `<script>alert(1)</script>` as input, `th:text` displays it as text. The sanitiser removes the script, and the CSP blocks inline script as a further layer.
+
+## Common mistakes
+- **Relying on input validation:** it helps, but valid-looking data can still be dangerous in some output context.
+- **Assuming a JSON API is immune:** the client can still insert the returned string through `innerHTML`.
+- **Writing your own regex filter:** browsers parse malformed HTML in many ways, so blocklists get bypassed.
+- **Thinking CSP or `HttpOnly` fixes XSS:** they reduce impact, but the injection flaw remains.
+- **Modifying HTML after sanitising it:** this can reintroduce unsafe markup.
+
+## Say it in an interview
+> XSS is when an attacker gets their script to run in another user's browser on my site. It can be stored, reflected or DOM-based. My main defence is output encoding for the specific context, because HTML, attributes, JavaScript and URLs are parsed differently. I rely on defaults such as Thymeleaf's `th:text` or React's JSX escaping, and I review any escape hatch like `th:utext` or `dangerouslySetInnerHTML`. If users need to submit rich text, I sanitise it with an allow-list library such as OWASP Java HTML Sanitizer. Then I add layers: a strict Content-Security-Policy to restrict which scripts can run, and `HttpOnly` cookies so scripts cannot read the session ID. Those layers limit damage, but they don't replace fixing the injection itself.
+F: How is XSS different from CSRF? XSS runs attacker script inside your origin, while CSRF tricks the browser into sending an authenticated request from another site. XSS can usually defeat CSRF protections because the script can read tokens or act from the page itself.
+F: Is storing a JWT in localStorage safe against XSS? No, any script running on the origin can read it. An `HttpOnly`, `Secure` cookie prevents reading the token, but then you must address CSRF and XSS can still send requests as the user.
+F: How would you introduce CSP into an existing application? Start with the `Content-Security-Policy-Report-Only` header and collect violation reports. Fix inline scripts and unexpected sources, then enforce the policy.
+---
+Q: How do you prevent CSRF?
+L: Mid
+H: Use CSRF tokens and SameSite cookies; token-header APIs are not CSRF-prone.
+A:
+## Short answer
+CSRF is when a malicious site makes the victim's browser send an authenticated request to your application, because the browser attaches cookies automatically. For cookie-based sessions, I keep Spring Security's CSRF token protection enabled, set the session cookie to `SameSite=Lax` or `Strict`, and never change state on GET. APIs that authenticate only with an explicitly added `Authorization: Bearer` header are not CSRF-prone, so CSRF protection is commonly disabled for them.
+
+## How it works
+- **Root cause**: the attacker can't read your response, but can trigger a request, such as an auto-submitted form, that carries the victim's cookies.
+- **Synchronizer token**: the server expects a secret value in a header or form field. The attacker's page can't read it, so the forged request gets 403.
+- **Spring Security 6 defaults**: protection is on for unsafe methods such as POST, PUT, PATCH and DELETE. The token is stored in the HTTP session, loaded only when needed, and masked in responses to mitigate BREACH.
+- **SPAs**: fetch the token from an endpoint and send it back in a header. `CookieCsrfTokenRepository` is an alternative, but in 6.x JavaScript clients need extra token-handler configuration.
+- **SameSite**: `Lax` withholds cookies on cross-site POSTs but sends them on top-level GET navigation. `Strict` also withholds them there, so users following external links may appear logged out.
+- **Defence in depth**: `SameSite` works per site, not per origin, so a compromised subdomain can bypass it. Keep tokens, and optionally check `Origin` or `Sec-Fetch-Site`.
+
+## Example
+```java
+@RestController
+class CsrfController {
+    @GetMapping("/csrf")
+    CsrfToken csrf(CsrfToken token) {
+        return token; // JSON: token, headerName, parameterName
+    }
+}
+```
+
+```yaml
+server.servlet.session.cookie:
+  same-site: lax
+  secure: true
+  http-only: true
+```
+
+The client calls `/csrf`, then sends `token` in the header named by `headerName` (default `X-CSRF-TOKEN`) on each unsafe request. It should fetch a new token after login or logout.
+
+## Common mistakes
+- **"It's a REST API, so disable CSRF"**: what matters is how credentials are sent. A JWT in a cookie is still exposed, as are automatically sent HTTP Basic credentials.
+- **"CORS prevents CSRF"**: CORS mainly controls cross-origin reading and preflighted requests. A plain form POST is still sent.
+- **State changes on GET**: Spring doesn't check CSRF tokens on GET, and `Lax` cookies accompany top-level navigation.
+- **Ignoring XSS**: script running on your origin can obtain the token and send valid requests.
+
+## Say it in an interview
+> CSRF means another site tricks a logged-in user's browser into sending a request to my application, and the browser helpfully attaches the session cookie. My main defence is a CSRF token: the server expects a secret value in a header or form field, which the attacker's page can't read. Spring Security enables this by default for unsafe methods, so I keep it on for cookie-based sessions. I also set the cookie to SameSite Lax or Strict, with Secure and HttpOnly, and make sure GET requests never change data. SameSite is an extra layer, because sibling subdomains still count as the same site. If an API only accepts bearer tokens in the Authorization header, the browser won't add them automatically, so I can disable CSRF there. If that token moves into a cookie, the protection has to come back.
+F: Why is the double-submit cookie pattern weaker than a synchronizer token? A naive version only checks that the cookie and request value match, so an attacker who can plant a cookie, for example from a subdomain, can supply both. Signing the token and binding it to the session mitigates this.
+F: Can a login endpoint be vulnerable to CSRF? Yes, an attacker can log the victim into the attacker's account and capture what the victim then enters. Protect the login form with a CSRF token too.
+F: Does storing a JWT in localStorage solve the problem? It avoids CSRF when the token is sent manually in a header, but any XSS can read and steal it. An HttpOnly cookie prevents reading it, but then needs CSRF protection.
+---
+Q: What is CORS and what other security basics matter?
+L: Mid
+H: CORS relaxes the same-origin policy; also hash passwords, use HTTPS and scan dependencies.
+A:
+## Short answer
+CORS (Cross-Origin Resource Sharing) is a browser mechanism that lets a server say which other origins may read its responses, relaxing the same-origin policy. It is not authentication and does not stop curl, Postman or other servers. The other basics are authentication and per-resource authorisation, input safety (parameterised queries, output encoding), CSRF protection for cookie auth, slow password hashing, HTTPS and patched dependencies.
+
+## How it works
+- **Origin**: scheme, host and port together. `https://app.example.com` and `https://api.example.com` are different origins.
+- **Enforcement**: the server sends `Access-Control-Allow-Origin`, and the browser decides whether JavaScript may read the response.
+- **Preflight**: for requests such as `PUT`, `DELETE`, a JSON `Content-Type` or an `Authorization` header, the browser first sends `OPTIONS`. It carries no credentials, so security filters must not reject it.
+- **Credentials**: with cookies, you need `Access-Control-Allow-Credentials: true` and an explicit origin. Browsers reject `*`, and reflecting any incoming origin is dangerous.
+- **CSRF is separate**: a cross-site form post can reach your server even if the attacker cannot read the reply. Protect cookie-based sessions with CSRF tokens, with `SameSite` cookies as extra defence.
+- **Access control**: authentication proves who the caller is; authorisation checks what they may do. Check ownership on the server, or changing an ID in the URL may expose another user's data.
+- **Passwords**: use Argon2id, scrypt or bcrypt. They are salted and deliberately expensive, which slows offline guessing. Fast hashes such as SHA-256 alone do not.
+- **Defence in depth**: HTTPS everywhere, security headers (HSTS, CSP), rate limiting, secrets kept out of Git, dependency scanning and the OWASP Top 10 as a checklist.
+
+## Example
+Spring Boot 3 with Spring Security 6:
+
+```java
+@Bean
+SecurityFilterChain security(HttpSecurity http) throws Exception {
+    return http
+        .cors(Customizer.withDefaults()) // uses the bean below
+        .authorizeHttpRequests(a -> a.anyRequest().authenticated())
+        .httpBasic(Customizer.withDefaults())
+        .build();
+}
+
+@Bean
+CorsConfigurationSource corsConfigurationSource() {
+    var config = new CorsConfiguration();
+    config.setAllowedOrigins(List.of("https://app.example.com"));
+    config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
+    config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+    config.setAllowCredentials(true);
+
+    var source = new UrlBasedCorsConfigurationSource();
+    source.registerCorsConfiguration("/**", config);
+    return source;
+}
+```
+
+Notice the explicit origin list, and that CSRF protection stays enabled (the default). HTTP Basic is used only to keep the example short.
+
+## Common mistakes
+- **"CORS protects my API."** Non-browser clients ignore it, so every endpoint still needs authentication and authorisation.
+- **"A CORS error means the request never ran."** A simple request may have executed; only reading the response was blocked.
+- **Disabling CSRF by habit.** It is reasonable for APIs using bearer tokens in headers, but not for cookie or browser-managed Basic authentication.
+- **Building SQL by concatenating input.** Use bound parameters. Validation alone is not enough.
+
+## Say it in an interview
+> CORS is how a server tells the browser that a particular other origin may read its responses. By default the same-origin policy blocks that. For non-simple requests the browser sends a preflight first. I allow only specific origins, especially when cookies are involved. It's important that CORS isn't access control, because curl ignores it completely. So I secure the API itself: authenticate every request, and check that the user is allowed to access that particular resource. I use parameterised queries against SQL injection, CSRF protection for cookie sessions, and Argon2id or bcrypt for passwords. Around that I want HTTPS, rate limiting, secrets outside the code and dependency scanning. For example, a logged-in user changing an order ID in the URL must not see someone else's order.
+F: What is the difference between authentication and authorisation? Authentication verifies who you are, while authorisation decides what you may do. In HTTP, 401 usually means authentication is missing or invalid, and 403 means access is refused.
+F: Why is CORS not a security feature for your server? It is enforced by browsers, so curl, scripts and other servers can call your API regardless. It controls which web origins can read responses, not who is allowed to access data.
+F: How does CSRF differ from XSS? CSRF tricks the victim's browser into sending an authenticated request from another site. XSS runs attacker-controlled script inside your own origin, so it can act as the user and often get around CSRF defences.

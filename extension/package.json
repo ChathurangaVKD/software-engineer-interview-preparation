@@ -1,0 +1,243 @@
+{
+  "name": "java-interview-bank",
+  "displayName": "Java Interview Bank",
+  "description": "Prepare for Java and backend interviews in VS Code: 1,200+ MCQs, 240+ short interview Q&A with model answers, coding challenges, a job-description prep path and an optional Claude coach.",
+  "version": "0.2.4",
+  "publisher": "chathurangavkd",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Education",
+    "Other"
+  ],
+  "keywords": [
+    "java",
+    "spring boot",
+    "interview",
+    "sql",
+    "system design",
+    "claude",
+    "quiz"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChathurangaVKD/java-interview-question-bank"
+  },
+  "main": "./extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "javaInterviewBank.open",
+        "title": "Open",
+        "category": "Java Interview Bank",
+        "icon": "$(book)"
+      },
+      {
+        "command": "javaInterviewBank.prepareForJob",
+        "title": "Prepare for a Job Description",
+        "category": "Java Interview Bank",
+        "icon": "$(target)"
+      },
+      {
+        "command": "javaInterviewBank.explainSelection",
+        "title": "Explain Selection as an Interview Answer (Claude)",
+        "category": "Java Interview Bank"
+      },
+      {
+        "command": "javaInterviewBank.finishVoice",
+        "title": "Use This Spoken Answer",
+        "category": "Java Interview Bank",
+        "icon": "$(check)"
+      },
+      {
+        "command": "javaInterviewBank.setApiKey",
+        "title": "Set Anthropic API Key",
+        "category": "Java Interview Bank"
+      },
+      {
+        "command": "javaInterviewBank.clearApiKey",
+        "title": "Remove Anthropic API Key",
+        "category": "Java Interview Bank"
+      },
+      {
+        "command": "javaInterviewBank.openQuestion",
+        "title": "Open Question",
+        "category": "Java Interview Bank"
+      },
+      {
+        "command": "javaInterviewBank.continue",
+        "title": "Continue Where I Left Off",
+        "category": "Java Interview Bank",
+        "icon": "$(debug-continue)"
+      },
+      {
+        "command": "javaInterviewBank.daily",
+        "title": "Question of the Day",
+        "category": "Java Interview Bank",
+        "icon": "$(lightbulb)"
+      },
+      {
+        "command": "javaInterviewBank.testClaude",
+        "title": "Test Claude Connection",
+        "category": "Java Interview Bank"
+      },
+      {
+        "command": "javaInterviewBank.openSettings",
+        "title": "Open Settings",
+        "category": "Java Interview Bank"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "javaInterviewBank.finishVoice",
+          "when": "javaInterviewBank.voiceActive",
+          "group": "navigation@1"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "javaInterviewBank.explainSelection",
+          "when": "editorHasSelection",
+          "group": "9_cutcopypaste@99"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "javaInterviewBank.open",
+          "when": "view == javaInterviewBank.study",
+          "group": "navigation@1"
+        },
+        {
+          "command": "javaInterviewBank.prepareForJob",
+          "when": "view == javaInterviewBank.study",
+          "group": "navigation@2"
+        },
+        {
+          "command": "javaInterviewBank.setApiKey",
+          "when": "view == javaInterviewBank.claude",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "javaInterviewBank.openQuestion",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Java Interview Bank",
+      "properties": {
+        "javaInterviewBank.claudeBackend": {
+          "type": "string",
+          "enum": ["claudeCode", "apiKey"],
+          "default": "claudeCode",
+          "enumDescriptions": [
+            "Use the Claude Code extension's CLI and your existing Claude login. No API key needed.",
+            "Call the Anthropic API directly with your own API key."
+          ],
+          "description": "How the Claude coach talks to Claude."
+        },
+        "javaInterviewBank.claudePath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to the claude executable. Leave empty to find it automatically (PATH or the Claude Code extension)."
+        },
+        "javaInterviewBank.model": {
+          "type": "string",
+          "default": "claude-sonnet-5-5",
+          "description": "Claude model id, used only when the backend is apiKey. The Claude Code backend uses your Claude Code default model."
+        },
+        "javaInterviewBank.showStatusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the Java Interview Bank button in the status bar."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "javaInterviewBank",
+          "title": "Interview Bank",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "javaInterviewBank": [
+        {
+          "id": "javaInterviewBank.study",
+          "name": "Study"
+        },
+        {
+          "id": "javaInterviewBank.claude",
+          "name": "Claude coach"
+        }
+      ]
+    },
+    "walkthroughs": [
+      {
+        "id": "javaInterviewBank.start",
+        "title": "Get started with Java Interview Bank",
+        "description": "Study with short interview questions, build a prep path from a job ad and get coaching from Claude.",
+        "steps": [
+          {
+            "id": "open",
+            "title": "Open the study app",
+            "description": "1,200+ MCQs, 240+ short interview Q&A with model answers, and Java and SQL coding challenges.\n[Open Java Interview Bank](command:javaInterviewBank.open)",
+            "media": {
+              "markdown": "media/walkthrough/open.md"
+            },
+            "completionEvents": [
+              "onCommand:javaInterviewBank.open"
+            ]
+          },
+          {
+            "id": "job",
+            "title": "Paste a job description",
+            "description": "Get the skills the job asks for, a day-by-day question path and your gaps.\n[Prepare for a job description](command:javaInterviewBank.prepareForJob)",
+            "media": {
+              "markdown": "media/walkthrough/job.md"
+            },
+            "completionEvents": [
+              "onCommand:javaInterviewBank.prepareForJob"
+            ]
+          },
+          {
+            "id": "claude",
+            "title": "Connect Claude (optional)",
+            "description": "Uses your Claude Code login, no API key. Grade your answers, get tailored plans and run a mock interview.\n[Test Claude connection](command:javaInterviewBank.testClaude)",
+            "media": {
+              "markdown": "media/walkthrough/claude.md"
+            },
+            "completionEvents": [
+              "onCommand:javaInterviewBank.testClaude"
+            ]
+          },
+          {
+            "id": "daily",
+            "title": "Practise a little every day",
+            "description": "One question a day beats a weekend cram.\n[Question of the day](command:javaInterviewBank.daily)",
+            "media": {
+              "markdown": "media/walkthrough/daily.md"
+            },
+            "completionEvents": [
+              "onCommand:javaInterviewBank.daily"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

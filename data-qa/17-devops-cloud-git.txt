@@ -1,0 +1,620 @@
+Q: What is the difference between a Docker image and a container?
+L: Mid
+H: An image is a layered read-only template; a container is a running isolated process.
+A:
+## Short answer
+An **image** is a read-only, immutable template: a stack of filesystem layers plus metadata such as the entrypoint, environment variables and user. A **container** is a runtime instance of an image: an isolated process (or group of processes) with its own thin writable layer on top. One image can start many containers, much as one class can produce many objects.
+
+## How it works
+- **Image layers**: Dockerfile instructions that change the filesystem (`RUN`, `COPY`, `ADD`) create layers, while others such as `ENV` or `ENTRYPOINT` only change metadata. Layers are content-addressed, so identical ones are stored once and shared between images.
+- **Build cache**: Docker reuses a cached step if its inputs are unchanged. Once one step misses, all later steps in that stage are rebuilt, so put rarely changing things (dependencies) before frequently changing ones (application code).
+- **Writable layer**: Each container gets its own. Changing a file from the image first copies it up into that layer (copy-on-write), leaving the image untouched.
+- **Isolation**: A Linux container is not a virtual machine. It shares the host kernel, **namespaces** limit what it can see (PIDs, network, mounts), and **cgroups** limit what it can use (CPU, memory). On macOS and Windows, Docker Desktop runs Linux containers inside a Linux VM.
+- **Lifecycle**: A container can be created, running, paused or stopped. It stops when its main process (PID 1) exits. Stopping keeps the writable layer, and `docker rm` deletes it.
+- **Persistence**: Data that must outlive the container belongs in a volume or an external store such as a database.
+- **Distribution**: Images are pushed to and pulled from registries. A tag like `app:1.0` can be moved to another image, but a digest (`@sha256:...`) always identifies the same content.
+
+## Example
+```bash
+docker build -t orders:1.0 .
+docker run -d --name orders-a -p 8081:8080 orders:1.0
+docker run -d --name orders-b -p 8082:8080 orders:1.0
+
+docker exec orders-a touch /tmp/marker
+docker exec orders-b ls /tmp/marker   # fails: No such file
+docker rm -f orders-a                 # marker is gone, image remains
+```
+Both containers share the image layers but have separate processes, networks and writable layers. This assumes a service listening on port 8080 and an image that includes `touch` and `ls`.
+
+## Common mistakes
+- **"A container is a lightweight VM"**: it has no guest kernel of its own in a standard Linux runtime, so the isolation boundary is weaker than a VM's.
+- **Storing data in the container filesystem**: it survives a restart but is lost when the container is removed and replaced, as happens on a typical redeploy.
+- **Deleting a secret in a later layer**: it is still recoverable from the earlier layer. Use BuildKit secret mounts instead.
+- **Assuming the JVM sees the whole host**: Java 21 is container-aware and sizes its defaults from cgroup limits. The default maximum heap is typically 25% of the memory limit, so tune it with `-XX:MaxRAMPercentage`.
+- **Treating `latest` as the newest version**: it is only the default tag name and can point to any image.
+
+## Say it in an interview
+> An image is a read-only package containing the filesystem and the configuration needed to start an application. It's built in layers, which are cached and shared. A container is a running, or stopped, instance of that image. It gets its own writable layer and runs as an isolated process on the host kernel, using namespaces for visibility and cgroups for resource limits. So it isn't a VM, because there's no separate guest operating system kernel. For example, I can build one Spring Boot image and run three containers from it, each with different environment variables and ports. The trade-off to remember is that containers are disposable: if I remove one, its writable layer goes too, so database files or uploads belong in a volume or external storage.
+F: What happens to files written inside a container when it stops or is removed? Stopping keeps them in the writable layer, so they are there after a restart. Removing the container deletes that layer, while data in named volumes remains.
+F: How would you speed up image builds for a Spring Boot application? Copy the build descriptor and resolve dependencies before copying source code, and use a multi-stage build. Spring Boot's layered jars also separate dependencies from application classes so unchanged layers are reused.
+F: What is the difference between ENTRYPOINT and CMD? ENTRYPOINT sets the executable, while CMD supplies the default command or its default arguments. Arguments given to `docker run` replace CMD, and ENTRYPOINT is overridden with `--entrypoint`.
+---
+Q: Containers versus virtual machines?
+L: Mid
+H: Containers share the host kernel and start fast; VMs include a guest OS.
+A:
+## Short answer
+Containers are isolated processes that **share the host's kernel**, while virtual machines run a **full guest OS** on virtualised hardware provided by a hypervisor. Containers therefore start faster, use less memory and pack more densely. VMs give a stronger isolation boundary and can run a different kernel from the host.
+
+## How it works
+- **Virtual machine**: a hypervisor (for example KVM, Hyper-V or ESXi) presents virtual CPU, memory, disk and network. Each VM boots its own kernel, which costs startup time, memory and patching effort.
+- **Container**: an ordinary process on the host kernel. There is no guest OS to boot, so startup is mostly the time your application takes to start.
+- **Namespaces**: Linux namespaces limit what a container can *see*, such as process IDs, network interfaces, mounts and users.
+- **Cgroups**: control groups limit what it can *use*, such as CPU, memory and process count. Exceeding a hard memory limit gets a process OOM-killed.
+- **Images**: an image packages the application and its userspace libraries in read-only layers, with a writable layer added per container. Shared layers save disk space and download time, but the kernel is not in the image.
+- **Isolation trade-off**: a kernel vulnerability can let an attacker escape a container and reach the host. For untrusted or multi-tenant code, use VMs or sandboxes such as Kata Containers (lightweight VMs) or gVisor (a user-space kernel).
+- **Used together**: cloud Kubernetes nodes are commonly VMs running many containers. Docker Desktop on macOS and Windows also runs Linux containers inside a Linux VM.
+
+## Example
+A Java 21 service limited to 1 GiB of memory:
+
+```bash
+docker run --rm -m 1g eclipse-temurin:21 \
+  java -XX:MaxRAMPercentage=75 -XshowSettings:vm -version
+```
+
+The JVM reads the container's limit rather than the host's RAM, so the estimated maximum heap is about 768 MB. The default is 25%. The rest of the limit is needed for metaspace, thread stacks, direct buffers and other native memory.
+
+## Common mistakes
+- **"A container is a lightweight VM."** It has no kernel of its own; it is a process with restricted visibility and resources.
+- **"Containers are secure isolation by default."** Running as root or with `--privileged` greatly increases the risk. Use a non-root user and drop unneeded capabilities.
+- **Setting `-Xmx` equal to the container limit.** Non-heap memory pushes the total over the limit, and the container is killed, typically with exit code 137.
+- **"An image runs anywhere."** It must match the kernel type and CPU architecture, unless emulation or a multi-platform image covers the difference.
+- **Storing important data in the writable layer.** It is lost when the container is removed, so use volumes or an external store.
+
+## Say it in an interview
+> The key difference is where the isolation happens. A virtual machine virtualises hardware, so each one runs its own operating system and kernel on a hypervisor. A container is just a process on the host's kernel, isolated with namespaces and limited with cgroups. Because there's no guest OS to boot, containers start quickly, use fewer resources, and let me ship the application with its dependencies as one image. The trade-off is isolation: a shared kernel is a bigger shared risk, so for untrusted tenants I'd prefer VMs or a sandboxed runtime. In practice we often use both, with containers running on VM nodes. For Java, I also make sure the heap leaves headroom under the container's memory limit.
+F: What is the difference between namespaces and cgroups? Namespaces control what a process can see, such as other processes, networks and mounts. Cgroups control and account for how much CPU, memory and other resources it can use.
+F: Why might a Java container be OOM-killed without throwing `OutOfMemoryError`? The kernel enforces the limit on the container's total memory, including native memory, not just the heap. It can kill the JVM while the heap is still within its maximum, so no Java exception is thrown.
+F: Can a Linux container run on Windows or macOS? Yes, but it needs a Linux kernel, which tools such as Docker Desktop provide through a VM. Windows also supports native Windows containers, which are a separate thing.
+---
+Q: What does a Dockerfile for a Spring Boot service look like?
+L: Mid
+H: A multi-stage build ending in a small JRE image running as non-root.
+A:
+## Short answer
+Use a multi-stage Dockerfile: a Maven and JDK stage builds the jar, and a smaller JRE stage runs it as a non-root user. Extract the jar into layers so dependencies stay cached when only your code changes. Start Java with an exec-form `ENTRYPOINT` and size the heap relative to the container's memory limit.
+
+## How it works
+- **Multi-stage build:** Maven, the compiler and the sources stay in the build stage, so the runtime image is smaller and has a smaller attack surface.
+- **Build image:** `eclipse-temurin:21-jdk` does not include Maven, so use a Maven image (or copy in the Maven wrapper).
+- **Layer caching:** Docker reuses a layer while its inputs are unchanged. Copying `pom.xml` and resolving dependencies before copying `src` avoids most downloads after a code edit.
+- **Layered jar:** A fat jar is one layer, so a one-line change replaces all of it. Spring Boot 3.3+ can extract it with `-Djarmode=tools` (older 3.x uses `-Djarmode=layertools`).
+- **Non-root user:** It limits the damage if the app is compromised. A numeric UID lets Kubernetes verify `runAsNonRoot`.
+- **Exec form:** Java runs as PID 1 and receives `SIGTERM`, allowing graceful shutdown. It is the default from Boot 3.4; earlier 3.x needs `server.shutdown=graceful`.
+- **Memory:** The JVM detects container limits, but its default maximum heap is typically 25%. A value such as 75% uses more while leaving room for metaspace, thread stacks and direct buffers.
+
+## Example
+```dockerfile
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /src
+COPY pom.xml .
+RUN mvn -B -q dependency:go-offline
+COPY src src
+RUN mvn -B -q package -DskipTests
+RUN java -Djarmode=tools -jar target/app.jar extract --layers --destination extracted
+
+FROM eclipse-temurin:21-jre
+RUN useradd -r -u 10001 app
+WORKDIR /app
+COPY --from=build /src/extracted/dependencies/ ./
+COPY --from=build /src/extracted/spring-boot-loader/ ./
+COPY --from=build /src/extracted/snapshot-dependencies/ ./
+COPY --from=build /src/extracted/application/ ./
+USER 10001
+EXPOSE 8080
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
+```
+This assumes Spring Boot 3.3+ and `<finalName>app</finalName>` in the POM. Tests are skipped here, so CI must run them. Add a `.dockerignore` for `target` and `.git`.
+
+## Common mistakes
+- **Running `mvn` in a plain JDK image:** the build fails because the command is not found.
+- **Copying everything before resolving dependencies:** any source change invalidates the download layer.
+- **Shell-form `ENTRYPOINT`:** the shell may be PID 1 and not forward `SIGTERM`, so the app is eventually killed.
+- **Setting `-Xmx` equal to the container limit:** non-heap memory pushes the process over it, and the container is OOM-killed.
+- **Baking secrets into the image:** they can be recovered from its layers or metadata. Inject them at runtime.
+
+## Say it in an interview
+> I'd use a multi-stage Dockerfile. The first stage has Maven and JDK 21. I copy the POM and fetch dependencies first, then copy the source and package it, so Docker can cache the dependencies. I also extract the Spring Boot jar into layers, which means a code change usually rebuilds only the small application layer. The second stage uses a JRE image, creates a non-root user and copies in those layers. I use an exec-form entrypoint so Java receives SIGTERM and can shut down gracefully. I also set MaxRAMPercentage, often around 75, leaving memory for everything outside the heap, and then check that value under load. If the team doesn't want to maintain a Dockerfile, Spring Boot can build an image with Cloud Native Buildpacks.
+F: How can you build an image without writing a Dockerfile? Run `mvn spring-boot:build-image` or `gradle bootBuildImage`, which use Cloud Native Buildpacks and need access to a Docker-compatible daemon.
+F: Why not always use an Alpine base image? Alpine uses musl rather than glibc, which can cause compatibility or performance differences, especially with native libraries, so test before choosing it.
+F: How should Kubernetes health-check this service? Add Actuator and point liveness and readiness probes at `/actuator/health/liveness` and `/actuator/health/readiness`; Kubernetes ignores the Dockerfile `HEALTHCHECK` instruction.
+---
+Q: What are Dockerfile best practices?
+L: Mid
+H: Multi-stage, cache-friendly layers, pinned small bases, non-root, no secrets.
+A:
+## Short answer
+Build small, reproducible and secure images: use a multi-stage build, order instructions so the layer cache is reused, pin a minimal runtime base image and run as a non-root user. Keep secrets out of the image, and make the app behave well in a container (exec-form `ENTRYPOINT`, logs to stdout, container-aware memory settings).
+
+## How it works
+- **Multi-stage build:** the JDK, Maven and sources stay in the build stage. The final image gets only the runtime and app, so it is smaller and has less to attack.
+- **Layer caching:** once one layer's cache is invalidated, all later ones rebuild. Copy `pom.xml` and fetch dependencies before copying source. Spring Boot layered jars apply the same idea to the runtime image. Jib and buildpacks are alternatives.
+- **Pinned, minimal base:** use a JRE or distroless image and avoid `latest`. Tags can move, so pin a digest for reproducibility and update it regularly. Scan images for vulnerabilities.
+- **Least privilege:** set a non-root `USER` to limit the damage if the app is compromised.
+- **No secrets in layers:** `ENV`, `ARG` and copied files can be recovered from the image or its history, even if deleted in a later layer. Use BuildKit secret mounts at build time and inject secrets at runtime.
+- **Small build context:** `.dockerignore` excludes `.git`, `target` and `.env`, giving faster builds and fewer accidental leaks.
+- **Runtime behaviour:** exec form makes the JVM PID 1, so it receives `SIGTERM` and can shut down gracefully. Run one concern per container, log to stdout and keep persistent data in volumes.
+
+## Example
+Spring Boot 3.3+ with Java 21:
+
+```dockerfile
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /src
+COPY pom.xml .
+RUN mvn -B dependency:go-offline
+COPY src ./src
+RUN mvn -B package -DskipTests
+RUN java -Djarmode=tools -jar target/*.jar extract --layers --destination /out
+RUN mv /out/application/*.jar /out/application/app.jar
+
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+COPY --from=build /out/dependencies/ ./
+COPY --from=build /out/spring-boot-loader/ ./
+COPY --from=build /out/snapshot-dependencies/ ./
+COPY --from=build /out/application/ ./
+USER 10001
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
+```
+
+A code-only change reuses the dependency layers. Tests are skipped here on the assumption that CI runs them separately.
+
+## Common mistakes
+- **`COPY . .` before resolving dependencies:** any source change then invalidates the dependency layer.
+- **`RUN rm secret.key` as cleanup:** the file is still in the earlier layer.
+- **Shell-form `ENTRYPOINT`:** the shell becomes PID 1 and may not forward `SIGTERM`, so the app is eventually killed.
+- **Setting `-Xmx` equal to the container limit:** metaspace, thread stacks and direct buffers also need memory, so the container can be OOM-killed.
+- **Storing data in the container filesystem:** it is lost when the container is removed.
+
+## Say it in an interview
+> I aim for images that are small, secure and quick to rebuild. First, I use a multi-stage build, so Maven and the source code never reach the final image. Second, I order layers by how often they change: dependencies before application code, so most builds hit the cache. Third, I use a pinned JRE or distroless base, run as non-root, scan the image, and never bake in secrets, because layers keep them even if I delete the file later. Finally, I think about runtime: exec-form entrypoint so the JVM receives SIGTERM, logs to stdout, and heap sized as a percentage of the container limit. The trade-off with distroless is a smaller attack surface but harder debugging, since there's no shell.
+F: What is the difference between CMD and ENTRYPOINT? `ENTRYPOINT` sets the executable, while `CMD` supplies default arguments (or a default command if there is no `ENTRYPOINT`). Arguments to `docker run` replace `CMD`, whereas replacing `ENTRYPOINT` needs `--entrypoint`.
+F: How do container memory limits interact with the JVM heap? A container-aware JVM sizes the heap from the cgroup limit, by default at most 25% of it in typical cases, adjustable with `-XX:MaxRAMPercentage`. Leave headroom for non-heap memory, or the kernel may OOM-kill the container.
+F: Why doesn't deleting a file in a later instruction shrink the image? Layers are immutable, so a later deletion only hides the file. Create and remove temporary files in the same `RUN`, or leave them in a build stage.
+---
+Q: What are the main Kubernetes objects?
+L: Mid
+H: Pod, Deployment, Service, Ingress, ConfigMap, Secret, StatefulSet, Job and HPA.
+A:
+## Short answer
+Kubernetes objects are records of **desired state**, and controllers continuously reconcile the cluster to match them. The core ones are Pods, Deployments (which manage ReplicaSets), Services, Ingress, ConfigMaps and Secrets. StatefulSets, DaemonSets, Jobs/CronJobs and the HorizontalPodAutoscaler (HPA) cover more specific needs.
+
+## How it works
+- **Reconciliation:** you submit a `spec` to the API server, which stores it in etcd. Controllers compare it with the observed state and act on any difference, so a deleted Pod owned by a controller gets replaced.
+- **Pod:** the smallest deployable unit, with one or more containers sharing a network (one IP) and optionally volumes. Pods are disposable, so you rarely create them directly.
+- **Deployment and ReplicaSet:** a ReplicaSet keeps N identical Pods running. A Deployment manages ReplicaSets to provide rolling updates and rollbacks, typically for stateless apps.
+- **Service:** a stable DNS name and usually a virtual IP in front of Pods chosen by label selector, because Pod IPs change. Types include ClusterIP (default, internal), NodePort, LoadBalancer and ExternalName. A headless Service has no virtual IP.
+- **Ingress:** HTTP/HTTPS routing by host and path to Services. It does nothing without an Ingress controller. The Ingress API is frozen, and Gateway API is its recommended successor.
+- **Configuration and storage:** ConfigMaps hold non-sensitive settings and Secrets hold sensitive ones. A PersistentVolumeClaim requests storage that can outlive a Pod.
+- **Other workloads:** StatefulSet gives stable Pod names and per-Pod storage, DaemonSet runs a Pod on each eligible node, Job runs to completion, and CronJob creates Jobs on a schedule.
+- **Scaling and isolation:** HPA changes the replica count based on CPU, memory or custom metrics. Namespaces scope names, access rules and quotas.
+
+## Example
+A Spring Boot 3 service with three replicas:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: orders }
+spec:
+  replicas: 3
+  selector: { matchLabels: { app: orders } }
+  template:
+    metadata: { labels: { app: orders } }
+    spec:
+      containers:
+        - name: app
+          image: example/orders:1.0
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 8080 }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+```
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata: { name: orders }
+spec:
+  selector: { app: orders }
+  ports: [{ port: 80, targetPort: 8080 }]
+```
+
+The Service finds Pods by the `app: orders` label, not by Deployment name. The probe needs Spring Boot Actuator and keeps unready Pods from receiving Service traffic.
+
+## Common mistakes
+- **"Secrets are encrypted":** base64 is only encoding. Without encryption at rest configured, they may be stored unencrypted in etcd, so also restrict access with RBAC.
+- **Confusing probes:** a failed readiness probe removes the Pod from traffic, while a failed liveness probe restarts the container.
+- **HPA without resource requests:** CPU utilization is a percentage of the request, so without one the HPA cannot calculate it.
+- **"StatefulSet makes a database highly available":** it provides identity and storage, not replication or failover.
+
+## Say it in an interview
+> Kubernetes is declarative: I describe the state I want, and controllers keep working to make the cluster match it. The basic unit is a Pod, one or more containers sharing a network. I don't usually create Pods directly. For a stateless Spring Boot service I use a Deployment, which manages ReplicaSets and handles rolling updates and rollbacks. Because Pod IPs change, I put a Service in front for a stable name, and an Ingress or Gateway for external HTTP routing. Configuration goes in ConfigMaps and sensitive values in Secrets, remembering that base64 isn't encryption. For stateful workloads there's StatefulSet, for one-off or scheduled work Job and CronJob, and for one agent per node DaemonSet. To scale with load, I add a HorizontalPodAutoscaler.
+F: What is the difference between a Deployment and a StatefulSet? A Deployment treats its Pods as interchangeable, while a StatefulSet gives each a stable ordinal name and network identity, can give each its own PersistentVolumeClaim, and by default creates and scales them in order.
+F: What happens during a rolling update? The Deployment creates a new ReplicaSet and scales it up while scaling the old one down, within the limits of `maxSurge` and `maxUnavailable` (both 25% by default).
+F: How does a Service know which Pods should receive traffic? Its label selector picks the Pods, and Kubernetes records their addresses and readiness in EndpointSlices, so traffic normally goes only to ready Pods.
+---
+Q: Liveness, readiness and startup probes: what is the difference?
+L: Mid
+H: Readiness gates traffic, liveness restarts, startup protects slow boots.
+A:
+## Short answer
+A **readiness** probe decides whether a pod should receive traffic, and a **liveness** probe decides whether a container should be restarted. A **startup** probe protects slow-starting applications by holding back the other two until the app has started. The key difference is the consequence of failure: removal from traffic versus a restart.
+
+## How it works
+
+| Probe | Question | When it runs | On repeated failure |
+|---|---|---|---|
+| Startup | Has the app finished starting? | At startup, until first success | Container is killed, then `restartPolicy` applies |
+| Liveness | Is the process broken beyond recovery? | Whole container life, after startup succeeds | Same: kill and restart |
+| Readiness | Can it serve requests now? | Whole container life, after startup succeeds | Pod marked not Ready and taken out of Service traffic (EndpointSlices); **no restart** |
+
+- **Who probes:** the kubelet, using `httpGet` (status 200–399 is success), `tcpSocket`, `exec` or `grpc`.
+- **Thresholds:** defaults are `periodSeconds: 10`, `timeoutSeconds: 1`, `failureThreshold: 3`, so one slow response does not trigger action.
+- **Rollouts:** a Deployment counts new pods as available only once they are Ready, so a bad readiness check stalls a rolling update instead of sending users to broken pods.
+- **Dependencies:** keep databases and downstream APIs out of liveness, because restarting your app cannot fix them and may cause a restart storm. Add them to readiness only with care, since a shared outage can remove every pod at once.
+- **Spring Boot 3:** Actuator exposes `/actuator/health/liveness` and `/actuator/health/readiness`, enabled automatically on Kubernetes. By default they reflect application availability state, not external dependencies.
+
+## Example
+```yaml
+startupProbe:
+  httpGet: { path: /actuator/health/liveness, port: 8080 }
+  periodSeconds: 5
+  failureThreshold: 30
+livenessProbe:
+  httpGet: { path: /actuator/health/liveness, port: 8080 }
+  periodSeconds: 10
+  failureThreshold: 3
+readinessProbe:
+  httpGet: { path: /actuator/health/readiness, port: 8080 }
+  periodSeconds: 5
+  failureThreshold: 3
+```
+The app gets about 150 seconds (30 × 5) to start. After that, a hung process is restarted after roughly 30 seconds of failed liveness checks.
+
+## Common mistakes
+- **Using `/actuator/health` for liveness:** it aggregates indicators such as the database, so a DB outage restarts healthy pods.
+- **Thinking readiness restarts the container:** it only stops Service traffic, and the pod can become Ready again.
+- **Using a large `initialDelaySeconds` for slow startup:** it is a fixed guess. A startup probe moves on as soon as the app is up.
+- **Thinking readiness runs only at startup:** it keeps running for the container's whole life.
+- **Probing a separate management port blindly:** it can succeed while the main server cannot accept requests.
+
+## Say it in an interview
+> Kubernetes has three probes, and I separate them by what happens on failure. Readiness asks whether the pod can take traffic right now. If it fails, the pod is removed from the Service's endpoints, but nothing is restarted. Liveness asks whether the process is stuck in a way only a restart can fix, such as a deadlock, so failure kills and restarts the container. Startup is for slow applications: until it succeeds, the other two don't run, so a long boot isn't mistaken for a hang. In Spring Boot I point them at the Actuator liveness and readiness groups. The main trap is putting a database check in liveness, because a database outage would then restart every pod without fixing anything.
+F: What happens if you don't define any probes? The container is treated as live, started and ready while it runs, so it can receive traffic before the application can serve it. It is still restarted according to `restartPolicy` if the process exits.
+F: How do probes relate to graceful shutdown? A terminating pod is marked for removal from Service traffic while it receives SIGTERM, but that propagation is asynchronous. Enable graceful shutdown (`server.shutdown=graceful`, the default since Spring Boot 3.4) and consider a short `preStop` delay.
+F: How do you expose Spring Boot probes on the main port when Actuator uses a separate management port? Set `management.endpoint.health.probes.add-additional-paths=true`, which serves `/livez` and `/readyz` on the main server port.
+---
+Q: How does a Kubernetes rolling update work?
+L: Mid
+H: New pods become ready before old ones terminate, with maxSurge and maxUnavailable.
+A:
+## Short answer
+A rolling update replaces a Deployment's Pods gradually: Kubernetes creates a new ReplicaSet, scales it up and scales the old one down within the limits of `maxSurge` and `maxUnavailable`. New Pods must become available before the rollout can proceed past those limits. This allows zero-downtime releases, provided readiness checks, graceful shutdown and version compatibility are right.
+
+## How it works
+- **Trigger:** only a change to `spec.template` (image, env, resources) starts a rollout. Scaling does not.
+- **Limits:** `maxSurge` is the number of extra Pods allowed above `replicas`; `maxUnavailable` is how many may be unavailable. Both default to 25% (surge rounds up, unavailable rounds down) and cannot both be zero.
+- **Readiness:** a Pod receives Service traffic only when Ready, and counts as available after staying Ready for `minReadySeconds` (default 0). Without a readiness probe, running containers count as Ready, possibly before the app can serve.
+- **Shutdown:** endpoint removal happens in parallel with `preStop` and then `SIGTERM`, so requests can still arrive briefly. A short `preStop` delay plus graceful shutdown covers this. The default grace period is 30 seconds, including `preStop`.
+- **Stalls:** a broken release stops progressing. After `progressDeadlineSeconds` (default 600) it is reported as failed, but **not** rolled back automatically.
+- **Rollback:** `kubectl rollout undo` restores an earlier Pod template from a retained ReplicaSet (10 by default). It does not revert database migrations or external configuration.
+
+## Example
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  replicas: 4
+  selector:
+    matchLabels: { app: orders }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  template:
+    metadata:
+      labels: { app: orders }
+    spec:
+      containers:
+        - name: orders
+          image: example/orders:2.0
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 8080 }
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+```
+Kubernetes adds one new Pod, waits until it is available, then removes an old one, keeping 4 available during the rollout. Terminating Pods can temporarily push the total above 5. The native `sleep` hook is enabled by default from Kubernetes 1.30. In Spring Boot 3, set `server.shutdown=graceful` (the default from 3.4).
+
+## Common mistakes
+- **"Rolling update guarantees zero downtime."** A weak readiness probe or abrupt shutdown can still cause errors.
+- **Ignoring mixed versions.** Old and new Pods serve together, so APIs, messages and schemas must be compatible. Use expand-and-contract migrations.
+- **Checking shared dependencies in readiness without care.** A database blip can remove every Pod from the Service.
+- **Expecting automatic rollback.** Your pipeline or a progressive delivery tool must detect failure and act.
+
+## Say it in an interview
+> A rolling update is the default Deployment strategy. When I change the Pod template, for example the image, Kubernetes creates a new ReplicaSet and gradually shifts Pods from the old one to the new one. Two settings control the pace: max surge, how many extra Pods I can have, and max unavailable, how many I can be short. With four replicas, surge one and unavailable zero, it starts one new Pod, waits for readiness, then removes an old one. For a Spring Boot service, I use the Actuator readiness endpoint and graceful shutdown, with a short pre-stop delay so traffic drains. Both versions run at once, so database changes must be backward compatible. If the rollout stalls, Kubernetes doesn't roll back by itself, so I run rollout undo or let the pipeline do it.
+F: How does `Recreate` differ from `RollingUpdate`? `Recreate` terminates the old Pods before creating new ones during an upgrade. It usually causes downtime but avoids running two versions side by side during the rollout.
+F: How do liveness and readiness probes differ? A failed readiness probe removes the Pod from Service traffic, while a failed liveness probe makes the kubelet restart the container.
+F: How do you monitor and control a rollout? Use `kubectl rollout status deployment/orders` to watch it, and `kubectl rollout pause` or `resume` to hold or continue it.
+---
+Q: Which Kubernetes production settings matter?
+L: Mid
+H: Resource limits, graceful shutdown, replicas, disruption budgets and GitOps.
+A:
+## Short answer
+The essentials are resource requests and limits, correct health probes, graceful shutdown, and enough replicas spread across failure domains and protected by a `PodDisruptionBudget`. Deployments should also be repeatable, using Helm or Kustomize with GitOps such as Argo CD. The goal is to survive crashes, rollouts and node maintenance without dropping traffic.
+
+## How it works
+- **Requests and limits:** the scheduler places pods by requests. Exceeding a memory limit gets the container OOM-killed, while exceeding a CPU limit only throttles it, so many teams set CPU requests but no tight CPU limit. Without a memory limit, one pod can starve its node.
+- **JVM memory:** the default maximum heap is 25% of the container limit. Tune `-XX:MaxRAMPercentage` and leave room for metaspace, thread stacks and direct buffers.
+- **Probes:** readiness removes a pod from Service traffic, liveness restarts the container, and startup holds both off while a slow app boots. Liveness must not depend on a database or downstream service, or one outage causes restart storms.
+- **Graceful shutdown:** endpoint removal and `SIGTERM` happen in parallel, so a short `preStop` sleep lets routing catch up. `terminationGracePeriodSeconds` (default 30) covers both `preStop` and application shutdown.
+- **Availability:** run multiple replicas, using anti-affinity or topology spread constraints across zones. A `PodDisruptionBudget` limits voluntary disruptions such as node drains, not crashes.
+- **Rollouts and delivery:** `maxUnavailable: 0` keeps capacity during updates. Use Helm (templates) or Kustomize (overlays), and let Argo CD sync the cluster from Git.
+
+## Example
+Part of a Deployment's pod template for a Spring Boot 3 service:
+
+```yaml
+spec:
+  terminationGracePeriodSeconds: 45
+  containers:
+    - name: orders
+      image: registry.example.com/orders:1.4.2
+      resources:
+        requests: { cpu: 500m, memory: 1Gi }
+        limits: { memory: 1Gi }
+      readinessProbe:
+        httpGet: { path: /actuator/health/readiness, port: 8080 }
+      livenessProbe:
+        httpGet: { path: /actuator/health/liveness, port: 8080 }
+      lifecycle:
+        preStop:
+          exec: { command: ["sleep", "10"] }
+```
+
+Set `server.shutdown=graceful` (the default since Spring Boot 3.4) and keep the shutdown phase timeout at 30s: 10 + 30 fits within 45. The `exec` hook needs a `sleep` binary in the image.
+
+## Common mistakes
+- Checking dependencies in liveness: restarting healthy pods cannot fix a broken database.
+- Setting the heap equal to the memory limit: non-heap memory pushes the container over and it is OOM-killed.
+- Assuming a PDB protects against node failure: it only governs evictions that go through the Eviction API.
+- Running several replicas with no spread rule: they can land on one node or zone and fail together.
+
+## Say it in an interview
+> I group production settings into resources, health, shutdown and availability. First, I set memory requests and limits and a CPU request, and size the JVM heap below the container limit. Second, readiness controls traffic and liveness only checks whether the process is stuck, never downstream services. Third, I enable graceful shutdown, add a short preStop delay, and make the termination grace period long enough for both. Fourth, I run at least two or three replicas spread across zones, with a PodDisruptionBudget so node drains don't take them all down. Finally, I manage manifests with Helm or Kustomize and deploy through Argo CD, so changes are reviewed in Git and easy to roll back. The trade-off is cost: higher requests and more replicas buy headroom.
+F: What happens when a pod exceeds its memory limit? The kernel OOM-kills a process in the container, typically reported as `OOMKilled` with exit code 137, and the kubelet restarts it according to the restart policy. Repeated kills lead to `CrashLoopBackOff`.
+F: How would you debug a pod stuck in CrashLoopBackOff? Run `kubectl describe pod` to check events, exit code and last state, then `kubectl logs --previous` to see output from the crashed container. Typical causes are bad configuration, startup exceptions, OOM kills and failing liveness probes.
+F: What is the difference between requests and limits? Requests are what the scheduler reserves when choosing a node, while limits are the runtime ceiling. Going over a CPU limit throttles the container, and going over a memory limit gets it killed.
+---
+Q: Git merge or rebase: what is the difference?
+L: Mid
+H: Merge keeps history with a merge commit; rebase rewrites for linear history.
+A:
+## Short answer
+Both bring changes from one branch into another. **Merge** joins the two histories, usually with a merge commit that has two parents, and leaves existing commits untouched. **Rebase** replays your commits on top of a new base, giving a linear history but creating new commits with new hashes, so I avoid it on branches other people are using.
+
+## How it works
+
+| | Merge | Rebase | Squash merge |
+|---|---|---|---|
+| Result on target | Both histories joined | Your commits replayed on the new base | One new commit with the combined change |
+| Existing commits | Unchanged | Replaced by new ones | Not carried into the target |
+| History | True shape, can be noisy | Linear | Linear, loses the individual steps |
+| Shared branch | Safe | Risky | Safe for the target |
+
+- **Fast-forward:** if the target has not diverged, `git merge` just moves the branch pointer and creates no merge commit. `--no-ff` forces one.
+- **Why hashes change:** a commit's hash covers its content and parent. A new parent means a new commit, so anyone who built on the old ones now has diverged history.
+- **Conflicts:** merge resolves the combined result once. Rebase applies commits one at a time, so it can stop several times. During a rebase, "ours" is the new base and "theirs" is your commit being replayed.
+- **Practical rule:** rebase your local or solely owned feature branch onto main, then merge or squash through a pull request.
+
+## Example
+```bash
+# main: A---B---C      feature (branched at B): A---B---D---E
+git switch feature
+git fetch origin
+git rebase origin/main        # A---B---C---D'---E'
+git push --force-with-lease   # needed if feature was already pushed
+```
+`D'` and `E'` are new commits. Running `git merge origin/main` instead would keep `D` and `E` and add a merge commit with parents `E` and `C`.
+
+## Common mistakes
+- **Rebasing a shared branch:** after a force push, teammates can end up with duplicate commits or push the old ones back.
+- **Using plain `--force`:** it can overwrite others' commits. `--force-with-lease` refuses if the remote differs from what your remote-tracking ref expects, though a recent fetch you haven't integrated can weaken that check.
+- **Thinking squash is a normal merge:** it records no link to the source branch, so continuing to use that branch can cause repeated changes or conflicts.
+- **Believing a bad rebase loses work:** the old commits can usually be recovered through `git reflog` until they expire and are cleaned up.
+
+## Say it in an interview
+> Both integrate changes between branches, but they treat history differently. Merge keeps the existing commits and, if the branches have diverged, adds a merge commit with two parents. So the history shows what really happened, and it's safe on shared branches, although the log can get noisy. Rebase takes my commits and replays them on top of the latest target branch. The history is linear and easier to read, but those are new commits with new hashes, so I don't rebase work that others are building on. My usual workflow is to rebase my own feature branch onto main, push with force-with-lease, and then merge through a pull request. If the branch has lots of small work-in-progress commits, I squash them into one.
+F: What is the difference between `git pull` and `git pull --rebase`? Both fetch first; `--rebase` then replays your local commits on the upstream branch, while a merge-based pull (`--no-rebase`) merges it, fast-forwarding when possible. Configuration such as `pull.rebase` changes what plain `git pull` does.
+F: How do you back out of a rebase? While it is in progress, run `git rebase --abort`. After it has finished, find the old branch tip with `git reflog` and reset to it, after saving any uncommitted work.
+F: How do you undo a merge that is already pushed to a shared branch? Use `git revert -m 1 <merge-commit>`, assuming parent 1 is the mainline. To bring that branch back later, you normally need to revert the revert first.
+---
+Q: Which Git commands should you know beyond the basics?
+L: Mid
+H: rebase -i, cherry-pick, reflog, bisect and revert.
+A:
+## Short answer
+Beyond add, commit, push and pull, I'd know `rebase -i`, `cherry-pick`, `revert`, `reflog` and `bisect`. They let you tidy commits, move a single fix, undo safely, recover lost work and find the commit that introduced a bug. The key judgement is knowing which commands rewrite history.
+
+## How it works
+- **`git rebase -i`**: replays commits so you can reorder, squash, reword or drop them. Replayed commits can get new hashes, so avoid rewriting branches others use.
+- **`git cherry-pick`**: applies one commit's change as a new commit on your branch, such as backporting a hotfix. `-x` records the source hash.
+- **`git revert`**: adds a commit that reverses an earlier one. History stays intact, so it is safe on shared branches. A merge commit needs `-m` to choose the parent to keep.
+- **`git reflog`**: a local log of where `HEAD` and branches pointed. It can recover commits lost to a reset or rebase until they expire and are pruned.
+- **`git bisect`**: binary-searches between a good and a bad commit, so 1,000 commits take about 10 tests.
+- **`git stash` / `git worktree`**: stash shelves uncommitted changes; a worktree checks out another branch in a separate directory, useful for an urgent fix.
+- **`git log -S "text"` / `git blame`**: `-S` finds commits that changed how often a string occurs; `blame` shows who last changed each line.
+- **`git push --force-with-lease`**: after a rebase, refuses to overwrite the remote branch if it differs from what you expect, making it safer than `--force`.
+
+## Example
+```bash
+git bisect start
+git bisect bad HEAD
+git bisect good v1.4.0
+git bisect run mvn -q test -Dtest=OrderServiceTest
+git bisect reset
+
+git reflog
+git branch rescue 'HEAD@{2}'
+```
+`bisect run` treats exit code 0 as good and 125 as "skip"; other codes from 1 to 127 mean bad. Use a wrapper script to skip commits that don't compile. In the recovery step, pick the right entry from the reflog rather than assuming it is `HEAD@{2}`.
+
+## Common mistakes
+- **Rebasing a shared branch**: teammates still have the old commits, which can cause duplicates and confusing conflicts.
+- **Using `reset` to undo a pushed commit**: it moves your branch backwards and needs a force push. Prefer `revert`.
+- **Treating reflog as a backup**: it is local, entries expire (by default 90 days, or 30 for unreachable ones), and it cannot restore edits that were never committed or staged.
+- **Assuming `stash` saves everything**: untracked files are left out unless you use `-u`.
+
+## Say it in an interview
+> Beyond the basics, I group Git commands by the problem they solve. For cleaning up my own branch before review, I use interactive rebase to squash and reword commits, then push with force-with-lease. For moving one fix to a release branch, I use cherry-pick. If a bad commit is already on a shared branch, I use revert, because it adds a new commit instead of rewriting history. If I lose work after a reset or rebase, I check the reflog and create a branch at the old commit. And when something broke but I don't know when, I use bisect with an automated test. It does a binary search, so even a thousand commits need only about ten runs.
+F: What is the difference between merge and rebase? Merge joins two histories, creating a merge commit when they have diverged, while rebase replays your commits on a new base. Rebase gives a linear history but rewrites commits.
+F: What is the difference between `reset --soft`, `--mixed` and `--hard`? All three can move the current branch: `--soft` keeps the index and working tree, `--mixed` (the default) resets the index, and `--hard` resets both, discarding uncommitted changes to tracked files.
+F: How do you handle a conflict during a rebase? Fix the files, `git add` them and run `git rebase --continue`, or use `git rebase --abort` to return to the state before the rebase.
+---
+Q: What does a good CI/CD pipeline look like?
+L: Mid
+H: Build once, test in layers, scan, deploy safely, monitor and roll back.
+A:
+## Short answer
+A good pipeline takes every commit through fast automated checks, builds one immutable artifact, and promotes that same artifact through staging to production. Production rollout is gradual or easily reversible, and health metrics decide whether to continue or roll back. The goal is fast feedback and small, safe, repeatable releases.
+
+## How it works
+- **Commit and PR checks:** lint, compile, unit tests, static analysis (e.g. SonarQube), and dependency and secret scanning run first. They are cheap, so failures surface in minutes and block the merge.
+- **Build once:** produce a versioned, immutable artifact or container image, ideally referenced by digest. Rebuilding per environment could ship something you never tested. Configuration and secrets are injected at deploy time.
+- **Integration and contract tests:** Testcontainers runs real databases and brokers in Docker. Contract tests (Pact, Spring Cloud Contract) catch breaking API changes between services.
+- **Staging:** deploy automatically, then run smoke and a small set of end-to-end tests. This exercises deployment scripts, wiring and configuration before production.
+- **Safe production rollout:** *rolling* replaces instances in batches; *blue-green* switches traffic between two environments; *canary* sends a small share of traffic to the new version first. Feature flags separate deploying code from releasing a feature.
+- **Verify and roll back:** health checks, dashboards and alerts watch error rate and latency. Automate rollback when thresholds are breached.
+- **Database compatibility:** old and new versions often run side by side, so use versioned migrations (Flyway, Liquibase) with expand-then-contract changes. Rolling back code does not undo a schema change.
+
+## Example
+GitHub Actions for a Spring Boot 3 service (`deploy.sh` is your own script):
+
+```yaml
+on:
+  pull_request:
+  push: { branches: [main] }
+env:
+  IMAGE: ghcr.io/acme/orders:${{ github.sha }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: maven }
+      - run: ./mvnw -B verify
+      - if: github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          ./mvnw -B spring-boot:build-image -DskipTests -Dspring-boot.build-image.imageName="$IMAGE"
+          docker push "$IMAGE"
+  staging:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./deploy.sh staging "$IMAGE" && ./smoke-test.sh staging
+  production:
+    needs: staging
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./deploy.sh production "$IMAGE"
+```
+
+Both environments receive the same image. A manual approval can be configured on the `production` environment. Integration tests run during `verify` only if configured, typically with Failsafe.
+
+## Common mistakes
+- **Rebuilding for each environment:** the production binary may differ from the tested one.
+- **Slow or flaky tests:** people rerun or ignore failures, and the pipeline stops being a reliable gate.
+- **Too many end-to-end tests:** they are slow and brittle. Put most coverage in unit and integration tests.
+- **Assuming rollback is always safe:** destructive migrations or new message formats can break the old version.
+- **Long-lived secrets in the pipeline:** prefer short-lived credentials such as OIDC, with least privilege.
+
+## Say it in an interview
+> A good pipeline gives fast feedback and makes releases boring. On every pull request I compile, run unit tests, static analysis, and dependency and secret scans. Then I run integration and contract tests, using Testcontainers for real dependencies. I build one versioned image and promote that exact image everywhere. After merge it deploys to staging automatically, where smoke and end-to-end tests run. For production I use rolling, blue-green or canary, depending on the risk and infrastructure cost. For example, with a canary I send a small percentage of traffic first, watch error rate and latency, and roll back automatically if they degrade. I also keep database changes backward compatible, because old and new versions run together and a code rollback won't revert the schema.
+F: What is the difference between continuous delivery and continuous deployment? In continuous delivery every passing change is ready to release but a person decides when to push it to production. In continuous deployment every passing change goes to production automatically.
+F: How would you choose between blue-green and canary? Blue-green gives a quick full switch and switch back, but needs spare capacity for a second environment. Canary limits how many users a bad release affects, but needs traffic splitting and good enough metrics to judge it.
+F: How do you rename a database column without downtime? Add the new column, write to both while backfilling old rows, then move reads to the new column. Drop the old column only in a later release, once no running or rollback version uses it.
+---
+Q: What CI/CD principles and pitfalls matter?
+L: Mid
+H: Trunk-based development, immutable artifacts, backward-compatible migrations.
+A:
+## Short answer
+CI/CD means merging small changes often, verifying each one automatically, and releasing through a repeatable pipeline. The key principles are fast feedback, building one artifact and promoting it unchanged, keeping environments and infrastructure in code, and making every release safe to roll back. The usual pitfalls are long-lived branches, manual steps, hand-tuned environments, flaky tests and breaking database changes.
+
+## How it works
+- **Trunk-based development:** small, frequent merges keep the difference from main small, so conflicts and faults are easier to find. Feature flags hide unfinished work.
+- **Fast feedback:** aim for results in minutes. Run cheap checks (compile, unit tests) first, then slower integration tests (e.g. Testcontainers) and security scans.
+- **Reproducible builds:** pin the JDK, dependencies and base images, so the same commit does not behave differently tomorrow.
+- **Build once, promote:** the artifact tested in staging is the one that reaches production. Configuration and secrets are supplied from outside, for example through environment variables or a secret manager.
+- **Infrastructure as code:** tools such as Terraform make environments reviewable and repeatable, which limits configuration drift.
+- **Safe releases:** rolling, blue-green or canary deployments, with health checks and metrics, limit the impact of a bad version. Continuous *delivery* keeps every change releasable, often with a manual approval. Continuous *deployment* releases every passing change automatically.
+- **Expand, then contract:** old and new code run side by side during a rollout or rollback, so first add the new schema, then migrate code and data, and remove the old schema in a later release.
+
+## Example
+```yaml
+on:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - run: mvn -B verify
+      # registry login omitted
+      - run: docker build -t registry.example.com/shop:${{ github.sha }} .
+      - run: docker push registry.example.com/shop:${{ github.sha }}
+  staging:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./deploy.sh staging ${{ github.sha }}
+  production:
+    needs: staging
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./deploy.sh production ${{ github.sha }}
+```
+The image is built once and both environments deploy the same SHA tag. An approval gate applies only if the `production` environment has required reviewers configured.
+
+## Common mistakes
+- **Long-lived branches:** integration is postponed, so merges become large and painful.
+- **Rebuilding per environment:** production gets an artifact that was never tested.
+- **Manual steps and snowflake environments:** releases depend on one person's memory, and staging stops predicting production.
+- **Ignoring flaky tests:** people rerun until green, and real failures slip through.
+- **Assuming rollback is just redeploying:** the old code may fail against a renamed or dropped column.
+
+## Say it in an interview
+> CI/CD is about shipping small changes safely and often. I prefer trunk-based development, where every merge triggers a pipeline that compiles, tests and scans, and gives feedback within minutes. I build the artifact once, usually a container image tagged with the commit, and promote that same image through staging to production, with configuration supplied externally. Infrastructure lives in code, such as Terraform, so environments don't drift. For releases I use rolling or canary deployments and watch error rates and latency. The part people often miss is the database: I use expand and contract, so to rename a column I add the new one, write to both, backfill, switch reads, and only later drop the old one. The main pitfalls I avoid are long-lived branches, manual deployment steps and flaky tests.
+F: What is the difference between blue-green and canary deployment? Blue-green runs two environments and switches traffic from the old one to the new one, giving a quick switch back. Canary sends a small share of traffic to the new version and increases it only while metrics stay healthy.
+F: How do you roll back a deployment that included a database migration? If the migration was backward compatible, redeploy the previous artifact and leave the schema in place. Otherwise, usually roll forward with a fix, because reversing a destructive migration may require restoring data and can lose newer writes.
+F: How do feature flags help with continuous delivery? They separate deployment from release, so incomplete code can be merged and deployed while switched off, then enabled gradually or disabled without redeploying. Remove stale flags to avoid accumulating complexity.

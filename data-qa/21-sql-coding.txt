@@ -1,0 +1,497 @@
+Q: SQL: find the second highest salary.
+L: Junior
+H: Use a subquery for the maximum below the maximum, or DENSE_RANK() = 2 to also handle ties and any N.
+R: sql
+A:
+## Problem
+Return the second highest distinct salary from `employees`. If there is none, return NULL.
+
+## Sample data
+```sql
+CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, dept_id INTEGER, manager_id INTEGER, salary INTEGER);
+INSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'HR');
+INSERT INTO employees VALUES
+ (1,'Ann',1,NULL,9000),(2,'Bob',1,1,7000),(3,'Cara',1,1,7000),(4,'Dev',2,1,6000),(5,'Eli',2,4,6500),(6,'Fay',2,4,5000);
+```
+
+## Solution
+```sql
+SELECT MAX(salary) AS second_highest
+FROM employees
+WHERE salary < (SELECT MAX(salary) FROM employees);
+```
+
+## Result
+```
+second_highest
+--------------
+7000
+```
+
+## How it works
+- The inner query finds the top salary. The outer query takes the maximum of everything below it.
+- `MAX` over zero rows returns NULL, which gives the required answer when there is no second value.
+- For the Nth highest, use `DENSE_RANK() OVER (ORDER BY salary DESC)` and filter on the rank. `LIMIT 1 OFFSET 1` is MySQL and PostgreSQL only.
+---
+Q: SQL: find the highest-paid employee in each department.
+L: Mid
+H: ROW_NUMBER() or RANK() partitioned by department, ordered by salary descending, then keep rank 1. Use RANK to keep ties.
+R: sql
+A:
+## Problem
+For every department, return the employee with the highest salary.
+
+## Sample data
+```sql
+CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, dept_id INTEGER, manager_id INTEGER, salary INTEGER);
+INSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'HR');
+INSERT INTO employees VALUES
+ (1,'Ann',1,NULL,9000),(2,'Bob',1,1,7000),(3,'Cara',1,1,7000),(4,'Dev',2,1,6000),(5,'Eli',2,4,6500),(6,'Fay',2,4,5000);
+```
+
+## Solution
+```sql
+SELECT d.name AS department, e.name AS employee, e.salary
+FROM (
+  SELECT e.*, RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC) AS rnk
+  FROM employees e
+) e
+JOIN departments d ON d.id = e.dept_id
+WHERE e.rnk = 1
+ORDER BY d.name;
+```
+
+## Result
+```
+department  | employee | salary
+------------+----------+-------
+Engineering | Ann      | 9000
+Sales       | Eli      | 6500
+```
+
+## How it works
+- `PARTITION BY dept_id` restarts the ranking for each department.
+- `RANK()` keeps ties (both employees at 7000 would show if they were the top). Use `ROW_NUMBER()` to force exactly one row.
+- Window functions cannot be filtered in the same `WHERE`, so the ranking sits in a subquery or CTE.
+---
+Q: SQL: find duplicate values in a column.
+L: Junior
+H: GROUP BY the column and keep groups with HAVING COUNT(*) > 1.
+R: sql
+A:
+## Problem
+Return every email that appears more than once, with how many times.
+
+## Sample data
+```sql
+CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT);
+INSERT INTO users VALUES (1,'a@x.com'),(2,'b@x.com'),(3,'a@x.com'),(4,'c@x.com'),(5,'a@x.com'),(6,'b@x.com');
+```
+
+## Solution
+```sql
+SELECT email, COUNT(*) AS times
+FROM users
+GROUP BY email
+HAVING COUNT(*) > 1
+ORDER BY times DESC, email;
+```
+
+## Result
+```
+email   | times
+--------+------
+a@x.com | 3
+b@x.com | 2
+```
+
+## How it works
+- `WHERE` filters rows before grouping. `HAVING` filters groups after aggregation.
+- A unique constraint on `email` prevents this problem in the first place.
+---
+Q: SQL: find customers who have never placed an order.
+L: Junior
+H: LEFT JOIN orders and keep rows where the order side is NULL, or use NOT EXISTS.
+R: sql
+A:
+## Problem
+List customers with no orders.
+
+## Sample data
+```sql
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, total INTEGER, status TEXT, created_day INTEGER);
+INSERT INTO customers VALUES (1,'Ann'),(2,'Bob'),(3,'Cara'),(4,'Dev');
+INSERT INTO orders VALUES (1,1,50,'PAID',1),(2,1,20,'PAID',5),(3,2,70,'REFUNDED',2),(4,3,30,'PAID',9);
+```
+
+## Solution
+```sql
+SELECT c.id, c.name
+FROM customers c
+WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id);
+```
+
+## Result
+```
+id | name
+---+-----
+4  | Dev
+```
+
+## How it works
+- `NOT EXISTS` expresses the intent directly and handles NULLs safely.
+- The `LEFT JOIN ... WHERE o.id IS NULL` form returns the same rows.
+- Avoid `NOT IN (subquery)` when the subquery can return NULL: the whole predicate becomes unknown and returns no rows.
+---
+Q: SQL: compute a running total.
+L: Mid
+H: SUM(...) OVER (ORDER BY day) gives a cumulative sum without a self join.
+R: sql
+A:
+## Problem
+For each day, return the sales and the cumulative sales so far.
+
+## Sample data
+```sql
+CREATE TABLE sales (day INTEGER, amount INTEGER);
+INSERT INTO sales VALUES (1,100),(2,50),(3,70),(4,30);
+```
+
+## Solution
+```sql
+SELECT day, amount,
+       SUM(amount) OVER (ORDER BY day) AS running_total
+FROM sales
+ORDER BY day;
+```
+
+## Result
+```
+day | amount | running_total
+----+--------+--------------
+1   | 100    | 100
+2   | 50     | 150
+3   | 70     | 220
+4   | 30     | 250
+```
+
+## How it works
+- A window function adds a value per row without collapsing rows.
+- With `ORDER BY` the default frame runs from the first row to the current row.
+- Add `PARTITION BY` to restart the total per customer or month.
+---
+Q: SQL: find employees who earn more than their manager.
+L: Mid
+H: Self join: join employees to employees on manager_id = id, then compare salaries.
+R: sql
+A:
+## Problem
+Return employees whose salary is higher than their manager's salary.
+
+## Sample data
+```sql
+CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, dept_id INTEGER, manager_id INTEGER, salary INTEGER);
+INSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'HR');
+INSERT INTO employees VALUES
+ (1,'Ann',1,NULL,9000),(2,'Bob',1,1,7000),(3,'Cara',1,1,7000),(4,'Dev',2,1,6000),(5,'Eli',2,4,6500),(6,'Fay',2,4,5000);
+```
+
+## Solution
+```sql
+SELECT e.name AS employee, e.salary, m.name AS manager, m.salary AS manager_salary
+FROM employees e
+JOIN employees m ON m.id = e.manager_id
+WHERE e.salary > m.salary;
+```
+
+## Result
+```
+employee | salary | manager | manager_salary
+---------+--------+---------+---------------
+Eli      | 6500   | Dev     | 6000
+```
+
+## How it works
+- Use two aliases for the same table: one plays the employee, the other the manager.
+- An inner join drops employees with no manager (the CEO). Use `LEFT JOIN` if you must keep them.
+---
+Q: SQL: list every department with its employee count, including empty ones.
+L: Mid
+H: LEFT JOIN from departments so empty departments survive, then COUNT a column of the right table, not COUNT(*).
+R: sql
+A:
+## Problem
+Return each department and how many employees it has, with zero for empty ones.
+
+## Sample data
+```sql
+CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, dept_id INTEGER, manager_id INTEGER, salary INTEGER);
+INSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'HR');
+INSERT INTO employees VALUES
+ (1,'Ann',1,NULL,9000),(2,'Bob',1,1,7000),(3,'Cara',1,1,7000),(4,'Dev',2,1,6000),(5,'Eli',2,4,6500),(6,'Fay',2,4,5000);
+```
+
+## Solution
+```sql
+SELECT d.name AS department, COUNT(e.id) AS employees
+FROM departments d
+LEFT JOIN employees e ON e.dept_id = d.id
+GROUP BY d.id, d.name
+ORDER BY employees DESC, d.name;
+```
+
+## Result
+```
+department  | employees
+------------+----------
+Engineering | 3
+Sales       | 3
+HR          | 0
+```
+
+## How it works
+- `LEFT JOIN` keeps departments with no matches. Their `e.id` is NULL.
+- `COUNT(e.id)` ignores NULLs, so empty departments return 0. `COUNT(*)` would wrongly return 1.
+- Add `HAVING COUNT(e.id) > 2` to keep only busy departments.
+---
+Q: SQL: delete duplicate rows but keep one.
+L: Mid
+H: Keep the row with the smallest id per duplicate key and delete the rest.
+R: sql
+A:
+## Problem
+Remove duplicate emails from `users`, keeping the lowest id for each.
+
+## Sample data
+```sql
+CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT);
+INSERT INTO users VALUES (1,'a@x.com'),(2,'b@x.com'),(3,'a@x.com'),(4,'c@x.com'),(5,'a@x.com');
+```
+
+## Solution
+```sql
+DELETE FROM users
+WHERE id NOT IN (
+  SELECT MIN(id) FROM users GROUP BY email
+);
+SELECT * FROM users ORDER BY id;
+```
+
+## Result
+```
+id | email
+---+--------
+1  | a@x.com
+2  | b@x.com
+4  | c@x.com
+```
+
+## How it works
+- The subquery returns the one id to keep per email. Everything else is deleted.
+- Run the matching `SELECT` first to preview what will be removed, and do it in a transaction.
+- Afterwards add a `UNIQUE` constraint so duplicates cannot return.
+- MySQL forbids selecting from the table you delete from in the same statement. Wrap the subquery in a derived table there.
+---
+Q: SQL: month-over-month change with LAG.
+L: Mid
+H: LAG(value) OVER (ORDER BY month) reads the previous row, so the difference is a simple subtraction.
+R: sql
+A:
+## Problem
+For each month, show revenue, the previous month's revenue and the percentage change.
+
+## Sample data
+```sql
+CREATE TABLE revenue (month TEXT, amount INTEGER);
+INSERT INTO revenue VALUES ('2026-01',1000),('2026-02',1200),('2026-03',900),('2026-04',1350);
+```
+
+## Solution
+```sql
+SELECT month, amount,
+       LAG(amount) OVER (ORDER BY month) AS previous,
+       ROUND(100.0 * (amount - LAG(amount) OVER (ORDER BY month))
+             / LAG(amount) OVER (ORDER BY month), 1) AS pct_change
+FROM revenue
+ORDER BY month;
+```
+
+## Result
+```
+month   | amount | previous | pct_change
+--------+--------+----------+-----------
+2026-01 | 1000   | NULL     | NULL
+2026-02 | 1200   | 1000     | 20.0
+2026-03 | 900    | 1200     | -25.0
+2026-04 | 1350   | 900      | 50.0
+```
+
+## How it works
+- `LAG` looks back one row in the window order. `LEAD` looks forward.
+- The first row has no previous value, so the result is NULL.
+- `100.0 *` forces decimal division. Integer division would truncate.
+---
+Q: SQL: find the longest streak of consecutive login days (gaps and islands).
+L: Senior
+H: day_no minus ROW_NUMBER() is constant inside a run of consecutive days, so group by that difference.
+R: sql
+A:
+## Problem
+For each user, return the longest run of consecutive login days.
+
+## Sample data
+```sql
+CREATE TABLE logins (user_id INTEGER, day_no INTEGER);
+INSERT INTO logins VALUES (1,1),(1,2),(1,3),(1,5),(1,6),(2,1),(2,3),(2,4),(2,5),(2,6);
+```
+
+## Solution
+```sql
+WITH numbered AS (
+  SELECT user_id, day_no,
+         day_no - ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY day_no) AS grp
+  FROM (SELECT DISTINCT user_id, day_no FROM logins)
+),
+streaks AS (
+  SELECT user_id, grp, COUNT(*) AS len
+  FROM numbered
+  GROUP BY user_id, grp
+)
+SELECT user_id, MAX(len) AS longest_streak
+FROM streaks
+GROUP BY user_id
+ORDER BY user_id;
+```
+
+## Result
+```
+user_id | longest_streak
+--------+---------------
+1       | 3
+2       | 4
+```
+
+## How it works
+- Consecutive days step by 1 and `ROW_NUMBER()` steps by 1, so their difference stays the same within a streak and jumps at a gap.
+- Group by that difference to get each island, then take the maximum length.
+- With real dates, use a date-minus-row-number expression for your database, or convert dates to day numbers first. `DISTINCT` removes repeat logins on one day.
+---
+Q: SQL: pivot rows into columns with conditional aggregation.
+L: Mid
+H: SUM(CASE WHEN condition THEN 1 ELSE 0 END) turns a category into a column in any database.
+R: sql
+A:
+## Problem
+Show, per customer, how many orders are PAID and how many are REFUNDED.
+
+## Sample data
+```sql
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, total INTEGER, status TEXT, created_day INTEGER);
+INSERT INTO orders VALUES (1,1,50,'PAID',1),(2,1,20,'PAID',5),(3,2,70,'REFUNDED',2),(4,2,15,'PAID',3),(5,3,30,'PAID',9);
+```
+
+## Solution
+```sql
+SELECT customer_id,
+       SUM(CASE WHEN status = 'PAID'     THEN 1 ELSE 0 END) AS paid,
+       SUM(CASE WHEN status = 'REFUNDED' THEN 1 ELSE 0 END) AS refunded
+FROM orders
+GROUP BY customer_id
+ORDER BY customer_id;
+```
+
+## Result
+```
+customer_id | paid | refunded
+------------+------+---------
+1           | 2    | 0
+2           | 1    | 1
+3           | 1    | 0
+```
+
+## How it works
+- Each `CASE` produces 1 or 0 per row and `SUM` counts them per group.
+- PostgreSQL also offers `COUNT(*) FILTER (WHERE status = 'PAID')`.
+- This works in every database, unlike vendor-specific `PIVOT` syntax.
+---
+Q: SQL: get the latest order for each customer.
+L: Mid
+H: ROW_NUMBER() partitioned by customer and ordered by date descending, keep row 1. PostgreSQL also has DISTINCT ON.
+R: sql
+A:
+## Problem
+Return each customer's most recent order.
+
+## Sample data
+```sql
+CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, total INTEGER, status TEXT, created_day INTEGER);
+INSERT INTO orders VALUES (1,1,50,'PAID',1),(2,1,20,'PAID',5),(3,2,70,'REFUNDED',2),(4,2,15,'PAID',3),(5,3,30,'PAID',9);
+```
+
+## Solution
+```sql
+SELECT id, customer_id, total, created_day
+FROM (
+  SELECT o.*, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_day DESC, id DESC) AS rn
+  FROM orders o
+)
+WHERE rn = 1
+ORDER BY customer_id;
+```
+
+## Result
+```
+id | customer_id | total | created_day
+---+-------------+-------+------------
+2  | 1           | 20    | 5
+4  | 2           | 15    | 3
+5  | 3           | 30    | 9
+```
+
+## How it works
+- Add a tie-breaker (`id DESC`) so the result is deterministic when two orders share a date.
+- PostgreSQL shortcut: `SELECT DISTINCT ON (customer_id) * FROM orders ORDER BY customer_id, created_day DESC`.
+- A correlated `WHERE created_day = (SELECT MAX(...))` also works but can return several rows on ties.
+---
+Q: SQL: find the department with the highest average salary.
+L: Mid
+H: GROUP BY department, AVG(salary), then order descending and take the first row (LIMIT, TOP or FETCH FIRST).
+R: sql
+A:
+## Problem
+Return the department with the highest average salary.
+
+## Sample data
+```sql
+CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, dept_id INTEGER, manager_id INTEGER, salary INTEGER);
+INSERT INTO departments VALUES (1,'Engineering'),(2,'Sales'),(3,'HR');
+INSERT INTO employees VALUES
+ (1,'Ann',1,NULL,9000),(2,'Bob',1,1,7000),(3,'Cara',1,1,7000),(4,'Dev',2,1,6000),(5,'Eli',2,4,6500),(6,'Fay',2,4,5000);
+```
+
+## Solution
+```sql
+SELECT d.name AS department, ROUND(AVG(e.salary), 2) AS avg_salary
+FROM employees e
+JOIN departments d ON d.id = e.dept_id
+GROUP BY d.id, d.name
+ORDER BY avg_salary DESC
+LIMIT 1;
+```
+
+## Result
+```
+department  | avg_salary
+------------+-----------
+Engineering | 7666.67
+```
+
+## How it works
+- `LIMIT 1` is PostgreSQL, MySQL and SQLite. SQL Server uses `SELECT TOP 1`, and the standard form is `FETCH FIRST 1 ROW ONLY`.
+- To return all departments tied for first, rank them with `RANK()` instead of limiting.

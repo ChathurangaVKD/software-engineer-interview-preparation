@@ -1,0 +1,412 @@
+Q: What are inversion of control and dependency injection?
+L: Junior
+H: The container creates and wires objects; DI supplies collaborators, usually through constructors.
+A:
+## Short answer
+**Inversion of control (IoC)** means a framework or container, rather than your own class, controls when objects are created and how they are connected. **Dependency injection (DI)** is the most common way to do this: a class declares what it needs, usually as constructor parameters, and something outside supplies it. In Spring, that is the `ApplicationContext`, and the objects it manages are called beans.
+
+## How it works
+- **IoC is the broader principle:** the framework calls your code. Template methods, event listeners and servlet callbacks are IoC too, while DI applies it to obtaining collaborators.
+- **Loose coupling:** a class depends on an interface instead of calling `new` on a concrete type, so you can swap implementations without editing the caller.
+- **Container wiring:** Spring reads bean definitions (from component scanning, `@Bean` methods and auto-configuration), resolves each dependency by type, and creates dependencies before the beans that need them. `@Qualifier` or `@Primary` settles multiple matches.
+- **Constructor injection:** dependencies can be `final`, the object is never half-built, and missing beans fail at startup for eagerly created singletons. With a single constructor, `@Autowired` is unnecessary.
+- **Easy testing:** a unit test passes a fake or mock straight into the constructor, with no Spring context.
+- **Scopes and lifecycle:** configuration is central, and the container manages initialisation and destruction. The default scope is singleton, meaning one instance per bean definition per container.
+- **Cross-cutting features:** because the container hands out the reference, it can supply a proxy that adds transactions, security or caching.
+
+## Example
+```java
+interface PaymentGateway {
+    void charge(long cents);
+}
+
+@Component
+class StripeGateway implements PaymentGateway {
+    public void charge(long cents) { /* call the provider */ }
+}
+
+@Service
+class OrderService {
+    private final PaymentGateway gateway;
+
+    OrderService(PaymentGateway gateway) {
+        this.gateway = gateway;
+    }
+
+    void placeOrder(long cents) {
+        gateway.charge(cents);
+    }
+}
+```
+`OrderService` never names `StripeGateway`. In a test, `new OrderService(cents -> {})` supplies a fake in one line.
+
+## Common mistakes
+- **"IoC and DI are the same thing":** DI is one form of IoC. A service locator is another way to invert creation, but the class has to ask for its dependencies.
+- **Field injection by default:** it hides dependencies, prevents `final` fields, and makes plain unit tests rely on reflection or Mockito injection.
+- **"Singleton beans are thread-safe":** Spring does not make them so. Avoid mutable shared state.
+- **Self-invocation:** with proxy-based AOP, calling an `@Transactional` method from the same object bypasses the proxy, so the annotation has no effect on that call.
+- **Circular dependencies:** constructor cycles fail at startup. Spring Boot 2.6 and later also disallows circular references by default, so redesign instead of re-enabling them.
+
+## Say it in an interview
+> Inversion of control means my classes don't control how their collaborators are created or wired; a container does. Dependency injection is how that usually happens: the class states what it needs, normally in its constructor, and Spring passes it in. For example, my order service depends on a payment gateway interface, not on a Stripe class. That gives me loose coupling, and in a unit test I can pass a fake without starting Spring. I prefer constructor injection because fields can be final and missing dependencies show up early. The container can also wrap beans in proxies for things like transactions. The trade-off is that wiring is less visible, and proxies can surprise you, for instance when a method calls another transactional method on itself.
+F: What happens if two beans implement the same interface? Injection of a single instance fails with `NoUniqueBeanDefinitionException` unless Spring can pick one, for example through `@Primary`, `@Qualifier` or a matching parameter name (which needs the `-parameters` compiler flag in Spring 6.1+). You can also inject a `List<PaymentGateway>` to get all of them.
+F: What happens when a prototype bean is injected into a singleton? It is resolved once, when the singleton is created, so the singleton keeps reusing that instance. Use `ObjectProvider` or `@Lookup` to get a new one on demand.
+F: Can you use dependency injection without Spring? Yes, you can construct the objects yourself in `main` and pass them through constructors. A container automates that wiring and adds lifecycle, scopes and proxies.
+---
+Q: What is the Spring bean lifecycle?
+L: Junior
+H: Instantiate, populate, post-process, init, use, then destroy.
+A:
+## Short answer
+A Spring bean is defined, instantiated, injected with its dependencies, initialized, used and finally destroyed, all managed by the container. `BeanPostProcessor`s hook in before and after initialization, which is how annotations such as `@PostConstruct` work and where AOP proxies are usually created.
+
+## How it works
+- **Definitions first:** Component scanning and `@Bean` methods register `BeanDefinition`s. `BeanFactoryPostProcessor`s can change these before normal beans are created.
+- **Instantiation and injection:** Spring calls a constructor or factory method, then fills fields and setters. Constructor dependencies are supplied during instantiation, so they can be `final`.
+- **Early Aware callbacks:** `BeanNameAware`, `BeanClassLoaderAware` and `BeanFactoryAware` run after property population.
+- **Before initialization:** `postProcessBeforeInitialization` runs. `ApplicationContextAware` is handled here, as is `@PostConstruct` (`jakarta.annotation` in Spring Boot 3).
+- **Initialization order:** `@PostConstruct`, then `InitializingBean.afterPropertiesSet()`, then a custom `initMethod`.
+- **After initialization:** `postProcessAfterInitialization` may return a proxy (for `@Transactional`, `@Async`), so other beans receive the proxy rather than the raw object. With circular references, the proxy may be created earlier.
+- **Ready:** Once all non-lazy singletons exist, `SmartInitializingSingleton` callbacks run. `SmartLifecycle` beans are then started.
+- **Shutdown:** `@PreDestroy`, then `DisposableBean.destroy()`, then a custom `destroyMethod`. Singletons are destroyed when the context closes; prototypes get no automatic destroy callback.
+
+## Example
+```java
+@Component
+class PriceCache implements InitializingBean, DisposableBean {
+    PriceCache() { System.out.println("1 constructor"); }
+
+    @PostConstruct
+    void warmUp() { System.out.println("2 @PostConstruct"); }
+
+    @Override
+    public void afterPropertiesSet() { System.out.println("3 afterPropertiesSet"); }
+
+    @PreDestroy
+    void flush() { System.out.println("4 @PreDestroy"); }
+
+    @Override
+    public void destroy() { System.out.println("5 destroy"); }
+}
+```
+The messages print in numbered order, assuming a normal context shutdown. In application code, prefer the annotations, which avoid coupling the class to Spring interfaces.
+
+## Common mistakes
+- **Using field-injected dependencies in the constructor:** they are still `null` at that point.
+- **Expecting `@Transactional` to apply inside `@PostConstruct`:** initialization runs on the raw object, normally before the proxy exists.
+- **Expecting `@PreDestroy` on prototypes:** Spring does not call it, so the caller must release resources.
+- **Assuming shutdown callbacks always run:** `kill -9` or a JVM crash skips them.
+
+## Say it in an interview
+> The Spring container manages a bean from definition to destruction. First it reads bean definitions from component scanning and `@Bean` methods. Then it instantiates the bean and injects its dependencies. Next come the Aware callbacks and the bean post-processors. Initialization runs `@PostConstruct`, then `afterPropertiesSet`, then any custom init method. After that, a post-processor may wrap the bean in a proxy, which is how features like `@Transactional` work. The bean is then ready for use. When the context closes, Spring calls `@PreDestroy` and the other destroy callbacks. One catch is that prototype beans are not destroyed by the container. In practice, I use constructor injection for dependencies and `@PostConstruct` for light setup.
+F: What is the difference between `BeanFactoryPostProcessor` and `BeanPostProcessor`? The former modifies bean definitions or the factory before normal beans are instantiated. The latter works on bean instances around initialization and can replace them, for example with a proxy.
+F: Where should you put startup work that needs transactions or a fully started application? Use an `ApplicationRunner` or an `@EventListener` for `ApplicationReadyEvent`, and call a `@Transactional` method on a Spring bean through its proxy. `@PostConstruct` is too early for this.
+F: How does the lifecycle differ for singleton and prototype beans? A non-lazy singleton is created once at context startup and destroyed at context close. A prototype is created and initialized on each request to the container, but Spring does not manage its destruction.
+---
+Q: What bean scopes does Spring offer?
+L: Junior
+H: Singleton by default, prototype, and web scopes; beware prototype in singleton.
+A:
+## Short answer
+Spring has two core scopes: `singleton` (the default, one instance per bean definition per container) and `prototype` (a new instance every time the bean is requested from the container). Web-aware contexts add `request`, `session`, `application` and `websocket`, and you can register custom scopes.
+
+## How it works
+
+| Scope | One instance per | Typical use |
+|---|---|---|
+| `singleton` (default) | bean definition in an `ApplicationContext` | stateless services, repositories |
+| `prototype` | lookup or injection point | stateful, short-lived helpers |
+| `request` | HTTP request | correlation ID, per-request metadata |
+| `session` | HTTP session | user preferences, shopping cart |
+| `application` | `ServletContext` | web-application-wide state |
+| `websocket` | WebSocket session | per-connection state in STOMP messaging |
+
+- **Singleton is per container:** unlike the GoF Singleton, two bean definitions of the same class give two instances. They are created at startup unless lazy, so wiring errors surface early.
+- **Prototype lifecycle:** Spring creates, injects and initialises the object, then hands it over. It does **not** call destruction callbacks such as `@PreDestroy`, so the caller must release resources.
+- **Injection happens once:** a prototype injected directly into a singleton is resolved when the singleton is built, so the same instance is reused. Use `ObjectProvider`, `@Lookup` or a scoped proxy.
+- **Scoped proxies:** a singleton can hold a proxy that finds the real request or session object on each method call. `@RequestScope` and `@SessionScope` enable this by default.
+- **Custom scopes:** implement the `Scope` interface and register it. `SimpleThreadScope` ships with Spring but is not registered by default.
+
+## Example
+```java
+@Component
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+class ReportBuilder {
+    private final List<String> lines = new ArrayList<>();
+    void add(String line) { lines.add(line); }
+    String build() { return String.join("\n", lines); }
+}
+
+@Service
+class ReportService {
+    private final ObjectProvider<ReportBuilder> builders;
+
+    ReportService(ObjectProvider<ReportBuilder> builders) {
+        this.builders = builders;
+    }
+
+    String report(String title) {
+        ReportBuilder builder = builders.getObject(); // new each call
+        builder.add(title);
+        return builder.build();
+    }
+}
+```
+Injecting `ReportBuilder` directly would share one mutable list across all calls and threads, leaking lines between reports.
+
+## Common mistakes
+- **"Singleton means thread-safe":** Spring adds no synchronisation. Keep singletons stateless or protect their mutable state.
+- **"Prototype always gives a new object":** only on each container lookup, not on each use of an already injected reference.
+- **Proxying a prototype carelessly:** with a scoped proxy, *every method call* reaches a new instance, so state set by one call is gone on the next.
+- **Using request scope off the request thread:** in an `@Async` method or at startup, calling the proxy typically fails with `ScopeNotActiveException`.
+- **Treating session scope as free:** it consumes memory per user and needs sticky sessions or session replication when you run several instances.
+
+## Say it in an interview
+> A bean scope controls how many instances Spring creates and how long they live. The default is singleton, one per bean definition per application context, which suits stateless services. Prototype gives a new instance on every request to the container, and Spring doesn't run its destroy callbacks. In web applications we also get request, session, application and websocket scopes. The classic trap is injecting a prototype into a singleton: injection happens only once, so you keep reusing the same object. I'd fix that with `ObjectProvider` and call `getObject` when I need a fresh one. For request-scoped beans, Spring can inject a proxy that resolves the right instance for the current request. And singleton doesn't mean thread-safe, so I avoid mutable fields there.
+F: What is the difference between `ObjectProvider` and a scoped proxy? With `ObjectProvider` you ask for the instance explicitly and can hold on to it, while a scoped proxy hides the lookup and resolves the target on every method call.
+F: When are singleton beans created? An `ApplicationContext` pre-instantiates non-lazy singletons at startup by default; `@Lazy` or `spring.main.lazy-initialization=true` in Spring Boot can defer creation until first use.
+F: How is the `application` scope different from `singleton`? An `application` bean is one per `ServletContext` and is exposed as a `ServletContext` attribute, while a singleton is one per `ApplicationContext`, and a web application can have several contexts.
+---
+Q: Why prefer constructor injection?
+L: Junior
+H: Dependencies are explicit and final, and objects are always fully initialised and testable.
+A:
+## Short answer
+Constructor injection makes required dependencies explicit and lets you store them in `final` fields, so an object cannot be created through its constructor without them being passed in. It also lets you unit test the class with plain `new`, with no Spring context or reflection.
+
+## How it works
+- **Construction order:** Spring resolves the constructor arguments before it can create the bean. With field injection, the object is constructed first and populated afterwards, so fields are still `null` inside the constructor.
+- **Immutability:** constructor-assigned fields can be `final`. They cannot be reassigned, and the Java Memory Model guarantees other threads see them correctly once construction finishes, provided `this` does not escape. The referenced object itself can still be mutable.
+- **Explicit contract:** the signature lists what the class needs. A long parameter list is a useful warning that the class may have too many responsibilities.
+- **Testability:** you pass fakes or mocks directly. A forgotten argument is a compile error rather than a later `NullPointerException`.
+- **Fail fast on cycles:** if A and B require each other through constructors, neither can be built, and startup fails with `BeanCurrentlyInCreationException`. Field or setter cycles can technically be resolved by Spring, but Spring Boot has rejected circular references by default since 2.6, including Boot 3.
+- **Low ceremony:** since Spring 4.3, a bean with a single constructor needs no `@Autowired`. Lombok's `@RequiredArgsConstructor` can generate that constructor from `final` fields.
+- **Optional dependencies:** constructor injection suits mandatory ones. For optional ones, use setter injection or inject an `ObjectProvider<T>`.
+
+## Example
+```java
+interface PaymentClient { void charge(long cents); }
+
+@Service
+class OrderService {
+    private final PaymentClient payments;
+
+    OrderService(PaymentClient payments) { this.payments = payments; }
+
+    void checkout(long cents) { payments.charge(cents); }
+}
+
+// In a unit test: no Spring, no reflection
+var charged = new ArrayList<Long>();
+var service = new OrderService(charged::add);
+service.checkout(500);   // charged is now [500]
+```
+With `@Autowired private PaymentClient payments;` instead, the test would need Mockito's `@InjectMocks`, reflection or a Spring context to set the field.
+
+## Common mistakes
+- **"Only constructor injection fails at startup on a missing bean."** Required field and setter injection also fail when the singleton is created. The difference is that plain Java code can create a field-injected object with `null` dependencies.
+- **Fixing a cycle with `@Lazy` or `spring.main.allow-circular-references=true`.** This usually hides a design problem. Prefer extracting the shared logic or using events.
+- **Assuming `final` means thread-safe.** It protects the reference, not the state inside the dependency or other mutable fields in your service.
+- **Using `@Qualifier` on a field with `@RequiredArgsConstructor` without checking Lombok config.** The annotation must be listed in `lombok.copyableAnnotations` to be copied to the constructor parameter.
+
+## Say it in an interview
+> I prefer constructor injection because it makes dependencies explicit and mandatory. The constructor shows exactly what the class needs, and I can keep those fields final, so they're never reassigned after construction. It also makes testing simple: I just call `new` and pass in a fake or a mock, without starting Spring or using reflection. If I add a dependency and forget to update a test, the compiler tells me. Circular dependencies between constructors fail at startup, which pushes me to fix the design. And if the constructor grows to eight or nine parameters, that's a hint the class is doing too much. With a single constructor I don't even need `@Autowired`. For a truly optional dependency, I'd use a setter or `ObjectProvider` instead.
+F: What if a bean has more than one constructor? Mark the one Spring should use with `@Autowired`; without it, Spring normally falls back to the no-argument constructor, and fails if there is none.
+F: How can you resolve a genuine circular dependency? Preferably redesign by moving shared logic into a third bean or publishing an event; `@Lazy` on one constructor parameter injects a proxy as a workaround.
+F: When is setter injection appropriate? It fits optional or reconfigurable dependencies that have a sensible default, so the object is still valid if the setter is never called.
+---
+Q: When are setter or field injection acceptable?
+L: Junior
+H: Setter for optional dependencies, field injection only in tests.
+A:
+## Short answer
+Constructor injection should be the default. Setter injection is acceptable for truly optional or reconfigurable dependencies that have a safe default. Field injection is best kept to test classes, where the test framework creates the object and no production code needs to construct it.
+
+## How it works
+
+| Style | Acceptable when | Trade-off |
+|---|---|---|
+| Constructor | The class cannot work without the dependency | Fields can be `final`, and plain Java code must supply every argument |
+| Setter | The dependency is optional, or must be replaceable after construction (e.g. through JMX) | Field cannot be `final`, so the object can change later |
+| Field | Test classes (`@Autowired`, `@MockitoBean`, Mockito's `@Mock`) | Hidden dependencies, no `final`, needs reflection to set outside the container |
+
+- **Safe default:** with `@Autowired(required = false)` on a single-argument setter, Spring skips the call if no bean exists. Initialise the field with a no-op so you avoid null checks.
+- **Optional without a setter:** you can keep constructor injection and accept `Optional<T>` or `ObjectProvider<T>`. `ObjectProvider` also allows lazy lookup.
+- **Circular dependencies:** setter or field injection can technically resolve a singleton cycle, but Spring Boot 2.6+ rejects cycles by default. Redesign instead of switching injection style.
+- **Tests:** JUnit Jupiter also supports constructor injection in Spring tests, but field injection is conventional and concise there. `@MockitoBean` requires Spring Framework 6.2 (Boot 3.4+).
+
+## Example
+
+```java
+interface AuditPublisher {
+    void publish(String event);
+}
+
+@Service
+class OrderService {
+    private final OrderRepository repository;      // required
+    private AuditPublisher audit = event -> { };   // optional, no-op default
+
+    OrderService(OrderRepository repository) {
+        this.repository = repository;
+    }
+
+    @Autowired(required = false)
+    void setAudit(AuditPublisher audit) {
+        this.audit = audit;
+    }
+}
+```
+
+The signature shows what is mandatory. A unit test can call `new OrderService(repository)` without Spring, and auditing safely does nothing.
+
+## Common mistakes
+- **Using field injection because it is shorter:** it hides that a class has grown too many dependencies. A long constructor makes that design problem visible.
+- **Ignoring container coupling:** a field-injected class created with `new` has `null` dependencies unless a test tool or reflection fills them.
+- **Using setters for required dependencies:** the object can exist half-configured and fail later with a `NullPointerException`.
+- **Fixing a cycle with `spring.main.allow-circular-references=true`:** this keeps the design flaw. `@Lazy` is also usually only a workaround.
+
+## Say it in an interview
+> I use constructor injection by default, because required dependencies are explicit, the fields can be final, and I can create the class in a unit test without Spring. I use setter injection when a dependency is genuinely optional and there's a sensible default, for example an audit publisher that does nothing when no bean is configured. I could also use ObjectProvider in the constructor for that. Field injection I mostly limit to test classes, where the framework manages the object anyway. In production code it hides how many dependencies a class has and makes it harder to construct by hand. And if someone suggests setter or field injection to get around a circular dependency, I'd rather fix the design, usually by extracting the shared logic into a third component.
+F: How do you handle optional dependencies? Use `ObjectProvider<T>` or `Optional<T>` in the constructor, or an `@Autowired(required = false)` setter with a no-op default.
+F: How would you break a circular dependency properly? Move the shared responsibility into a third bean, or invert one direction with an application event or a narrower interface implemented outside the cycle.
+F: Do you need `@Autowired` on a constructor? Not if the bean class has only one constructor (Spring 4.3+); with several, mark the one Spring should use, otherwise it falls back to a no-argument constructor or fails.
+---
+Q: How do Spring AOP proxies work?
+L: Senior
+H: Beans are wrapped by JDK or CGLIB proxies that run advice around each call.
+A:
+## Short answer
+Spring AOP wraps a bean in a **proxy** object at startup and injects that proxy wherever the bean is needed. A call through the proxy runs a chain of advice around the real method, such as starting a transaction, then committing or rolling back. This powers annotations like `@Transactional`, `@Cacheable` and `@Async`, and only calls that pass through the proxy are intercepted.
+
+## How it works
+- **Creation:** a `BeanPostProcessor` (for `@Aspect` and `@Transactional`, an auto-proxy creator) checks whether any advisor's pointcut matches the bean. If one does, the container normally exposes a proxy instead of the raw instance.
+- **Interceptor chain:** each matching advice runs in order, then delegates to the target and unwinds in reverse. Order matters, for example whether retry wraps the transaction or runs inside it, and can be controlled with `@Order` or the annotation's `order` setting.
+- **JDK dynamic proxy:** implements the bean's interfaces and forwards to an `InvocationHandler`. It cannot be injected as the concrete class. Plain Spring Framework generally picks it when the bean has an interface.
+- **CGLIB proxy:** generates a subclass and overrides its methods. Spring Boot uses it by default (`spring.aop.proxy-target-class=true`), even when interfaces exist.
+- **Proxy limits:** CGLIB cannot subclass a `final` class or intercept `final`, `private` or `static` methods. Since Spring 6.0, class-based proxies also support `@Transactional` on `protected` and package-visible methods; interface-based proxies require public interface methods.
+- **Self-invocation:** inside the target, `this` is the real object, not the proxy, so an internal call skips the advice.
+- **Spring AOP vs AspectJ:** Spring AOP intercepts only method execution on Spring beans. AspectJ weaves bytecode at compile or load time, so it can handle self-calls, constructors and field access.
+
+## Example
+```java
+@Service
+public class OrderService {
+
+    public void placeAll(List<String> ids) {
+        ids.forEach(this::place); // bypasses the proxy
+    }
+
+    @Transactional
+    public void place(String id) {
+        // database writes
+    }
+}
+```
+Calling `placeAll` from another bean starts no transaction for `place`. Move `place` to a separate bean, use `TransactionTemplate`, or put the transaction on `placeAll` if the whole batch should be atomic.
+
+## Common mistakes
+- **"The annotation changes my method."** With the default proxy mode, the behaviour lives in the proxy. An object created with `new` gets none of it.
+- **"Any exception rolls back."** By default `@Transactional` rolls back on `RuntimeException` and `Error`, not checked exceptions. Use `rollbackFor` to change this.
+- **"A `final` method just runs normally."** It is not intercepted, and on a CGLIB proxy it may see `null` fields, because it runs on the proxy instance rather than the target.
+- **"`@Async` works on a self-call."** In proxy mode it runs synchronously on the caller's thread.
+
+## Say it in an interview
+> Spring AOP is proxy-based. When the container creates a bean that matches a pointcut, it hands out a proxy instead of the raw object. When another bean calls a method, the proxy runs the interceptors, calls the real method, then finishes the advice. For `@Transactional`, that means beginning or joining a transaction, then committing or rolling back. There are two proxy types: JDK proxies implement interfaces, while CGLIB generates a subclass, which is Spring Boot's default. The main catch is self-invocation: if a method calls another method on `this`, it never goes through the proxy, so the annotation is ignored. Final and private methods can't be intercepted either. I usually fix self-invocation by moving the method into another bean. If I really needed interception everywhere, I'd consider AspectJ weaving.
+F: How would you choose between a JDK proxy and a CGLIB proxy? JDK proxies suit interface-based injection, while CGLIB is needed when callers depend on the concrete class. In Spring Boot, set `spring.aop.proxy-target-class=false` to prefer JDK proxies for beans with interfaces.
+F: Why can `@Transactional` fail to apply during `@PostConstruct`? The callback runs on the raw instance before the proxy is fully in place, so the annotation is not applied to it. Use `TransactionTemplate` or run the work after startup, for example on `ApplicationReadyEvent`.
+F: How can you check whether a bean is proxied? Use `AopUtils.isAopProxy(bean)`, `AopUtils.isCglibProxy(bean)` or `AopUtils.isJdkDynamicProxy(bean)`. To see whether a transaction is active inside a method, use `TransactionSynchronizationManager.isActualTransactionActive()`.
+---
+Q: Why can @Transactional silently not apply?
+L: Senior
+H: Calls that skip the proxy bypass it: self-invocation, non-public, final, or `new` beans.
+A:
+## Short answer
+`@Transactional` is normally implemented by a Spring proxy, so it only works when the call goes through that proxy to a method the proxy can intercept. Self-invocation, `private` or `final` methods and objects created with `new` all bypass it without an error. Sometimes the transaction does start but **commits when you expected a rollback**, typically because of a checked or swallowed exception.
+
+## How it works
+- **Proxy boundary:** the caller holds a proxy that begins the transaction, calls your object, then commits or rolls back. In `this.inner()`, `this` is the raw object, so `inner`'s settings are ignored.
+- **Method visibility:** `private` and `static` methods are never advised. Since Spring 6.0, class-based (CGLIB) proxies also handle `protected` and package-visible methods. Interface-based proxies require public methods declared in the interface.
+- **`final`:** CGLIB cannot override a `final` method, so it gets no advice. It runs on the proxy instance, whose fields are not initialised, which can cause a `NullPointerException`. A `final` class that needs a CGLIB proxy fails loudly at startup.
+- **Not managed or not ready:** an object built with `new` has no proxy. A call from `@PostConstruct` on the same bean also runs without it.
+- **Thread binding:** with the usual `PlatformTransactionManager`, the transaction is bound to the current thread. New threads, parallel streams and `@Async` work do not join it.
+- **Rollback rules:** by default only `RuntimeException` and `Error` roll back. Use `rollbackFor` for checked exceptions, or since Spring 6.2, `@EnableTransactionManagement(rollbackOn = RollbackOn.ALL_EXCEPTIONS)`.
+- **Configuration:** the wrong transaction manager with several datasources, or a non-transactional store such as MySQL MyISAM, means your writes are not protected. Outside Boot, you also need `@EnableTransactionManagement`.
+
+## Example
+```java
+@Service
+class OrderService {
+    public void placeAll(List<Order> orders) {
+        orders.forEach(o -> this.place(o)); // bypasses the proxy
+    }
+
+    @Transactional
+    public void place(Order order) { /* two repository writes */ }
+}
+```
+Called from another bean, `placeAll` starts no transaction for `place`, so each repository write commits separately. Fix it by moving `place` to another bean, using `TransactionTemplate`, or injecting a `@Lazy` self-reference. AspectJ weaving also removes the proxy limitation.
+
+## Common mistakes
+- **"Any exception rolls back":** a checked exception such as `IOException` commits by default.
+- **Catching and logging inside the method:** the interceptor sees a normal return and commits.
+- **Catching an inner bean's exception in the outer method:** with `REQUIRED`, the shared transaction is already marked rollback-only, so commit throws `UnexpectedRollbackException`.
+- **"Only public methods ever work":** outdated for class-based proxies in Spring 6.
+- **Assuming it works because data was saved:** repository methods such as `save` have their own transactions. Check with `TransactionSynchronizationManager.isActualTransactionActive()` or `TRACE` logging for `org.springframework.transaction.interceptor`.
+
+## Say it in an interview
+> `@Transactional` is applied by a proxy around the bean, so the first thing I check is whether the call actually goes through that proxy. The classic failure is self-invocation: one method calls an annotated method on `this`, and no new transaction behaviour is applied. Private and final methods can't be intercepted either, and neither can objects I create with `new`. Then there are cases where a transaction exists but doesn't behave as expected. Checked exceptions don't roll back by default, and if I catch an exception inside the method, Spring commits. Work handed to another thread also runs outside the transaction. My usual fix for self-invocation is to move the method into a separate bean, or use `TransactionTemplate` when I want the boundary to be explicit. To confirm, I enable transaction trace logging.
+F: Does `REQUIRES_NEW` work when the method is called from the same class? No, in proxy mode the call bypasses the interceptor, so no new transaction starts. The method just runs in the caller's transaction, if there is one.
+F: How would you run code only after a successful commit? Publish an event and handle it with `@TransactionalEventListener`, whose default phase is `AFTER_COMMIT`. By default the listener is skipped if no transaction is active.
+F: Does `readOnly = true` prevent writes? Not necessarily: it is a hint whose effect depends on the transaction manager, driver and database. With Hibernate, Spring sets the flush mode to manual, so dirty entities are normally not flushed, but native or bulk updates can still execute.
+---
+Q: How do you verify a proxy is applied, and what are the alternatives?
+L: Senior
+H: Check isAopProxy or transaction logs; AspectJ weaving avoids proxies.
+A:
+## Short answer
+Check the injected bean with `AopUtils.isAopProxy(bean)`, then confirm the behaviour itself, for example that a transaction is really active inside the method. A proxy existing doesn't prove that a particular call goes through it. If proxies are too limiting, you can restructure the code, manage the transaction programmatically with `TransactionTemplate`, or use AspectJ weaving.
+
+## How it works
+- **Proxy wrapping:** Spring puts an object in front of your bean, and advice such as `TransactionInterceptor` runs only when a call passes through it. A `this.method()` call skips it.
+- **Proxy type:** Spring Boot uses CGLIB subclass proxies by default, so the class name contains `$$SpringCGLIB$$` (Spring 6). `AopUtils.isCglibProxy` and `isJdkDynamicProxy` tell you which kind you have.
+- **Which advice:** `isAopProxy` can be true because of `@Async`, caching or a custom aspect. Cast to `Advised` and inspect the advisors.
+- **Runtime check:** `TransactionSynchronizationManager.isActualTransactionActive()` shows whether a transaction is active at that point. It could have been started by an outer caller.
+- **Logging:** `org.springframework.transaction.interceptor=TRACE` shows the interceptor getting and completing transactions. For begin and commit at `DEBUG`, log the transaction manager's package, such as `org.springframework.orm.jpa` for JPA. `org.springframework.transaction=DEBUG` alone can miss these.
+- **Method limits:** CGLIB cannot intercept `private` or `final` methods. Since Spring 6.0, `protected` and package-visible methods can be transactional with class-based proxies.
+
+| Alternative | How it helps | Cost |
+|---|---|---|
+| Move method to another bean | The call crosses a proxy | Extra class |
+| `TransactionTemplate` | Explicit boundary, works on self-invocation | Transaction code in business logic |
+| Self-injection (`@Lazy`) | Calls go through the proxy | Looks circular and surprising |
+| `AopContext.currentProxy()` | Same, needs `exposeProxy = true` | Couples code to Spring AOP |
+| AspectJ weaving | Changes bytecode, so self-invocation and private methods work | `spring-aspects`, `mode = AdviceMode.ASPECTJ`, and compile-time or load-time weaving setup |
+
+## Example
+```java
+@SpringBootTest
+class OrderServiceProxyTest {
+    @Autowired OrderService orderService;
+
+    @Test
+    void transactionAdviceIsApplied() {
+        assertThat(AopUtils.isAopProxy(orderService)).isTrue();
+        assertThat(((Advised) orderService).getAdvisors())
+            .anyMatch(a -> a.getAdvice() instanceof TransactionInterceptor);
+    }
+}
+```
+This checks the wiring in proxy mode. It would not catch self-invocation, so also test behaviour, such as a rollback after a thrown `RuntimeException`.
+
+## Common mistakes
+- Treating `isAopProxy == true` as proof that every method is transactional.
+- Checking an object created with `new`. Spring never proxies it.
+- Putting a `@Transactional` test on the class doing the verification. The test's transaction can hide a missing one in the service.
+- Enabling AspectJ mode without configuring a weaver, so the advice is not applied.
+
+## Say it in an interview
+> I verify it at two levels. First the wiring: I check the injected bean with `AopUtils.isAopProxy`, and if I care about transactions I look for `TransactionInterceptor` among its advisors. Second the behaviour: I turn on transaction logging, or write a test that throws and confirms the data was rolled back. That matters because a proxy can exist while a call still bypasses it, typically when one method calls another on `this`. To fix that, I usually move the method into a separate bean, or use `TransactionTemplate` when I want an explicit boundary. AspectJ weaving is the other option. It modifies the bytecode, so self-invocation works, but it adds build or startup configuration, so I'd only use it when there's a real need.
+F: What is the default propagation of @Transactional? It is `REQUIRED`: the method joins an existing transaction, or starts a new one if there is none.
+F: Why is a @Transactional method on a private method ignored? A proxy cannot override or intercept a private method, so the transaction advice never runs for it. AspectJ weaving can apply it because it changes the class bytecode.
+F: Does a checked exception roll back the transaction? Not by default: rollback happens for `RuntimeException` and `Error`. Use `rollbackFor` to include checked exceptions.

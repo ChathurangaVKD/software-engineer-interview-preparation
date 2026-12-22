@@ -12,7 +12,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
       - name: Validate and build
         run: python3 tools/build.py
       - name: Generated files are committed
-        run: git diff --exit-code docs/
+        run: git diff --exit-code extension/media
+      - name: Extension tests
+        run: node extension/test/extension.test.js
+      - name: Package VSIX
+        run: python3 tools/package_vsix.py

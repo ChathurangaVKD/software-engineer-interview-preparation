@@ -1,0 +1,551 @@
+Q: What does ACID stand for?
+L: Mid
+H: Atomicity, consistency, isolation and durability.
+A:
+## Short answer
+ACID stands for **Atomicity, Consistency, Isolation and Durability**. These are the guarantees of a database transaction, which groups statements into one unit of work: it fully commits or fully rolls back, preserves declared rules, is shielded from concurrent transactions to a configurable degree, and survives crashes once committed.
+
+## How it works
+- **Atomicity (all or nothing):** if any part fails and the transaction rolls back, none of its changes remain. InnoDB uses undo logs; PostgreSQL uses MVCC, where row versions from an aborted transaction are never visible.
+- **Consistency (valid state to valid state):** the database enforces primary keys, foreign keys, `UNIQUE` and `CHECK` constraints. Business invariants, such as "a transfer preserves the total balance", also depend on correct application code.
+- **Isolation (controlled concurrency):** the level decides which anomalies are possible. The SQL standard defines Read Uncommitted, Read Committed, Repeatable Read and Serializable. Only Serializable promises results equivalent to some serial order.
+- **Durability (committed means kept):** changes are recorded in a write-ahead or redo log and flushed to disk at commit, so recovery can replay them. Relaxed flush settings trade durability for speed.
+- **Trade-off:** stronger isolation can cause more blocking or aborted transactions, so the application may need to retry.
+- **Defaults differ:** PostgreSQL defaults to Read Committed, MySQL InnoDB to Repeatable Read.
+
+## Example
+```sql
+-- accounts.balance has CHECK (balance >= 0); account 1 holds 50
+BEGIN;
+UPDATE accounts SET balance = balance + 80 WHERE id = 2;
+UPDATE accounts SET balance = balance - 80 WHERE id = 1; -- violates CHECK
+ROLLBACK;
+```
+The first update succeeded, but rollback removes it too, so account 2 does not gain money from nowhere. The constraint protects consistency, and rollback provides atomicity.
+
+## Common mistakes
+- **"Isolation means transactions never affect each other."** Weaker levels allow anomalies such as non-repeatable reads, lost updates or write skew, depending on the database.
+- **Confusing ACID consistency with CAP consistency.** ACID is about preserving invariants; CAP refers to linearizability across a distributed system.
+- **"`@Transactional` rolls back on every exception."** By default, Spring rolls back on `RuntimeException` and `Error`, not checked exceptions. Use `rollbackFor` to change this.
+- **"Durability means data can never be lost."** Disk failure or asynchronous replication failover can still lose data without suitable redundancy and backups.
+
+## Say it in an interview
+> ACID stands for Atomicity, Consistency, Isolation and Durability, the four guarantees of a database transaction. Atomicity means all the changes happen or none do. Consistency means the transaction moves the database from one valid state to another, using constraints plus correct application logic. Isolation controls what concurrent transactions can see of each other, and it depends on the isolation level. Durability means that once a commit succeeds, the data survives a crash, typically thanks to a write-ahead log. My usual example is a money transfer: if the debit fails, the credit must be rolled back too. The trade-off is mainly around isolation, where stronger guarantees can mean more blocking or retries.
+F: What is the difference between a dirty read and a non-repeatable read? A dirty read sees another transaction's uncommitted data. A non-repeatable read gets different values when reading the same row twice because another transaction committed a change in between.
+F: Does `@Transactional` work when a method calls another method in the same class? In Spring's default proxy mode, self-invocation bypasses the proxy, so the called method's transactional settings are not applied. An already active transaction from the caller still covers the work.
+F: Do ACID guarantees extend across two microservices with separate databases? No, a local transaction covers only its own database. You need distributed coordination such as two-phase commit, or more commonly a saga with compensating actions, which does not provide the same isolation.
+---
+Q: What are the transaction anomalies?
+L: Mid
+H: Dirty reads, non-repeatable reads, phantoms, lost updates and write skew.
+A:
+## Short answer
+Transaction anomalies are incorrect results caused by concurrent transactions interfering with each other. The three in the SQL standard are dirty reads, non-repeatable reads and phantom reads. Lost update and write skew also matter in practice, and which ones can happen depends on the isolation level and on how the database implements it.
+
+## How it works
+- **Dirty read:** T1 reads data T2 has written but not committed. If T2 rolls back, T1 acted on a value that was never committed. Read Committed prevents this.
+- **Non-repeatable read:** T1 reads a row, T2 updates or deletes it and commits, and T1 reads it again with a different result. It happens when each statement sees the latest committed data.
+- **Phantom read:** T1 repeats a predicate query (`WHERE status = 'OPEN'`) and the set of rows changes because T2 committed an insert, delete or update affecting the match.
+- **Lost update:** two transactions read the same value, compute a new one and write it back. The later write silently overwrites the earlier one.
+- **Write skew:** two transactions read overlapping data, each checks an invariant, then updates **different** rows. There is no direct write conflict, but together they break the rule, such as both on-call doctors going off duty.
+- **Standard levels:** Read Uncommitted permits all three standard anomalies. Read Committed stops dirty reads, Repeatable Read also stops non-repeatable reads, and Serializable also stops phantoms and guarantees a result equivalent to some serial order.
+- **Real databases:** PostgreSQL defaults to Read Committed and never allows dirty reads. Its Repeatable Read is snapshot isolation: it prevents phantoms and aborts conflicting row updates, but allows write skew. MySQL InnoDB defaults to Repeatable Read, where plain reads use a snapshot but locking reads and writes see the latest committed data.
+
+## Example
+Lost update at Read Committed, starting with `stock = 10`:
+
+```sql
+-- T1 and T2 both run this and both get 10
+SELECT stock FROM product WHERE id = 1;
+
+-- The application computes the new value
+UPDATE product SET stock = 9 WHERE id = 1; -- T1 sells 1, commits
+UPDATE product SET stock = 8 WHERE id = 1; -- T2 sells 2, commits
+
+-- Fix: one atomic, guarded update
+UPDATE product SET stock = stock - 2
+WHERE id = 1 AND stock >= 2;
+```
+
+The final stock is 8 instead of 7. With the fix, check the affected row count: 0 means there was not enough stock. Other fixes are `SELECT ... FOR UPDATE` or a JPA `@Version` column.
+
+## Common mistakes
+- **"`@Transactional` prevents race conditions."** By default it uses the database's isolation level, so lost updates may still occur.
+- **"Repeatable Read behaves the same everywhere."** The standard permits phantoms there, and vendors differ in what they actually prevent.
+- **"`FOR UPDATE` on the matching rows always stops write skew or phantoms."** It locks existing rows. In PostgreSQL it does not block new rows from being inserted.
+- **"Serializable just makes transactions wait."** PostgreSQL may abort one with SQLState `40001`, so the application must retry the whole transaction.
+
+## Say it in an interview
+> Transaction anomalies are wrong results that appear when transactions run concurrently. A dirty read means I see uncommitted data. A non-repeatable read means I read the same row twice and get different values. A phantom read means I run the same query twice and the set of matching rows changes. Then there are two I watch for in application code. A lost update is when two requests read a stock of ten, each calculates a new value, and one overwrites the other. Write skew is when two transactions check the same rule but update different rows, and together break it. Higher isolation prevents more of these, at the cost of blocking or retries. For a counter, I'd usually use an atomic update or optimistic locking, and for complex invariants, Serializable with retry.
+F: How does optimistic locking prevent a lost update? A JPA `@Version` column is checked and incremented in the `UPDATE`; if another transaction changed the version, no row matches and an optimistic locking exception is raised. The caller can then reload and retry.
+F: When would you choose pessimistic over optimistic locking? Use pessimistic locking when conflicts on the same row are frequent and retries would be expensive. Keep the transaction short, and lock rows in a consistent order to reduce deadlocks.
+F: Why does snapshot isolation still allow write skew? Each transaction reads from its own snapshot and only write-write conflicts on the same row are detected. If the two write different rows, both can commit even though each one's decision relied on data the other changed.
+---
+Q: What are the transaction isolation levels?
+L: Mid
+H: Read committed through serializable, trading anomalies for concurrency.
+A:
+## Short answer
+The SQL standard defines four levels, from weakest to strongest: READ UNCOMMITTED, READ COMMITTED, REPEATABLE READ and SERIALIZABLE. Each stronger level rules out more concurrency anomalies, usually at the cost of more blocking or more aborted transactions. Defaults differ: PostgreSQL, Oracle and SQL Server use READ COMMITTED, while MySQL InnoDB uses REPEATABLE READ.
+
+## How it works
+
+| Level (SQL standard) | Dirty read | Non-repeatable read | Phantom read |
+|---|---|---|---|
+| READ UNCOMMITTED | possible | possible | possible |
+| READ COMMITTED | prevented | possible | possible |
+| REPEATABLE READ | prevented | prevented | possible |
+| SERIALIZABLE | prevented | prevented | prevented |
+
+- **Anomalies**: a dirty read sees uncommitted data; a non-repeatable read gets a different value when re-reading a row; a phantom is a changed set of matching rows when re-running a query.
+- **MVCC**: PostgreSQL and InnoDB keep row versions, so plain reads usually don't block writes. In READ COMMITTED each statement gets a fresh snapshot; in REPEATABLE READ the transaction keeps one snapshot.
+- **PostgreSQL specifics**: READ UNCOMMITTED behaves as READ COMMITTED. REPEATABLE READ is snapshot isolation, which also prevents phantoms but allows write skew.
+- **MySQL specifics**: in REPEATABLE READ, plain `SELECT`s read the snapshot, but updates and locking reads see the latest committed rows. Next-key locks on those operations can block inserts into a scanned range.
+- **SERIALIZABLE**: the result must match some one-at-a-time order. PostgreSQL detects dangerous dependencies and aborts a transaction (SQLSTATE `40001`), so the application must retry the whole transaction.
+- **Spring**: `@Transactional(isolation = Isolation.SERIALIZABLE)` sets the level for a new transaction. A method that joins an existing one with `REQUIRED` does not change its level.
+
+## Example
+A lost update under READ COMMITTED, starting with `balance = 100`:
+
+```sql
+-- A and B both run this and both read 100
+SELECT balance FROM account WHERE id = 1;
+-- A withdraws 30 and commits
+UPDATE account SET balance = 70 WHERE id = 1;
+-- B withdraws 50 and commits, overwriting A
+UPDATE account SET balance = 50 WHERE id = 1;
+
+-- Fix: check and write in one atomic statement
+UPDATE account SET balance = balance - 50
+WHERE id = 1 AND balance >= 50;
+```
+
+The correct final balance is 20, not 50. Other fixes are `SELECT ... FOR UPDATE`, a version column (`@Version` in JPA), or a stronger level with retries where the database detects the conflict.
+
+## Common mistakes
+- **"READ COMMITTED makes read-then-write safe."** It only hides uncommitted data; lost updates can still happen.
+- **"A level means the same everywhere."** Oracle offers READ COMMITTED and SERIALIZABLE, not REPEATABLE READ, and Oracle's SERIALIZABLE is snapshot isolation, so write skew is possible.
+- **"REPEATABLE READ stops all races."** Two transactions can read the same condition, update different rows and jointly break a rule (write skew).
+- **"SERIALIZABLE just makes transactions queue."** Depending on the database, it can block, deadlock or abort, so retry logic is needed.
+
+## Say it in an interview
+> Isolation levels control what a transaction can see of other concurrent transactions. There are four. Read uncommitted allows dirty reads. Read committed only shows committed data, but reading the same row twice can give different values. Repeatable read keeps those rows stable, although the standard still allows phantoms, meaning the set of matching rows can change. Serializable behaves as if transactions ran one at a time. The trade-off is correctness against concurrency. I also check the specific database, because PostgreSQL defaults to read committed and MySQL InnoDB to repeatable read. For something like a balance withdrawal, I wouldn't rely on the default. I'd use an atomic update, a row lock or optimistic locking, and if I chose serializable, I'd retry failed transactions.
+F: What is write skew? Two transactions read the same data, then each updates a different row based on it, breaking an invariant such as "at least one doctor stays on call". True serializable isolation or explicitly locking the rows that were read prevents it.
+F: Where should a serialization-failure retry go in Spring? Outside the transactional boundary, so each attempt starts a new transaction; retrying inside the failed transaction does not work.
+F: How does optimistic locking differ from `SELECT ... FOR UPDATE`? Optimistic locking checks a version at write time and fails on conflict, while `FOR UPDATE` locks the row up front and makes competing writers wait.
+---
+Q: How do databases implement isolation?
+L: Mid
+H: MVCC snapshots and locks; optimistic locking uses a version column.
+A:
+## Short answer
+Databases mainly combine **MVCC** (keeping old row versions so each read sees a consistent snapshot) with **locks** (so conflicting writes and locking reads wait for each other). The isolation level decides when the snapshot is taken and what gets locked or checked, trading anomalies against concurrency. The details differ by engine.
+
+## How it works
+- **MVCC:** an update preserves the old version (PostgreSQL keeps old tuples in the table, InnoDB rebuilds them from undo logs). Plain reads therefore don't block writers, and writers don't block them.
+- **Snapshot timing:** at Read Committed, each statement sees a fresh snapshot. At Repeatable Read, the transaction keeps the snapshot from its first consistent read, so rereads match.
+- **Write locks:** MVCC doesn't let two transactions modify the same row at once. The second writer waits for the first to commit or roll back. Cycles cause deadlocks, and the database aborts a victim.
+- **Range locks:** InnoDB locking reads and writes at Repeatable Read use next-key locks (row plus gap) to block phantom inserts.
+- **Serializable:** PostgreSQL uses Serializable Snapshot Isolation, which tracks read/write dependencies and aborts a transaction with SQLSTATE `40001`. InnoDB relies more on locking: with autocommit off, plain `SELECT` becomes `SELECT ... FOR SHARE`.
+- **Defaults differ:** PostgreSQL uses Read Committed, InnoDB uses Repeatable Read. SQL Server uses locking Read Committed unless read committed snapshot is enabled.
+- **Application control:** use `SELECT ... FOR UPDATE` for pessimistic locking, or a version column for optimistic locking (`@Version` in JPA).
+
+## Example
+```sql
+-- Pessimistic: lock the row, then decide
+BEGIN;
+SELECT balance FROM account WHERE id = 1 FOR UPDATE;
+UPDATE account SET balance = balance - 80 WHERE id = 1;
+COMMIT;
+
+-- Optimistic: succeeds only if nobody changed the row
+UPDATE account
+SET balance = 20, version = version + 1
+WHERE id = 1 AND version = 7;
+```
+With a balance of 100, two requests each withdrawing 80 could both pass an unlocked check. `FOR UPDATE` makes the second wait and then see 20. With the version check, the loser updates 0 rows and must reread and retry or fail.
+
+## Common mistakes
+- **"MVCC means no locks":** writes and locking reads still lock, and can block or deadlock.
+- **"Repeatable Read is the same everywhere":** PostgreSQL aborts a conflicting update of a row changed since the snapshot. InnoDB updates act on the latest committed version, so read-then-write code can lose updates.
+- **"Snapshot isolation is serializable":** it allows write skew. Two doctors can each see two on call, then each remove themselves, leaving none.
+- **Skipping retries:** serialization failures and deadlocks are expected. Retry the whole transaction, not just the failed statement.
+
+## Say it in an interview
+> Isolation controls what concurrent transactions can see and do to each other. Most relational databases use two tools. The first is MVCC: they keep older row versions, so a normal read sees a consistent snapshot without blocking writers. The second is locking: two writers on the same row are serialized, and some engines also lock ranges to stop phantoms. The isolation level changes the behaviour. Read Committed takes a new snapshot per statement, Repeatable Read keeps one for the transaction, and Serializable adds conflict detection or stronger locking. For something like withdrawing money, I wouldn't just read and then write. I'd use an atomic conditional update, `SELECT FOR UPDATE`, or a version column. Stronger isolation costs throughput or causes aborts, so I'd also plan for retries.
+F: How do optimistic and pessimistic locking differ, and when would you use each? Optimistic locking detects a conflict at write time and suits low contention. Pessimistic locking makes others wait up front and suits frequently contended rows where retries would be costly.
+F: Does `@Transactional(isolation = Isolation.SERIALIZABLE)` in Spring implement isolation itself? No, it asks the database connection to use that level, so the behaviour depends on the engine. It also doesn't apply when the method simply joins an existing transaction, and Spring does not retry failures automatically.
+F: Why can long-running transactions hurt an MVCC database? Their old snapshots prevent cleanup of row versions, causing table bloat in PostgreSQL or a growing undo history in InnoDB. Any locks they hold also block other writers.
+---
+Q: How do you prevent a lost update?
+L: Mid
+H: Use an atomic conditional UPDATE instead of read-then-write.
+A:
+## Short answer
+A lost update happens when two transactions read the same value, each computes a new one, and the second write silently overwrites the first. Prevent it with an atomic conditional `UPDATE`, optimistic locking with a version column, pessimistic locking with `SELECT ... FOR UPDATE`, or a stricter isolation level with retries. I'd use the atomic update whenever the logic fits in one statement.
+
+## How it works
+
+| Approach | Why it works | Best when | Cost |
+|---|---|---|---|
+| **Atomic update** | The database locks the row and computes from its current value | Counters, balances, stock | Logic must fit in SQL |
+| **Optimistic lock** (`@Version`) | `UPDATE ... WHERE id = ? AND version = ?` matches 0 rows if someone else committed a change | Conflicts are rare, or users edit forms | Must handle failure or retry |
+| **Pessimistic lock** (`FOR UPDATE`) | Competing writers and locking reads wait until commit or rollback | Conflicts are frequent | Blocking, deadlocks |
+| **Serializable isolation** | The database blocks or aborts unsafe interleavings | Invariants span several rows | Retries, lower throughput |
+
+- **Isolation is database specific:** Read Committed does not stop an application-side read-modify-write. PostgreSQL Repeatable Read aborts the second updater (SQLSTATE `40001`), but MySQL InnoDB Repeatable Read can still lose the update after a plain `SELECT`.
+- **`@Transactional` alone is not enough:** it defines the transaction boundary, but by default adds no version check or row lock.
+
+## Example
+```sql
+UPDATE accounts SET balance = balance - 50
+WHERE id = 1 AND balance >= 50;
+```
+Check the affected row count: `0` means the account is missing or has insufficient funds. There is no separate read-then-write race.
+
+With JPA (Spring Boot 3):
+```java
+@Entity
+class Account {
+    @Id Long id;
+    @Version long version;
+    BigDecimal balance;
+}
+```
+A stale write raises `OptimisticLockException`, which Spring typically surfaces as `ObjectOptimisticLockingFailureException`. Retry the **whole transaction**, including the read.
+
+## Common mistakes
+- **Using `synchronized` in Java:** it only coordinates one JVM, not multiple application instances. It can also release the monitor before the transaction commits.
+- **Assuming bulk updates respect `@Version`:** JPQL bulk updates bypass the automatic version check and can leave the persistence context stale.
+- **Holding long transactions:** they hold locks longer and can bloat MVCC history.
+- **Ignoring deadlocks:** access rows in a consistent order and retry the rolled-back transaction, with a bounded number of attempts.
+
+## Say it in an interview
+> A lost update is when two transactions read the same value and one overwrites the other's change. For example, two withdrawals both read a balance of 100. One subtracts 50, the other 30, and the final balance is 70 or 50 instead of 20.
+>
+> My first choice is an atomic update, such as setting balance to balance minus the amount, with a condition that the funds are sufficient. Then I check the affected row count.
+>
+> If I need business logic in Java, I use a JPA version field when conflicts are rare, and retry the whole transaction on failure. When conflicts are frequent, I lock the row with select for update and keep the transaction short. For rules spanning several rows, I consider serializable isolation with retries.
+F: What is MVCC? Multiversion concurrency control keeps multiple row versions so readers can see a consistent snapshot, generally without blocking writers. It does not by itself prevent every lost update.
+F: How do you handle a deadlock error? The database aborts a victim (InnoDB rolls back its transaction, and PostgreSQL requires a rollback), so retry the whole transaction with a bounded backoff. Reduce recurrence by locking rows in a consistent order and keeping transactions short.
+F: How do you prevent a lost update when a user edits a form across two HTTP requests? Send the version (or an ETag) to the client and compare it with the current one when saving. On a mismatch, reject the save with `409 Conflict`, or `412 Precondition Failed` when using `If-Match`.
+---
+Q: What is a database index?
+L: Mid
+H: A sorted structure pointing to rows so lookups avoid full scans.
+A:
+## Short answer
+A database index is a separate data structure, usually a B-tree, that maps column values to the rows containing them, so the database can find matching rows without scanning the whole table. It can also return rows already sorted. The price is extra storage and slower writes, because indexes must be maintained as data changes.
+
+## How it works
+- **B-tree (the usual default):** a balanced, sorted tree. A lookup walks a few levels, roughly O(log n), then reads neighbouring entries in order. It supports equality, ranges, `ORDER BY` and prefix `LIKE 'abc%'` (PostgreSQL with a non-C collation needs `text_pattern_ops` for `LIKE`).
+- **Other types:** hash indexes handle equality only. PostgreSQL has GIN (arrays, `jsonb`, full-text) and GiST (geometry, ranges). Oracle offers bitmap indexes, suited to low-cardinality, read-heavy data.
+- **Clustered vs secondary:** in MySQL InnoDB, the table itself is stored in the primary key B-tree. A secondary index holds the primary key value, so fetching other columns takes a second lookup. PostgreSQL stores rows in a heap, separate from its indexes.
+- **Composite indexes:** column order matters. An index on `(customer_id, created_at)` works well for filtering by `customer_id`, or by both. Filtering by `created_at` alone usually cannot use it efficiently.
+- **Covering indexes:** if the index contains every column the query needs, the database may skip the table (an index-only scan). In PostgreSQL this also depends on the visibility map.
+- **The optimizer decides:** it estimates cost from statistics. If a query matches a large share of the table, a sequential scan can be cheaper than many random row fetches.
+
+## Example
+```sql
+-- PostgreSQL: orders has millions of rows
+CREATE INDEX idx_orders_customer_created
+    ON orders (customer_id, created_at);
+
+EXPLAIN ANALYZE
+SELECT id, total
+FROM orders
+WHERE customer_id = 42
+ORDER BY created_at DESC
+LIMIT 20;
+```
+Look for an index scan (here it can run backward) and no separate sort step. The database can stop after 20 rows instead of reading and sorting the whole table.
+
+## Common mistakes
+- **"More indexes are always better":** each one takes space and adds work to inserts, deletes and many updates.
+- **Wrapping the column in a function:** `WHERE lower(email) = ?` cannot use a plain index on `email` for that lookup. Create an expression index on `lower(email)`.
+- **Leading wildcard:** `LIKE '%abc'` cannot seek in a normal B-tree.
+- **Assuming foreign keys are always indexed:** InnoDB creates a required index automatically; PostgreSQL does not.
+- **Assuming an index is used because it exists:** check the execution plan.
+
+## Say it in an interview
+> An index is a separate structure that helps the database find rows without scanning the whole table. The most common kind is a B-tree, which keeps keys sorted, so it works for equality, ranges and ordering. For example, if I often fetch a customer's latest orders, I'd create a composite index on customer ID and creation date. The database can jump to that customer, read the entries in date order and stop after twenty rows. The trade-off is that indexes use storage and slow down writes, since they have to be maintained. So I don't index every column. I look at the real query patterns, pay attention to column order in composite indexes, and verify with the execution plan that the index is actually used and helps.
+F: Why might the database ignore an index? The optimizer may estimate that a sequential scan is cheaper, for example on a small table or a low-selectivity filter. Stale statistics, type conversions or functions on the column can also be the cause.
+F: What is the difference between a clustered and a non-clustered index? A clustered index determines how the table's rows are organised, so there is only one per table. A non-clustered (secondary) index is a separate structure that references the rows, and a table can have many.
+F: How do you add an index to a busy production table? In PostgreSQL, use `CREATE INDEX CONCURRENTLY`, which allows writes to continue but cannot run inside a transaction block and can leave an invalid index if it fails. In MySQL InnoDB, online DDL can usually build a secondary index while allowing reads and writes, with brief metadata locks.
+---
+Q: How do you design a composite index?
+L: Mid
+H: Equality columns first, then range or sort; respect the leftmost prefix.
+A:
+## Short answer
+I design it from the query: equality columns first, then the column used for the sort or range, so the database can seek to one contiguous slice of the index and read it already ordered. I may add the selected columns to make it covering, then verify with `EXPLAIN` and weigh the gain against the extra write cost.
+
+## How it works
+- **Start from the workload:** list the frequent or slow queries with their `WHERE`, `JOIN`, `ORDER BY` and `LIMIT`. One well-ordered index can often serve several of them.
+- **Leftmost prefix:** a B-tree on `(a, b, c)` is sorted by `a`, then `b`, then `c`, so it seeks efficiently on `a`, `a,b` or `a,b,c`. Filtering on `b` alone generally can't seek. Some engines can use a skip scan (MySQL 8.0.13+, PostgreSQL 18+), which mainly pays off when `a` has few distinct values.
+- **Equality before range:** equality fixes the leading values, keeping matches together. After a range column, later columns usually no longer narrow the scanned interval, although they can still filter entries.
+- **Sort order:** with `status = ?` fixed, entries are already ordered by `created_at`, so no separate sort is needed and `LIMIT` can stop early. An `IN` list or a range on an earlier column can lose that ordering.
+- **Selectivity is secondary:** "most selective column first" is not a universal rule. Which predicates and sorts the order supports matters more.
+- **Covering index:** if the index holds every column the query needs, table lookups can be avoided. PostgreSQL 11+ offers `INCLUDE` for non-key columns, and index-only scans also depend on the visibility map. InnoDB secondary indexes already contain the primary key.
+- **Cost:** each index uses storage and memory and must be maintained on inserts, deletes and relevant updates.
+
+## Example
+PostgreSQL 11+:
+```sql
+CREATE INDEX idx_orders_status_created
+    ON orders (status, created_at) INCLUDE (id, total);
+
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT id, total, created_at
+FROM orders
+WHERE status = 'PAID' AND created_at > TIMESTAMP '2026-12-01'
+ORDER BY created_at
+LIMIT 50;
+```
+Look for an index or index-only scan with no `Sort` node. The planner may still choose a sequential scan if the table is small or many rows match.
+
+## Common mistakes
+- **Range column first:** `(created_at, status)` scans the whole date range across all statuses, checking `status` along the way.
+- **One index per column:** the database may combine them (bitmap scan, index merge), but this is often worse than one composite index and doesn't preserve sort order in a bitmap scan.
+- **Redundant indexes:** `(status)` is usually unnecessary beside `(status, created_at)`.
+- **Wrapping the column:** `DATE(created_at) = ?` can't seek on a plain `created_at` index. Use a half-open range or an expression index.
+- **Covering everything:** wide indexes slow writes and take up cache.
+
+## Say it in an interview
+> A composite index is one index over several columns, sorted left to right, so I design it around a specific query. I put the equality filters first, then the range or sort column. For paid orders after a date, ordered by date, I'd index status and then created_at. The database jumps to the paid section, starts at that date, and reads rows already in order. The leftmost prefix rule means this index isn't generally a good choice for searching by created_at alone. If the query is very hot, I might include the selected columns so it can avoid table lookups. The trade-off is slower writes and more storage, so I check the plan with EXPLAIN on realistic data before keeping it.
+F: Does the order of conditions in the `WHERE` clause matter for using a composite index? Generally no, because the optimizer can reorder `AND` predicates. The order of columns in the index definition is what matters.
+F: How would you index `WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20`? Use `(customer_id, created_at)`, which a B-tree can scan backwards within one customer. The database can then stop after 20 matching rows without sorting.
+F: How do you add an index to a large production PostgreSQL table? Use `CREATE INDEX CONCURRENTLY` to avoid blocking writes. It takes longer, can't run inside a transaction block, and leaves an invalid index to drop or rebuild if it fails.
+---
+Q: Why might an index not be used?
+L: Mid
+H: Functions on the column, leading wildcards, type mismatch or low selectivity.
+A:
+## Short answer
+An index is skipped when the database **cannot** use it for the predicate, or when the optimizer estimates that another plan is **cheaper**. Typical causes are a function or cast on the column, a leading wildcard, a composite index whose leading column isn't filtered, low selectivity, and stale statistics. I'd confirm the cause with the execution plan rather than guess.
+
+## How it works
+- **Function or expression on the column**: a B-tree on `email` is ordered by `email`, not `LOWER(email)`. Rewrite the predicate or index the expression (PostgreSQL expression index, MySQL 8.0.13+ functional key part).
+- **Leading wildcard**: `LIKE '%abc'` gives no starting point in a B-tree. PostgreSQL can use a `pg_trgm` GIN or GiST index. Even `LIKE 'abc%'` may need `text_pattern_ops` under a non-C collation.
+- **Type mismatch**: if the database converts the column side, index order no longer helps. In MySQL, comparing a `VARCHAR` column with a number does this.
+- **Composite column order**: an index on `(a, b)` serves `a` or `a AND b` well, but usually not `b` alone. Skip scan is an exception in some cases (MySQL 8.0.13+, PostgreSQL 18).
+- **Low selectivity**: if many rows match, such as a common boolean value, random table lookups can cost more than a sequential scan. A rare value can still benefit, especially with a partial index.
+- **Small table or bad estimates**: scanning a few pages is cheap. Stale statistics can also mislead the optimizer, so run `ANALYZE`.
+- **Index doesn't match the query**: a partial index is usable only when the query implies its condition. `OR` across columns may prevent index use unless the database can combine indexes.
+
+## Example
+```sql
+CREATE INDEX idx_users_email ON users (email);
+
+-- Cannot seek using idx_users_email
+EXPLAIN SELECT * FROM users WHERE LOWER(email) = 'a@example.com';
+
+-- PostgreSQL: index the same expression the query uses
+CREATE INDEX idx_users_email_lower ON users (LOWER(email));
+ANALYZE users;
+```
+Compare the plan before and after. On a tiny test table PostgreSQL may still choose a sequential scan, so test with realistic data volumes.
+
+## Common mistakes
+- **"An index exists, so it will be used."** The optimizer chooses by estimated cost.
+- **"A sequential scan is always bad."** It is often the fastest way to read a large share of a table.
+- **Adding more indexes blindly.** Each one takes space and adds write cost.
+- **Testing only with `EXPLAIN` and literals.** `EXPLAIN ANALYZE` shows actual rows (it really executes the statement), and prepared statements with bind parameters can get a different plan.
+
+## Say it in an interview
+> An index is ignored for two broad reasons: the database can't use it, or it decides not to. It can't use a normal B-tree efficiently if I wrap the column in a function like `LOWER`, search with a leading wildcard, force a type conversion on the column, or filter only on the second column of a composite index. It may decide not to when the table is small or the filter matches a large share of rows, because scanning is cheaper than many random lookups. Stale statistics can also cause a poor choice. My approach is to run `EXPLAIN ANALYZE`, compare estimated and actual rows, and then fix the query, the statistics or the index. For example, for case-insensitive email search I'd add an expression index on `LOWER(email)`.
+F: How would you index a case-insensitive email lookup? In PostgreSQL, create an index on `LOWER(email)` and filter with the same expression; make it `UNIQUE` if emails must be unique regardless of case.
+F: What is a covering index? It contains every column the query needs, so the database can avoid table lookups; PostgreSQL index-only scans also depend on the visibility map to skip heap visits.
+F: How do you choose the column order in a composite index? Start from the query patterns: generally put equality-filtered columns first, then the range or sort column, and make sure the leading column is one your important queries filter on.
+---
+Q: How do you verify index usage?
+L: Mid
+H: Read EXPLAIN ANALYZE, and remember indexes slow writes.
+A:
+## Short answer
+I run the real query with `EXPLAIN (ANALYZE, BUFFERS)` on production-like data and check which index the planner used, how many rows and pages it touched, and whether estimates match actual rows. Then I check `pg_stat_user_indexes` to see whether the index is used by the real workload over time. This answer assumes PostgreSQL.
+
+## How it works
+- **Plan versus execution:** `EXPLAIN` only shows the estimated plan. `ANALYZE` actually runs the statement, so wrap writes in `BEGIN` and `ROLLBACK`. PostgreSQL 18 includes buffer statistics with `ANALYZE` by default.
+- **Scan type:** `Index Scan` reads the index and then the table. `Index Only Scan` can skip the table, but a high `Heap Fetches` count means it often couldn't. `Bitmap Index Scan` collects matching row locations first and suits medium-sized result sets.
+- **Condition placement:** `Index Cond` is applied through the index. `Filter` is checked after a row is fetched, so a large `Rows Removed by Filter` suggests the index doesn't fit the query well.
+- **Estimates:** A large gap between estimated and actual rows can lead to a bad plan. Run `ANALYZE` on the table, and consider extended statistics for correlated columns. With nested loops, actual rows are per loop, so consider `loops`.
+- **Sorts and work done:** A `Sort` node means the order wasn't supplied by the access path. Buffer counts show how many pages were touched, which is more stable than timing alone.
+- **Seq Scan isn't automatically bad:** For a small table, or a query returning much of the table, it can be cheaper than using an index.
+- **Real workload:** `idx_scan` counts index usage since statistics were last reset. Check replicas separately, because each server has its own usage counters.
+
+## Example
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT id, total FROM orders
+WHERE customer_id = 42
+ORDER BY created_at DESC
+LIMIT 20;
+
+-- Candidate index for this query
+CREATE INDEX CONCURRENTLY idx_orders_customer_created
+    ON orders (customer_id, created_at DESC);
+
+SELECT relname, indexrelname, idx_scan
+FROM pg_stat_user_indexes
+WHERE relname = 'orders'
+ORDER BY idx_scan;
+```
+Compare the plan before and after. You want the new index in the plan, `customer_id` under `Index Cond`, no `Sort` node, and fewer buffers. `CREATE INDEX CONCURRENTLY` cannot run inside a transaction block.
+
+## Common mistakes
+- **Testing on tiny or unrealistic data:** the planner may choose a completely different plan in production.
+- **Testing different SQL:** capture what Hibernate actually sends. Parameter values and types, and generic prepared plans, can change index use.
+- **Ignoring write cost:** extra indexes add storage, maintenance and vacuum work, and slow writes such as `INSERT` and many `UPDATE`s.
+- **Dropping every index with `idx_scan = 0`:** it may enforce a primary key or unique constraint, serve a monthly job, or be used only on a replica. Remove redundant or unused indexes only after checking these.
+
+## Say it in an interview
+> I verify it at two levels. First, for a specific query, I run EXPLAIN with ANALYZE and BUFFERS on realistic data, using the same SQL the application sends. I look at the scan type, whether my predicate is an index condition or just a filter, estimated versus actual rows, any extra sort, and pages read. A sequential scan isn't necessarily wrong if the query returns most of the table. Second, I check pg_stat_user_indexes to see whether production really uses the index. For example, for a customer's latest orders, I'd index customer ID and creation date, then confirm the sort disappears and buffer reads drop. I also weigh the write overhead, and before removing an unused index I check constraints, replicas and infrequent jobs.
+F: Why is an index on a low-cardinality column often useless? If each value matches a large share of the table, using the index can cost more than a sequential scan. It can still help for a rare value, often as a partial index, or as part of a composite index.
+F: What is the difference between a clustered and a non-clustered index? A clustered index determines how the table rows are organised, as with the InnoDB primary key, while a non-clustered index is a separate structure pointing to rows. PostgreSQL has no maintained clustered index, and its `CLUSTER` command reorders the table only once.
+F: How would you find slow or badly indexed queries in production? Use `pg_stat_statements` to find queries with high total or mean execution time, and `auto_explain` to log the plans of slow executions.
+---
+Q: A query is suddenly slow: where do you start?
+L: Senior
+H: Find the exact query, read its execution plan, then check what changed.
+A:
+## Short answer
+I work from evidence: find the exact statement, check whether it is running or waiting, and read its actual execution plan. Because it got slow *suddenly*, I also ask what changed (deploy, data volume, statistics, locks, load) before fixing the biggest cost. The tool names below assume PostgreSQL.
+
+## How it works
+- **Identify the statement:** use APM traces, the slow query log (`log_min_duration_statement`) or `pg_stat_statements`. Note parameters, call frequency and when it started. A 20 ms query called 500 times per request (N+1) is also a problem.
+- **Waiting or working:** check `pg_stat_activity` (`wait_event_type`, `wait_event`) and `pg_blocking_pids()`. A blocked query can have a perfectly good plan.
+- **Read the real plan:** `EXPLAIN (ANALYZE, BUFFERS)` shows actual time, rows, loops and pages touched. It **executes** the statement, so wrap writes in a transaction and roll back.
+- **Bad estimates:** if estimated and actual rows differ widely, the planner may choose the wrong join or scan. Stale statistics are a common cause, fixed with `ANALYZE`.
+- **Access path:** a sequential scan that discards most of a large table suggests a missing or unusable index, for example a function on the column. A sequential scan is fine when most rows are needed.
+- **Disk spills:** `external merge Disk` on a sort, or `Batches` above 1 on a hash join, means it exceeded its memory. Reduce the rows, index for the order, or carefully raise `work_mem`, which applies per operation, not per server.
+- **What changed:** consider a new deploy, data growth, a plan flip, table or index bloat, or long transactions holding back vacuum. With prepared statements, a generic plan can suit some parameter values badly.
+- **Environment:** check CPU, IO, cache misses and connection pool saturation. Waiting for a pooled connection can look like a slow query from the application.
+
+## Example
+```sql
+-- 1. Is it blocked?
+SELECT pid, state, wait_event_type, wait_event,
+       pg_blocking_pids(pid) AS blocked_by,
+       now() - query_start AS runtime, query
+FROM pg_stat_activity
+WHERE state <> 'idle';
+
+-- 2. What does it actually do?
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM orders WHERE customer_id = 42 AND status = 'OPEN';
+
+-- 3. If it scans millions of rows to return a few:
+CREATE INDEX CONCURRENTLY idx_orders_customer_status
+    ON orders (customer_id, status);
+```
+Re-run the plan after the fix and compare time and buffers. `CONCURRENTLY` avoids blocking writes, but cannot run inside a transaction block.
+
+## Common mistakes
+- **Adding an index first:** it does nothing for lock waits or pool exhaustion, and every index adds write cost.
+- **Trusting plain `EXPLAIN`:** it shows only estimates, not what really happened.
+- **Testing on tiny or different data:** the planner may pick a completely different plan from production.
+- **Reading `pg_stat_statements` totals as "now":** they are cumulative, so compare snapshots over time.
+
+## Say it in an interview
+> "First I pin down the exact query, its parameters and when it slowed down, using traces or `pg_stat_statements`. Then I check whether it's actually working or just waiting on a lock or a connection. If it's working, I run `EXPLAIN ANALYZE` with buffers and look for the most expensive step: a large scan that throws most rows away, a sort spilling to disk, or row estimates that are far off. Since it was sudden, I also ask what changed: a deploy, data growth, stale statistics or a different plan. Then I make one targeted fix, such as running `ANALYZE` or adding an index, and measure again. If users are affected, I mitigate first, for example by cancelling the blocking query or rolling back the release."
+F: The query is fast in your SQL console but slow from the application. Why? The application may be using a different plan (prepared statement, parameter types or session settings), or spending time on lock waits, pool waits or fetching a large result. Capture the real plan with `auto_explain` and compare.
+F: Why might the database ignore an index you just created? The planner may estimate a sequential scan is cheaper, or the predicate cannot use the index, for example because of a function on the column or a missing leading column. Stale statistics can also mislead it.
+F: How do you stop a runaway query safely? Use `pg_cancel_backend(pid)` to cancel the current statement, and `pg_terminate_backend(pid)` only if the whole session must end. A `statement_timeout` limits future runaways.
+---
+Q: What are the typical fixes for slow queries?
+L: Senior
+H: Indexes, query rewrites, fixing N+1, caching, replicas or partitioning.
+A:
+## Short answer
+Measure first: find the slow statement and read its execution plan to see where the time goes. The usual fixes, roughly cheapest first, are better indexing, rewriting the query, and fixing N+1 access in the application. If that isn't enough, use caching, pre-aggregation, read replicas, or partitioning and archiving.
+
+## How it works
+- **Diagnose:** Use the slow query log or `pg_stat_statements`, then `EXPLAIN (ANALYZE, BUFFERS)` in PostgreSQL. Look for large scans that discard most rows, bad row estimates, and sorts spilling to disk. `ANALYZE` really executes the statement.
+- **Index:** A composite index should match the filter and sort, typically equality columns before range columns. A covering index can avoid table lookups, and a partial index (PostgreSQL, not MySQL) indexes only the rows you query. Every index adds write and storage cost.
+- **Rewrite:** Select only needed columns instead of `SELECT *`. Avoid wrapping indexed columns in functions, or create an expression index. Replace costly correlated subqueries with joins or `EXISTS` when the plan shows repeated execution.
+- **Paginate by keyset:** A large `OFFSET` still reads and throws away the skipped rows. Keyset pagination seeks past the last value seen.
+- **Fix N+1:** One query for a list plus one per item wastes round trips. In JPA, use `JOIN FETCH`, `@EntityGraph` or batch fetching.
+- **Refresh statistics:** Stale statistics can cause a poor plan, so run `ANALYZE` and check autovacuum.
+- **Reduce or move work:** Cache results or pre-aggregate (accepting staleness), or send reads to a replica (accepting lag). A replica adds capacity but doesn't make one query's plan better.
+- **Shrink the data:** Partition or archive huge tables. Partitioning helps mainly when queries filter on the partition key, so others are skipped.
+
+## Example
+```sql
+-- Slow: function on the column, plus deep OFFSET
+SELECT * FROM orders
+WHERE customer_id = 42 AND date_part('year', created_at) = 2026
+ORDER BY created_at DESC, id DESC
+LIMIT 20 OFFSET 100000;
+
+CREATE INDEX idx_orders_customer_created
+    ON orders (customer_id, created_at DESC, id DESC);
+
+-- Better: range predicate and keyset pagination
+SELECT id, created_at, total FROM orders
+WHERE customer_id = 42
+  AND created_at >= '2026-01-01' AND created_at < '2027-01-01'
+  AND (created_at, id) < ('2026-06-15 10:30:00', 981234)
+ORDER BY created_at DESC, id DESC
+LIMIT 20;
+```
+The values in the row comparison come from the last row of the previous page. `id` breaks ties, and the index supports both filtering and ordering.
+
+## Common mistakes
+- **Indexing every column:** Writes get slower, and the planner may not use the indexes.
+- **Assuming a sequential scan is always bad:** For small tables or unselective filters it can be the cheapest plan.
+- **Testing on tiny data:** The plan can differ completely at production volume.
+- **Caching first:** It hides a bad query, which returns on every cache miss.
+- **Locking production:** In PostgreSQL, plain `CREATE INDEX` blocks writes. `CREATE INDEX CONCURRENTLY` avoids that, but can't run inside a transaction block.
+
+## Say it in an interview
+> I start by measuring, not guessing. I find the expensive query from the slow query log or database statistics, then run EXPLAIN ANALYZE to see where the time goes. Most often the fix is an index that matches the filter and sort, or a rewrite: fetching fewer columns, removing functions on indexed columns, or switching deep OFFSET pagination to keyset. In a Java application I also check the SQL Hibernate generates, because N+1 queries look fast individually but are slow together. I fix those with a fetch join or batch fetching. If the query is already reasonable, I look at caching, pre-aggregation, read replicas, or partitioning, each with a trade-off such as stale data or extra complexity. Finally, I measure again with realistic data to confirm the improvement.
+F: Why might the database ignore your index? The filter may match too many rows, the table may be small, or statistics may be stale. A function on the column, a type conversion or a missing leading column can also prevent efficient use.
+F: How do you detect N+1 queries in Spring Boot? Log SQL through `logging.level.org.hibernate.SQL=DEBUG` or use tracing, and count the statements per request. Tests can assert that count using Hibernate statistics.
+F: What is the downside of keyset pagination? It can't jump directly to an arbitrary page number, and it needs a stable, unique sort order. It suits "next page" and infinite scrolling.
+---
+Q: How do you verify a query fix?
+L: Senior
+H: Compare plans and timings on realistic data and add monitoring.
+A:
+## Short answer
+I compare the execution plan and measured cost before and after the change, on data that resembles production in size and distribution, with the same parameters. I also check that the query returns the same results. Then I roll it out gradually and monitor it, so a regression is noticed quickly.
+
+## How it works
+- **Baseline first**: record the plan, latency, buffers read, rows returned and call frequency before changing anything. Otherwise "faster" is only an impression.
+- **Realistic data**: the optimizer chooses plans from statistics. A tiny dev table may get a sequential scan where production would use an index, or the reverse.
+- **Actual execution**: in PostgreSQL, `EXPLAIN (ANALYZE, BUFFERS)` runs the query and shows real rows, loops and pages touched. Large gaps between estimated and actual rows suggest stale or insufficient statistics.
+- **Fair timings**: run several times and note cold or warm cache. Buffer counts are usually steadier than elapsed time.
+- **Representative parameters**: test common and rare values. With skewed data, a plan that suits a small customer can be poor for a huge one.
+- **Same results**: compare the output, especially after rewriting joins, `DISTINCT`, `NULL` handling or pagination.
+- **Wider cost**: a new index slows writes and uses disk. Check insert and update performance and other queries on the table.
+- **Safe rollout and monitoring**: deploy gradually with a rollback path, then watch p95/p99 latency, database load and `pg_stat_statements`, with alerts so you notice sooner.
+
+## Example
+```sql
+-- Run before and after, with the same values
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT id, total
+FROM orders
+WHERE customer_id = 42
+ORDER BY created_at DESC
+LIMIT 20;
+
+-- The fix (PostgreSQL; cannot run inside a transaction block)
+CREATE INDEX CONCURRENTLY idx_orders_customer_created
+    ON orders (customer_id, created_at DESC);
+```
+An illustrative good outcome: a sequential scan plus sort reading 50,000 buffers at 800 ms becomes an index scan reading 25 buffers at 2 ms. `EXPLAIN ANALYZE` really executes the statement, so wrap data changes in a transaction and roll back.
+
+## Common mistakes
+- **Tuning on a tiny dev database**: the plan and timings may not carry over to production.
+- **Adding indexes blindly**: each one has a write and storage cost, and the optimizer may not use it.
+- **Comparing a cold run with a warm one**: caching alone can look like an improvement.
+- **Trusting estimated cost**: it is the planner's unit, not milliseconds.
+- **Stopping at one execution**: a 5 ms query called 200 times per request is still a problem (N+1).
+
+## Say it in an interview
+> I start with a baseline: the execution plan, latency, buffers read and how often the query runs. I reproduce it on data close to production in size and skew, because the optimizer can pick a completely different plan on a small database. After the change, I run `EXPLAIN ANALYZE` with the same parameters, including awkward ones like a very large customer, and confirm the results are identical. If I added an index, I also check the write cost. Then I deploy gradually with a way to roll back, and watch p95 latency and database load. For example, I'd expect a composite index to replace a scan and sort with a short index scan. Finally, I add an alert so we catch a regression before users report it.
+F: Why is OFFSET pagination slow on large tables? The database still has to produce and discard all the skipped rows, so deeper pages cost more. Keyset pagination continues from the last seen sort key, using a unique tie-breaker and a matching index.
+F: What is the difference between a nested loop, hash and merge join? A nested loop probes the inner input for each outer row, which suits a small outer input with an indexed inner one. A hash join builds a hash table for equality joins, while a merge join walks two inputs sorted on the join key.
+F: What if the query is fast in testing but still slow in production? Capture the production plan, for example with `auto_explain`, and compare parameters, row estimates and statistics. Also check for lock waits, I/O pressure and connection pool waiting, which an isolated test may not reproduce.

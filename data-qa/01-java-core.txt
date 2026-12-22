@@ -1,0 +1,460 @@
+Q: Why is String immutable in Java?
+L: Junior
+H: Immutability enables the string pool, cached hashing, thread safety and security.
+A:
+## Short answer
+`String` is immutable so that one instance can be safely shared. That makes the string pool possible, lets the hash code be cached, gives thread safety without locks, and stops a value from changing after it has been validated. The cost is that every "modification" creates a new object.
+
+## How it works
+- **Enforced by design:** the class is `final`, its backing array is `private final` (`byte[]` since Java 9, previously `char[]`), no method mutates the content, and array inputs are copied. `final` on the array alone would not protect its elements.
+- **String pool:** identical literals and compile-time constants share one instance, saving memory. If one holder could change it, every other holder would see the change.
+- **Hash caching:** `hashCode()` is computed lazily and cached in a field. The content never changes, so the cached value stays valid, which helps repeated `HashMap` lookups.
+- **Safe map keys:** a key mutated after insertion could no longer be found, because its hash and equality would change.
+- **Thread safety:** threads can share strings without synchronization, since there are no content updates to race on. The internal hash cache is a deliberately benign race.
+- **Security:** class names, file paths, URLs and connection strings cannot be altered by another reference between the check and the use.
+
+## Example
+```java
+String original = "admin";
+String alias = original;
+String upper = original.toUpperCase();
+
+System.out.println(original);          // admin
+System.out.println(alias == original); // true
+System.out.println(upper);             // ADMIN
+
+StringBuilder sb = new StringBuilder();
+for (int i = 0; i < 1_000; i++) {
+    sb.append(i).append(',');
+}
+String csv = sb.toString();
+```
+`toUpperCase()` leaves the original untouched. For repeated concatenation in a loop, use `StringBuilder` to avoid creating a new intermediate string on every iteration.
+
+## Common mistakes
+- **"`final String s` makes it immutable":** `final` only stops reassigning the variable. The object is immutable either way.
+- **Ignoring return values:** `s.trim();` on its own does not change `s`. Write `s = s.trim();`.
+- **Comparing with `==`:** it checks whether two references are the same object, while `equals` checks the characters. Pooling can make `==` appear to work.
+- **Storing passwords in `String`:** you cannot wipe it, so it stays in memory until reclaimed and overwritten. A `char[]` can be cleared, although this does not remove other copies.
+- **"Reflection makes immutability meaningless":** deep reflection can break it, but since Java 17 this is blocked for `java.lang` by default unless the package is opened, for example with `--add-opens`.
+
+## Say it in an interview
+> A String in Java can't be changed once it's created. The class is final, its internal array is private, and any method like `toUpperCase` or `replace` gives you a new String when the content changes. There are a few reasons for this. First, the string pool: identical literals share one object, which is only safe if nobody can modify it. Second, the hash code can be cached, so Strings work very well as HashMap keys. Third, they're thread-safe without any locking. And fourth, security: a file path or class name can't be changed after it's been checked. The trade-off is extra object creation, so when I'm building text in a loop I use StringBuilder. I also avoid keeping passwords in Strings, because I can't wipe them.
+F: What is the difference between `new String("abc")` and `"abc"`? The literal refers to the pooled instance, while `new String("abc")` always creates a distinct object with the same content. Calling `intern()` on it returns the pooled instance.
+F: How do `String`, `StringBuilder` and `StringBuffer` differ? `String` is immutable, while the other two are mutable. `StringBuffer` synchronizes its methods; `StringBuilder` does not and is the usual choice for local string building.
+F: How would you write your own immutable class? Make the class `final` (or otherwise prevent subclassing), keep fields `private final`, provide no mutators, don't leak `this` during construction, and defensively copy mutable inputs and outputs. Records give final fields but are only shallowly immutable.
+---
+Q: What is the difference between == and equals() on strings?
+L: Junior
+H: == compares references, equals compares characters; intern() returns the pooled instance.
+A:
+## Short answer
+`==` on two String variables compares references: it is `true` only if both point to the same object. `equals()` compares content: it is `true` if both strings contain the same sequence of characters. To compare string values, use `equals()`, or `Objects.equals(a, b)` when either side may be `null`.
+
+## How it works
+- **Reference comparison**: a String variable holds a reference to an object, so `==` checks identity and never looks at the characters.
+- **Content comparison**: `Object.equals()` defaults to identity, but `String` overrides it to compare contents. It returns `false` for `null` or a non-String argument.
+- **String pool**: the JVM interns string literals and compile-time constant expressions, so equal ones share one object. This is why `==` sometimes appears to work.
+- **Runtime strings**: strings built while the program runs (`new String(...)`, concatenation with a non-constant variable, input from a request or database) are generally not the pooled instance, even if the text matches.
+- **intern()**: returns the canonical pooled instance for that content, adding it to the pool if absent. You must use the returned value, because calling it does not change the original reference.
+- **Why immutability matters**: strings cannot change, so sharing one pooled object between many references is safe.
+
+## Example
+```java
+String a = "java";
+String b = "java";
+String c = new String("java");
+
+System.out.println(a == b);          // true: same pooled literal
+System.out.println(a == c);          // false: different objects
+System.out.println(a.equals(c));     // true: same content
+System.out.println(a == c.intern()); // true: pooled instance
+
+String part = "ja";
+System.out.println(a == part + "va"); // false: built at runtime
+
+final String constant = "ja";
+System.out.println(a == constant + "va"); // true: compile-time constant
+```
+The last two lines differ only in `final`: it lets the compiler fold the concatenation into the literal `"java"`.
+
+## Common mistakes
+- **"`==` works, I tested it"**: tests that use literals pass, then the same check fails in production with strings parsed from HTTP requests or read from a database.
+- **Calling `equals()` on a possibly null value**: `input.equals("yes")` throws `NullPointerException` if `input` is `null`. Use `"yes".equals(input)` or `Objects.equals(input, "yes")`.
+- **Forgetting case sensitivity**: `"Java".equals("java")` is `false`. Use `equalsIgnoreCase()` when case should not matter.
+- **Interning everything to use `==`**: it adds pool lookups and is fragile, since one non-interned value breaks the comparison.
+- **Comparing with another type**: `"abc".equals(new StringBuilder("abc"))` is `false`. Use `contentEquals()`.
+
+## Say it in an interview
+> For strings, `==` compares references, so it asks whether two variables point to the very same object. `equals()` is overridden in `String` to compare the characters, so it asks whether the text is the same. The confusing part is the string pool. Literals and compile-time constants are interned, so two `"java"` literals give `true` with `==`. But if I create one with `new String`, or build it at runtime, for example from user input, I usually get a different object, and `==` returns `false` even though the text matches. So I always use `equals()` for values, and `Objects.equals()` if either side can be null. I can call `intern()` to get the pooled instance, but I wouldn't rely on that just to make `==` work.
+F: How many objects does `new String("java")` create? The expression creates one new String on the heap each time it runs. The literal `"java"` also needs a pooled String, which is created only if it is not already in the pool.
+F: Why must `hashCode()` be consistent with `equals()`? Equal objects must return equal hash codes, otherwise hash-based collections such as `HashMap` may fail to find them. `String` satisfies this by computing its hash from its contents.
+F: Can you use a String in a `switch`, and how is it compared? Yes, since Java 7, and matching follows `equals()` semantics rather than reference identity. A `null` selector throws `NullPointerException` unless the switch has a `case null`, available as a standard feature since Java 21.
+---
+Q: StringBuilder vs StringBuffer vs +: which should you use?
+L: Junior
+H: StringBuilder in loops; StringBuffer only if shared across threads; a single + is fine.
+A:
+## Short answer
+Use `+` for a single expression, `StringBuilder` when you build a string across a loop or several conditional steps, and `StringBuffer` only if one mutable buffer really must be shared between threads, which is rare. `String` is immutable, so each concatenation result is a new object, while the two builders append into a resizable internal buffer.
+
+## How it works
+
+| Option | Mutable | Synchronized | Use it for |
+|---|---|---|---|
+| `+` | No (creates a new `String`) | Not needed | One-line expressions |
+| `StringBuilder` (Java 5) | Yes | No | Loops, conditional building |
+| `StringBuffer` (Java 1.0) | Yes | Yes, per method | Legacy APIs, rare shared buffers |
+
+- **Loop cost:** `s += x` copies everything built so far on every iteration, so total copying grows as O(n²) and leaves temporary objects for the GC. Don't rely on the JIT to fix this.
+- **Single expression:** `a + b + c` is already optimised. Since Java 9 (JEP 280), `javac` emits `invokedynamic` using `StringConcatFactory`; earlier versions generated `StringBuilder` calls.
+- **Constants:** `"a" + "b"` is folded into `"ab"` at compile time.
+- **Capacity:** a builder starts at 16 characters by default and copies its contents when it grows. Pre-size it if you can estimate the length.
+- **Thread safety:** `StringBuffer` makes each call atomic, not a sequence of calls. Two threads doing several `append`s can still interleave their output.
+
+## Example
+```java
+List<String> ids = List.of("a1", "b2", "c3");
+
+// Bad in a loop: a new String on each iteration
+String slow = "";
+for (String id : ids) slow += id + ",";
+
+// Good: one builder
+var sb = new StringBuilder();
+for (String id : ids) {
+    if (!sb.isEmpty()) sb.append(','); // isEmpty(): Java 15+
+    sb.append(id);
+}
+String csv = sb.toString();            // a1,b2,c3
+
+// Best for plain joining
+String joined = String.join(",", ids); // a1,b2,c3
+```
+For delimiters, `String.join`, `StringJoiner` or `Collectors.joining` state the intent more clearly than a manual loop.
+
+## Common mistakes
+- **"Never use `+`."** For one expression it is readable and efficient; replacing it with a builder usually adds only noise.
+- **Using `+` inside `append`:** `sb.append(a + b)` builds a temporary string first. Write `sb.append(a).append(b)`, especially on hot paths. If both are numbers or `char`s, note that the two forms give different results.
+- **"`StringBuffer` makes my code thread-safe."** Check-then-append logic still needs external locking.
+- **Concatenating in log calls:** `log.debug("id=" + id)` builds the string even when debug is off. With SLF4J, use `log.debug("id={}", id)`.
+
+## Say it in an interview
+> "`String` is immutable, so every concatenation produces a new object. For a single expression I just use `+`, because the compiler optimises it, using `invokedynamic` since Java 9. In a loop it's different: each iteration copies the whole string built so far, so the cost grows quadratically. There I use `StringBuilder`, and pre-size it if I know roughly how long the result will be. `StringBuffer` has a similar API but synchronizes each method. I rarely need it, because builders are usually local to one method, and synchronizing individual calls doesn't make a sequence of appends atomic. If I'm only joining items with a delimiter, I use `String.join` or `Collectors.joining`, which is clearer than a manual loop."
+F: Is a local `StringBuffer` much slower than a `StringBuilder`? Often not by much, because the JIT can remove locks on objects that never escape the method (lock elision). `StringBuilder` is still the right default, as it doesn't depend on that optimisation.
+F: How would you build one string from a parallel stream? Use `Collectors.joining`, which gives each worker its own container and merges them, preserving encounter order for ordered streams. Don't append to a shared builder from `forEach`.
+F: Why is `String` immutable? It allows safe sharing between threads, string pooling and cached hash codes, and stops values such as map keys or file paths from changing after they have been checked or stored.
+---
+Q: What is the equals() and hashCode() contract?
+L: Junior
+H: Equal objects must have equal hash codes; equals must be reflexive, symmetric, transitive and consistent.
+A:
+## Short answer
+`equals()` defines when two objects are logically equal, and `hashCode()` returns an `int` that hash-based collections use to choose a bucket. If `a.equals(b)` is true, then `a.hashCode() == b.hashCode()` must also be true. The reverse is not required, because unequal objects may collide, so override both methods together.
+
+## How it works
+- **`equals` rules**: for non-null references it must be reflexive, symmetric, transitive and consistent, and `x.equals(null)` must return `false`.
+- **`hashCode` consistency**: it must return the same value during one execution while the data used by `equals` is unchanged. It need not match across JVM runs.
+- **Why they are linked**: `HashMap` and `HashSet` use the hash to find a bucket, then `equals` to find the match inside it. Equal objects with different hashes can be missed or stored twice.
+- **Collisions**: they are legal but cost speed. Since Java 8, `HashMap` can turn a crowded bucket into a red-black tree, but a well-spread hash still matters.
+- **Default behaviour**: `Object.equals` is identity (`==`), and the default hash code is consistent with it. Override when equality should depend on values.
+- **Records**: they generate both methods from their components. An array component is still compared by reference.
+- **Inheritance**: `instanceof` can break symmetry if a subclass adds state to equality. `getClass()` avoids that, but a subclass instance is then never equal to a parent instance. Final classes, records or composition keep it simple.
+
+## Example
+```java
+import java.util.Objects;
+
+public final class Email {
+    private final String value;
+
+    public Email(String value) {
+        this.value = Objects.requireNonNull(value);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return this == o
+            || (o instanceof Email other && value.equalsIgnoreCase(other.value));
+    }
+
+    @Override
+    public int hashCode() {
+        return value.toLowerCase(java.util.Locale.ROOT).hashCode();
+    }
+}
+```
+`equals` ignores case, so `hashCode` must too. Returning `value.hashCode()` would let `A@x.com` and `a@x.com` be equal but usually hash differently. The field is `final`, so the hash cannot change while the object is a key.
+
+## Common mistakes
+- **Overriding only `equals`**: a `HashSet` can then hold two "equal" objects, and `map.get` with an equal key can return `null`.
+- **Writing `equals(Email other)`**: this overloads rather than overrides, so collections never call it. `@Override` catches the error.
+- **Mutating a key after insertion**: the entry stays filed under the old hash, so `contains` or `get` can fail even with the same instance.
+- **Treating equal hashes as equality**: different objects can share a hash. `"Aa"` and `"BB"` both hash to 2112.
+- **Using a generated JPA id carelessly**: if the hash depends on an id assigned at persist time, it changes while the entity may already be in a `Set`.
+
+## Say it in an interview
+> `equals` defines logical equality, and `hashCode` gives a number that hash collections use to pick a bucket. `equals` has to be reflexive, symmetric, transitive, consistent, and false for null. The key link is that equal objects must have equal hash codes. The opposite isn't required, since collisions are allowed. This matters because a `HashMap` first uses the hash to find the bucket and only then calls `equals`. So if I override `equals` but not `hashCode`, I might put a key in and fail to find it with an equal key. I also base both on the same fields, preferably immutable ones, because changing a key after insertion can make it unreachable. For simple value types I usually use a record, which generates both for me.
+F: Is it legal for `hashCode()` to always return 1? Yes, it satisfies the contract, but every key collides, so hash table performance degrades badly: lookups can become O(n), or O(log n) in treeified `HashMap` buckets when keys are mutually comparable.
+F: How should `equals` and `compareTo` relate? It is strongly recommended, but not required, that `compareTo` returns 0 exactly when `equals` is true. `BigDecimal` differs: `1.0` and `1.00` compare as 0 but are not equal, so a `HashSet` keeps both and a `TreeSet` keeps one.
+F: How do you compare array fields? Use `Arrays.equals` with `Arrays.hashCode`, or `Arrays.deepEquals` with `Arrays.deepHashCode` for nested arrays, because an array's own `equals` checks identity.
+---
+Q: What breaks if you override only equals() or only hashCode()?
+L: Junior
+H: Hash-based collections misbehave: lookups fail and duplicates appear.
+A:
+## Short answer
+You break the contract that equal objects must have equal hash codes, or you leave equality as identity. Either way, hash-based collections (`HashMap`, `HashSet`, `ConcurrentHashMap`) can't treat two logically identical objects as the same, so lookups miss and duplicates appear. Always override both, using the same fields.
+
+## How it works
+- **The contract:** if `a.equals(b)` is true, then `a.hashCode() == b.hashCode()`. The reverse isn't required, since unequal objects may collide.
+- **Two-step lookup:** `HashMap` uses the hash to pick a bucket, then checks candidates by stored hash and by `==` or `equals`. Both steps must agree.
+- **Only `equals` overridden:** `hashCode` is still identity-based, so equal objects almost always have different hashes. `contains(copy)` returns false, `get(copy)` returns null, and a set holds both. A rare hash match makes it appear to work.
+- **Only `hashCode` overridden:** equal-looking objects reach the same bucket, but inherited `equals` compares references (`==`). Lookups with a copy still fail and duplicates are still stored.
+- **What still works:** `ArrayList.contains` and `indexOf` use `equals` only, so overriding just `equals` can look fine until the object goes into a hash collection.
+- **Mutable key fields:** even with both methods correct, changing a hashed field after insertion leaves the entry filed under its old hash. Lookup by the new value normally misses, and lookup by the old value fails `equals`. Prefer immutable keys.
+- **Records:** a `record` generates both from its components. This is shallow: an array component compares by reference, and a mutable `List` component can still change the hash.
+
+## Example
+```java
+final class User {
+    private final String email;
+    User(String email) { this.email = email; }
+
+    @Override public boolean equals(Object o) {
+        return o instanceof User u && email.equals(u.email);
+    }
+    // Missing: @Override public int hashCode() { return email.hashCode(); }
+}
+
+var users = new HashSet<User>();
+users.add(new User("a@x.com"));
+users.add(new User("a@x.com"));
+System.out.println(users.size()); // almost always 2
+```
+Adding the commented `hashCode` makes the size 1. No compiler error or exception warns you about the bug.
+
+## Common mistakes
+- **"Same hash code means equal":** it doesn't. `"Aa"` and `"BB"` share a hash code but aren't equal.
+- **Returning a constant hash:** legal, but every key collides. Performance degrades; Java 8+ may treeify large bins, which helps mainly when keys are `Comparable`.
+- **Overloading instead of overriding:** `equals(User other)` isn't called by collections. `@Override` catches this.
+- **Mismatched fields:** hashing a field that `equals` ignores can give equal objects different hashes.
+- **JPA entities with generated IDs:** hashing an ID assigned on persist changes the hash while the entity may already be in a set.
+
+## Say it in an interview
+> The rule is that equal objects must return equal hash codes. Hash collections first use the hash to find a bucket, then use equals to find the match. If I override only equals, two logically equal objects usually get different identity hashes, so a HashSet stores both and a lookup with a copy fails. If I override only hashCode, they reach the same bucket, but the default equals compares references, so they're still treated as different. So I override both using the same fields. I also keep those fields immutable, because changing a key after insertion can make the entry impossible to find. For simple value objects I use a record, which generates both methods, while remembering that it's only shallowly immutable.
+F: Can two unequal objects have the same hash code? Yes, this is a collision and it's allowed. `HashMap` uses `equals` to tell the keys apart, though many collisions slow lookups.
+F: Does `TreeSet` use `equals` and `hashCode` to detect duplicates? No, it uses `compareTo` or the supplied `Comparator`, where a result of 0 means duplicate. That ordering should be consistent with `equals` to avoid surprising `Set` behavior.
+F: How would you implement `equals` and `hashCode` for a JPA entity? Use a stable, unique business key if one exists. Otherwise compare non-null IDs in a proxy-safe way and return a class-based constant hash, accepting more collisions in large hash sets.
+---
+Q: How do you implement equals() and hashCode() correctly?
+L: Junior
+H: Use the same immutable fields in both, or let a record or Lombok generate them.
+A:
+## Short answer
+Override both together, using the same significant fields, so that objects that are equal always return the same hash code. `equals()` must be reflexive, symmetric, transitive, consistent and return `false` for `null`. For value types in Java 16+, a `record` is usually the simplest way to get both.
+
+## How it works
+- **Hash contract:** `HashMap` and `HashSet` use the hash to pick a bucket, then `equals()` to find the match. If equal objects have different hashes, lookups can miss and sets can hold duplicates. Unequal objects may share a hash.
+- **Order of checks:** test identity (`this == o`), then type, then fields. `instanceof` already returns `false` for `null`.
+- **Signature:** the parameter must be `Object`. `equals(Money other)` only overloads, so collections never call it. `@Override` catches this.
+- **Type check:** `instanceof` accepts subclasses, but a subclass that adds fields to equality can break symmetry. `getClass()` requires the exact class, so a subclass instance never equals a parent instance. Choose deliberately, or make the class `final`.
+- **Field comparison:** use `==` for most primitives, `Double.compare` or `Float.compare` for floating point, `Objects.equals` for nullable references and `Arrays.equals` for arrays. `BigDecimal.equals` treats `2.0` and `2.00` as different.
+- **Stability:** base both methods on immutable fields where possible. Changing a hashed field while the object is a key can make it unfindable.
+- **Generated code:** records and Lombok's `@EqualsAndHashCode` generate both consistently. Records compare array components by reference, and Lombok needs care with inheritance (`callSuper`) and JPA relationships.
+
+## Example
+```java
+import java.util.Currency;
+import java.util.Objects;
+
+public final class Money {
+    private final long amount;
+    private final Currency currency;
+
+    public Money(long amount, Currency currency) {
+        this.amount = amount;
+        this.currency = Objects.requireNonNull(currency);
+    }
+
+    @Override public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Money m)) return false;
+        return amount == m.amount && currency.equals(m.currency);
+    }
+
+    @Override public int hashCode() {
+        return Objects.hash(amount, currency);
+    }
+}
+```
+Both methods use exactly `amount` and `currency`, and the class and fields are `final`. `record Money(long amount, Currency currency) {}` gives the same value equality, though it needs a compact constructor to reject a `null` currency.
+
+## Common mistakes
+- **Overriding only `equals()`:** equal objects usually get different identity hashes, so `set.contains(copy)` can return `false`.
+- **Returning a constant hash everywhere:** this is legal, but it causes heavy collisions and slows hash collections.
+- **Hashing a JPA generated id:** it is `null` before persist, so the hash changes after saving and a `HashSet` may lose the entity. Use an immutable business key, or compare non-null ids and return a class-based constant hash.
+- **Ignoring Hibernate proxies:** a `getClass()` check or direct field access on the other object can give a wrong `false`. Use proxy-aware type checks and getters.
+
+## Say it in an interview
+> I always override `equals` and `hashCode` together, using the same fields. The key rule is that equal objects must have equal hash codes, because a `HashMap` first uses the hash to find the bucket and only then calls `equals`. In `equals`, I check for the same reference, then the type, then compare the significant fields. It also has to be reflexive, symmetric, transitive, consistent and false for null. I prefer immutable fields, because mutating a key can make it impossible to find. For simple value objects I use a record, which generates both methods. JPA entities need more care: a generated id is null before persisting, so hashing it directly is a bug. I would use a stable business key, or an id-based `equals` with a constant class-based hash.
+F: Why does HashMap use hashCode first and then equals? The hash narrows the search to one bucket cheaply, and `equals()` then identifies the actual key, since different keys can collide.
+F: Is it safe to use a mutable object as a HashMap key? Only if the fields used by `equals()` and `hashCode()` do not change while it is in the map; otherwise lookup and removal can fail even though the entry is still there.
+F: If two objects have the same hash code, must they be equal? No. Collisions are allowed; the contract only requires that equal objects have equal hash codes.
+---
+Q: What is the difference between checked and unchecked exceptions?
+L: Mid
+H: Checked must be declared or caught and are recoverable; unchecked signal bugs.
+A:
+## Short answer
+Checked exceptions are `Throwable` subclasses that are not `RuntimeException` or `Error` (for example `IOException`), and the compiler forces you to catch or declare them. Unchecked exceptions are `RuntimeException`, `Error` and their subclasses, with no such requirement. As a guideline, use checked for failures a caller can reasonably recover from, and unchecked for programming bugs.
+
+## How it works
+
+| Kind | Examples | Compiler forces handling? | Typical meaning |
+|---|---|---|---|
+| Checked | `IOException`, `SQLException` | Yes | Expected external failure |
+| Runtime (unchecked) | `NullPointerException`, `IllegalArgumentException` | No | Bug or broken contract |
+| Error (unchecked) | `OutOfMemoryError`, `StackOverflowError` | No | Serious JVM problem, usually not recoverable |
+
+- **Compile-time rule**: the difference is enforced by `javac`, not the JVM. At runtime both propagate up the stack the same way.
+- **Overriding**: an overriding method cannot add new or broader checked exceptions, because callers using the parent type would not be prepared for them.
+- **Lambdas and streams**: `Function`, `Supplier` and similar interfaces declare no checked exceptions, so you must catch inside the lambda, often wrapping in something like `UncheckedIOException`.
+- **API design**: checked exceptions make failure visible in the signature, but can leak implementation details through layers. Many codebases, including Spring, favour unchecked ones; Spring translates `SQLException` into the unchecked `DataAccessException` hierarchy in its data access support.
+- **Spring transactions**: by default, `@Transactional` rolls back on `RuntimeException` and `Error`, but **not** on checked exceptions. Use `rollbackFor` to change this.
+
+## Example
+```java
+class ConfigException extends RuntimeException {
+    ConfigException(String message, Throwable cause) {
+        super(message, cause);
+    }
+}
+
+class ConfigLoader {
+    String load(Path path) {
+        try {
+            return Files.readString(path); // throws checked IOException
+        } catch (IOException e) {
+            throw new ConfigException("Cannot read " + path, e);
+        }
+    }
+}
+```
+The checked `IOException` is translated into a domain-level unchecked exception. Passing `e` as the cause preserves the original stack trace.
+
+## Common mistakes
+- **"Checked means it happens at compile time"**: all exceptions are thrown at runtime. Only the check for handling happens at compile time.
+- **"Everything under `Exception` is checked"**: `RuntimeException` extends `Exception` but is unchecked.
+- **Swallowing exceptions**: an empty `catch` hides the failure and lets code continue in a bad state. Handle it, or rethrow with context and the cause.
+- **Expecting rollback on any exception**: a checked exception leaving a `@Transactional` method commits by default.
+- **Declaring `throws Exception` everywhere**: callers lose the information needed to handle specific failures.
+
+## Say it in an interview
+> "The main difference is what the compiler enforces. Checked exceptions, like `IOException`, must be either caught or declared in the method signature. Unchecked exceptions are `RuntimeException`, `Error` and their subclasses, and the compiler doesn't require anything. I think of checked ones as expected failures the caller might recover from, and runtime exceptions as bugs, like a null reference or an invalid argument. In practice, many Spring applications prefer unchecked exceptions, because checked ones clutter signatures across layers and don't work well with lambdas. So I often catch a checked exception at the boundary and wrap it in a meaningful runtime exception, keeping the cause. One trap I watch for is that Spring's `@Transactional` doesn't roll back on checked exceptions by default."
+F: Is `Error` checked or unchecked? Unchecked. You normally shouldn't catch it to carry on, because it signals a serious problem such as memory exhaustion.
+F: How do you make `@Transactional` roll back on a checked exception? Set `rollbackFor`, for example `@Transactional(rollbackFor = IOException.class)`. The exception must also propagate out through the transactional proxy.
+F: What happens to an exception thrown by `close()` in try-with-resources? If the body has already thrown, the `close()` exception is attached to it as a suppressed exception, available through `getSuppressed()`. If the body succeeded, the `close()` exception is thrown normally.
+---
+Q: What is try-with-resources?
+L: Mid
+H: It auto-closes AutoCloseable resources in reverse order and records suppressed exceptions.
+A:
+## Short answer
+Try-with-resources is a `try` statement (Java 7+) that declares resources in parentheses and closes them automatically when the block exits, whether it ends normally, returns or throws. It works with any `AutoCloseable`, closes in reverse order of declaration, and keeps the body's exception if `close()` also fails. It replaces error-prone `finally` blocks.
+
+## How it works
+- **Contract**: each resource must implement `AutoCloseable`. Its `close()` may throw `Exception`; the subtype `Closeable` narrows this to `IOException` and requires repeated closing to have no effect.
+- **Compiler support**: the compiler generates the cleanup and null checks. A `null` resource is simply not closed.
+- **Reverse order**: resources close last-opened first, because later ones often depend on earlier ones (a `ResultSet` on its `Statement`, which is on its `Connection`).
+- **Partial failure**: if opening the second resource throws, the first one is still closed.
+- **Suppressed exceptions**: if the body and `close()` both throw, the body exception propagates and the close exception is attached to it, available via `getSuppressed()`. If only `close()` throws, that exception propagates.
+- **Order with `catch`/`finally`**: resources are closed *before* your `catch` or `finally` runs, so don't expect them to be open there.
+- **Java 9+**: you can list an existing final or effectively final variable, as in `try (conn) { ... }`.
+
+## Example
+```java
+public class Demo {
+    static class Res implements AutoCloseable {
+        private final String name;
+        Res(String name) { this.name = name; }
+
+        @Override
+        public void close() {
+            System.out.println("close " + name);
+            throw new IllegalStateException("close failed: " + name);
+        }
+    }
+
+    public static void main(String[] args) {
+        try (var a = new Res("a"); var b = new Res("b")) {
+            throw new RuntimeException("body failed");
+        } catch (RuntimeException e) {
+            System.out.println(e.getMessage());
+            System.out.println(e.getSuppressed().length);
+        }
+    }
+}
+```
+It prints `close b`, `close a`, `body failed`, `2`. Both resources are closed, and neither close failure hides the real error.
+
+## Common mistakes
+- **Using a manual `finally` instead**: an exception thrown from `finally` replaces the body's exception, so the original cause is lost.
+- **Forgetting that some streams hold files**: `Files.lines()`, `Files.list()` and `Files.walk()` should be in try-with-resources. Most collection-backed streams don't need it.
+- **Creating a resource inside the body**: only resources listed in the header (the parentheses) are closed automatically.
+- **Returning a lazy object that depends on the resource**: a stream or `ResultSet` used after the block fails because its source is already closed.
+- **Closing things you don't own**: don't close a Spring-injected shared bean after one use. A pooled JDBC `Connection` that you borrowed *should* be closed, which returns it to the pool.
+
+## Say it in an interview
+> Try-with-resources is Java's way of closing resources automatically. I declare them in the parentheses after `try`, and anything that implements `AutoCloseable` qualifies, such as readers, JDBC connections or statements. When the block exits, normally or with an exception, they're closed in reverse order, and this happens before any `catch` or `finally` of mine. The main advantage over a manual `finally` is exception handling. If the body throws and then `close` also throws, I still get the body's exception, and the close failure is attached as a suppressed exception. With `finally`, the second exception would replace the first and hide the real cause. So I use it for anything I open myself, including `Files.lines`, which holds a file handle.
+F: What is the difference between `AutoCloseable` and `Closeable`? `Closeable` extends `AutoCloseable`, throws only `IOException` from `close()`, and requires `close()` to be idempotent. `AutoCloseable.close()` may throw any `Exception`, and idempotence is recommended but not required.
+F: What happens if the resource expression evaluates to `null`? No `NullPointerException` is thrown by the closing logic, which skips `null` resources. The body still runs and would fail only if it dereferenced the variable.
+F: Can an `ExecutorService` be used in try-with-resources? Yes, since Java 19 it implements `AutoCloseable`. Its `close()` starts an orderly shutdown and waits for submitted tasks to finish, which is common with virtual-thread executors in Java 21.
+---
+Q: What exception-handling mistakes should you avoid?
+L: Mid
+H: Do not catch Exception broadly, swallow errors, or throw from finally.
+A:
+## Short answer
+The worst mistakes are swallowing exceptions, catching too broadly, losing the original cause, and leaking resources. Catch only what you can actually handle: recover, retry, or translate it with the cause attached. Otherwise let it propagate to one central boundary that logs it once and returns a safe response.
+
+## How it works
+- **Swallowing:** an empty `catch`, or one that only returns `null`, turns a failure into a wrong result that surfaces later, far from its source.
+- **Catching too broadly:** `catch (Exception e)` also catches `RuntimeException`s such as `NullPointerException`, hiding real bugs. `catch (Throwable t)` also traps `Error`s such as `OutOfMemoryError`. A broad catch belongs mainly at a top-level boundary.
+- **Losing the cause:** `throw new ServiceException("failed")` drops the original stack trace. Pass `e` as the cause and add context, such as an ID or path.
+- **Log and rethrow:** if every layer does this, one failure appears as several stack traces. Log where you handle it.
+- **Unsafe `finally`:** a `throw` or `return` in `finally` discards the pending exception. It is not even kept as suppressed.
+- **Manual cleanup:** use try-with-resources for `AutoCloseable`. It closes in reverse order, and if both the body and `close()` throw, the body's exception wins and the other is added as suppressed.
+- **Ignoring interruption:** catching `InterruptedException` clears the interrupt status. Propagate it, or restore it with `Thread.currentThread().interrupt()` and stop the work.
+- **Spring rollback surprise:** by default, `@Transactional` rolls back on `RuntimeException` and `Error`, **not checked exceptions**. Use `rollbackFor` when needed.
+
+## Example
+```java
+// Bad: hides the failure and loses the cause
+try {
+    return Files.readString(path);
+} catch (Exception e) {
+    return null;
+}
+
+// Good: specific type, context, cause preserved
+try {
+    return Files.readString(path);
+} catch (IOException e) {
+    throw new UncheckedIOException("Cannot read config: " + path, e);
+}
+```
+The second version lets programming bugs propagate and keeps the root `IOException` in the stack trace. In a Spring Boot 3 REST API, a `@RestControllerAdvice` can then map exceptions to `ProblemDetail` responses in one place.
+
+## Common mistakes
+- **"Logging means handled":** if execution continues normally, callers assume success.
+- **`e.printStackTrace()` or logging only `e.getMessage()`:** the first bypasses your logging setup; the second loses the stack trace. With SLF4J, use `log.error("Order {} failed", id, e)`.
+- **Exceptions as normal control flow:** it obscures intent, and creating stack traces has a cost.
+- **Exposing internals:** returning stack traces or SQL errors to clients leaks implementation details.
+- **Catching inside a transaction and carrying on:** if the exception never leaves the `@Transactional` method, Spring may commit partial work. If an inner participating transaction already marked it rollback-only, the outer commit fails with `UnexpectedRollbackException`.
+
+## Say it in an interview
+> The main thing I avoid is hiding failures. I don't write empty catch blocks, and I don't catch `Exception` deep in the code, because that also swallows bugs like null pointers. I catch a specific type only when I can do something useful, such as retry, fall back, or translate it into a domain exception, and I always pass the original as the cause. I log once, where it's handled, not at every layer. For resources I use try-with-resources, and I never return or throw from `finally`, because that discards the original exception. In Spring, I centralise API errors in a `@RestControllerAdvice`. I also remember that `@Transactional` doesn't roll back on checked exceptions by default, so I set `rollbackFor` when the business operation needs it.
+F: What is the difference between throw and throws? `throw` is a statement that raises a specific exception object. `throws` is part of a method or constructor signature that declares which exceptions may propagate to the caller.
+F: What happens to the original exception if finally throws a new one? The new exception propagates and the original is lost, with no automatic cause or suppressed entry. Try-with-resources avoids this for `close()` failures by attaching them to the primary exception as suppressed.
+F: When would you choose a checked or an unchecked exception? Use checked when the caller can reasonably be expected to recover and should be forced to consider it. Use unchecked for programming errors and, commonly in Spring applications, for failures that are handled at a central boundary.

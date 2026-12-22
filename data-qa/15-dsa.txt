@@ -1,0 +1,450 @@
+Q: Two Sum: what are the approaches?
+L: Junior
+H: Brute force O(n^2), sorting with two pointers O(n log n), or a hash map O(n).
+A:
+## Short answer
+The best general solution is a single pass with a `HashMap` from value to index: for each number, check whether `target - number` has already been seen. It takes O(n) average time and O(n) space. The alternatives are brute force (O(n²) time, O(1) space) and sorting with two pointers (O(n log n), or O(n) if the input is already sorted).
+
+## How it works
+
+| Approach | Time | Extra space | When to use |
+|---|---|---|---|
+| Brute force: check every pair `i < j` | O(n²) | O(1) | Tiny input, or as a baseline |
+| Sort, then two pointers | O(n log n) | O(n) to keep original indices | You also need ordered traversal |
+| Two pointers on sorted input | O(n) | O(1) | Input is already sorted |
+| One-pass hash map | O(n) average | O(n) | Unsorted input, return indices |
+
+- **Complement lookup:** for `x`, the only possible partner is `target - x`, so a hash lookup replaces the inner loop. You trade memory for time.
+- **Check before insert:** the map holds only earlier elements, so an element can't pair with itself. Duplicates such as `[3, 3]` with target 6 still work.
+- **Two pointers:** start at both ends. If the sum is too small, move the left pointer right; if too large, move the right pointer left. Sorting makes it safe to discard that element.
+- **Original indices:** sorting the values alone loses their positions, so sort `(value, index)` pairs or an array of indices.
+- **Clarify first:** ask whether there is exactly one solution, what to return if there is none, whether the input is sorted, and whether values can be large enough to overflow.
+
+## Example
+```java
+import java.util.HashMap;
+
+class TwoSum {
+    static int[] twoSum(int[] nums, int target) {
+        var seen = new HashMap<Integer, Integer>(); // value -> index
+        for (int i = 0; i < nums.length; i++) {
+            Integer j = seen.get(target - nums[i]);
+            if (j != null) {
+                return new int[] {j, i};
+            }
+            seen.put(nums[i], i);
+        }
+        return new int[0]; // no pair
+    }
+}
+```
+For `nums = [2, 7, 11, 15]` and `target = 9`, index 0 stores `2 -> 0`. At index 1 the complement is 2, so the result is `[0, 1]`.
+
+## Common mistakes
+- **Inserting before checking:** with `[3, 2, 4]` and target 6, the 3 matches itself and you get `[0, 0]`.
+- **Returning indices from a sorted copy:** they refer to the wrong positions in the original array.
+- **Claiming guaranteed O(n):** hash operations are O(1) on average. With heavy collisions, Java's `HashMap` can treeify bins, giving O(log n) lookups for `Integer` keys.
+- **Ignoring overflow:** `target - nums[i]` can wrap around and produce a false match with extreme values. Use `long` arithmetic and `Long` keys if the constraints allow this.
+- **Using `int j = seen.get(...)`:** a missing key returns `null`, and unboxing it throws `NullPointerException`.
+
+## Say it in an interview
+> Two Sum asks for the indices of two numbers that add up to a target. The naive way is to check every pair, which is O(n squared) time but constant space. A better option is to sort and move two pointers inward, which is O(n log n), but I'd have to keep the original indices. My choice for unsorted input is a hash map in one pass. For each number, I compute the target minus that number and check whether I've already seen it. If so, I return both indices; otherwise I store the current value and index. Checking before storing avoids using the same element twice. That's O(n) average time and O(n) space. If the array were already sorted, I'd use two pointers and save the memory.
+F: What changes if you must return all unique value pairs? Keep scanning instead of returning, using a set of seen values and a set of normalized pairs to remove duplicates. This is still O(n) average time and O(n) space.
+F: How would you extend this to Three Sum? Sort the array, fix each element in turn, and run two pointers on the remainder while skipping duplicates. It takes O(n²) time.
+F: What if numbers arrive as a stream? Keep a map or set of earlier values and check each new element's complement before adding it. Memory grows with the number of distinct values, so unbounded streams need a window or another limit.
+---
+Q: Two Sum: what is the optimal solution?
+L: Junior
+H: One pass with a HashMap of value to index, checking the complement first.
+A:
+## Short answer
+Use a `HashMap` from value to index and scan the array once: for each element, check whether `target - nums[i]` has already been seen, and if not, record the current value. This takes O(n) expected time and O(n) extra space, compared with O(n²) time and O(1) space for brute force.
+
+## How it works
+- **Complement lookup:** for `nums[i]`, the only partner that works is `target - nums[i]`, so searching for a pair becomes a single key lookup.
+- **Single pass:** the map holds only earlier elements. Every valid pair is found when its second element is reached.
+- **Check before insert:** this stops an element from matching itself. With `target = 6`, a lone `3` is not used twice, but two separate `3`s are still found.
+- **Complexity:** there are n iterations, each with an average O(1) `get` and `put`. Heavy hash collisions can degrade this; since Java 8, large `HashMap` bins can become trees, giving O(log n) per operation for `Integer` keys.
+- **Trade-off:** you spend memory to save time. For very small arrays, the nested loop can be just as fast in practice because it avoids boxing and allocation.
+- **Sorted input:** two pointers from both ends use O(1) extra space. If the input is unsorted, sorting costs O(n log n) and you must preserve the original indices.
+
+## Example
+```java
+import java.util.HashMap;
+import java.util.Map;
+
+class TwoSum {
+    static int[] twoSum(int[] nums, int target) {
+        Map<Integer, Integer> seen = new HashMap<>(); // value -> index
+        for (int i = 0; i < nums.length; i++) {
+            Integer j = seen.get(target - nums[i]);
+            if (j != null) return new int[]{j, i};
+            seen.put(nums[i], i);
+        }
+        throw new IllegalArgumentException("no solution");
+    }
+}
+```
+For `nums = {11, 2, 15, 7}` and `target = 9`, the map stores 11, 2 and 15. At `7`, it finds `2` and returns `{1, 3}`. Note that `j` is an `Integer`, so `null` can mean "not found".
+
+## Common mistakes
+- **Inserting before checking:** an element can then pair with itself, returning something like `{0, 0}`.
+- **Sorting and returning sorted positions:** the question usually asks for the original indices.
+- **Writing `int j = seen.get(...)`:** a missing key returns `null`, and unboxing it throws `NullPointerException`.
+- **Ignoring overflow:** `int` subtraction wraps silently and can produce a false match for extreme values. If the full `int` range is allowed, compute in `long` and use `long` keys.
+- **Claiming guaranteed O(n):** hash map performance is an expected bound, not a strict worst-case one.
+
+## Say it in an interview
+> The brute-force approach tries every pair, which is O(n squared). I can do better by remembering what I've already seen. I walk the array once, and for each number I calculate the complement, which is the target minus that number. If the complement is in my hash map, I return its index and the current one. Otherwise, I store the current number with its index. I check before inserting, so an element never pairs with itself, and duplicates still work. That's O(n) expected time and O(n) space. The trade-off is extra memory for speed. If the array were already sorted, I'd use two pointers instead and get O(n) time with constant extra space. I'd also confirm what to do when there's no solution, and whether overflow is possible.
+F: What if the array is already sorted? Use two pointers at both ends, moving the left one up if the sum is too small and the right one down if it is too large. This is O(n) time and O(1) extra space.
+F: How would you return all unique value pairs instead of one? Keep a set of seen values and a set of result pairs, storing each pair as (smaller, larger) to remove duplicates. This takes O(n) expected time and O(n) space.
+F: How does this extend to 3Sum? Sort the array, fix each element in turn, and run two pointers on the remainder while skipping duplicates. The time is O(n²).
+---
+Q: Two Sum: edge cases and how do you present it?
+L: Junior
+H: Cover duplicates and no-solution; state brute force, then optimise and test.
+A:
+## Short answer
+Use one pass with a `HashMap` from value to index: for each element, look up `target - x` before inserting `x`, giving O(n) expected time and O(n) space. The edge cases to raise are duplicates, using the same element twice, negative numbers, no solution, fewer than two elements and integer overflow. Present it by clarifying the contract, stating the brute force and its cost, then improving it.
+
+## How it works
+- **Clarify first:** Ask whether to return indices or values, whether exactly one solution is guaranteed, whether the array is sorted, and what to return if nothing matches (empty array, `Optional` or exception).
+- **Brute force:** Checking every pair `i < j` costs O(n²) time and O(1) space. Name it briefly to set a baseline.
+- **Trade memory for time:** The map remembers earlier values, so finding the partner becomes a lookup instead of a second loop.
+- **Check before insert:** The map holds only earlier indices, so an element cannot pair with itself. `[3,3]` with target 6 still works, because the second 3 finds the first.
+- **Negatives and zero:** They need no special handling with a map. Shortcuts such as "skip values larger than target" are wrong when negatives exist.
+- **Overflow:** `int` arithmetic wraps silently, so `target - x` can produce a false match on extreme inputs. Compute in `long`, unless the constraints rule overflow out.
+- **Complexity:** `HashMap` operations are O(1) on average, not guaranteed. Since Java 8, heavily collided bins can become trees, giving O(log n) lookups for keys such as `Long`.
+
+## Example
+```java
+static int[] twoSum(int[] nums, int target) {
+    var seen = new java.util.HashMap<Long, Integer>();
+    for (int i = 0; i < nums.length; i++) {
+        Integer j = seen.get((long) target - nums[i]); // look up first
+        if (j != null) return new int[] {j, i};
+        seen.put((long) nums[i], i);                   // then insert
+    }
+    return new int[0]; // no solution
+}
+```
+Trace `[3,3]`, target 6: at `i=0` the map is empty, so store `3 -> 0`. At `i=1` the lookup finds it and returns `[0,1]`. Empty and one-element arrays return `new int[0]`.
+
+## Common mistakes
+- **Inserting before checking:** With `[3,2,4]` and target 6, index 0 matches itself and returns `[0,0]`.
+- **Filling the map first without an index check:** A two-pass solution is valid only if it rejects `j == i`.
+- **Sorting when indices are required:** Sorting loses the original positions unless you keep them alongside the values.
+- **Claiming guaranteed O(n):** Say "expected" or "average" O(n).
+- **Coding in silence:** The interviewer cannot follow your reasoning or correct a wrong assumption early.
+
+## Say it in an interview
+> "First I'd confirm the contract: do you want indices, is there exactly one answer, and what should I return if there's none? The brute force tries every pair, which is O of n squared. I can do better by trading memory for time. I walk the array once, keeping a hash map from value to index. For each number, I check whether target minus that number is already there. If it is, I return both indices; if not, I store the current one. Checking before storing means I never reuse an element, and duplicates like three and three still work. That's O of n expected time and O of n space. I'd compute the difference as a long to avoid overflow, then test duplicates, negatives and no match."
+F: What changes if the array is already sorted? Use two pointers from both ends, moving the left one up if the sum is too small and the right one down if it is too large. This takes O(n) time and O(1) extra space, with the sum computed in `long`.
+F: How would you return all unique value pairs? Sort a copy, run two pointers, and after each match skip repeated values on both sides. This takes O(n log n) time; a set-based alternative takes expected O(n) time with O(n) extra space.
+F: What if the numbers arrive as a stream? Keep the values seen so far in a `HashSet` and check for the complement before adding each new one. Memory grows with the number of distinct values, so an unbounded stream needs a window or another limit.
+---
+Q: How do you detect a cycle in a linked list?
+L: Mid
+H: Floyd's tortoise and hare: a fast and a slow pointer meet if there is a cycle.
+A:
+## Short answer
+Use Floyd's tortoise and hare: move one pointer by one node and another by two. If they ever reference the same node there is a cycle, and if the fast pointer reaches `null` there isn't. It runs in O(n) time and O(1) space, while a `HashSet` of visited nodes is simpler but needs O(n) space.
+
+## How it works
+
+| Approach | Time | Extra space | Trade-off |
+|---|---|---|---|
+| Visited `HashSet` | O(n) expected | O(n) | Simple; the first repeated node is the cycle start |
+| Floyd's two pointers | O(n) | O(1) | No allocation; finding the start needs a second phase |
+
+- **Termination without a cycle:** the fast pointer reaches the end, so check both `fast` and `fast.next` before advancing two steps.
+- **Guaranteed meeting:** once both pointers are in the cycle, the gap from fast forward to slow shrinks by exactly 1 per step, so fast cannot jump past slow without meeting it.
+- **Linear bound:** if `a` nodes precede the cycle and its length is `L`, they meet within about `a + L` iterations.
+- **Finding the start:** let the meeting point be `b` steps into the cycle. Slow has walked `a + b` and fast `2(a + b)`. The difference, `a + b`, is a whole number of laps. So walking `a` steps from the meeting point lands on the cycle start, the same place as walking `a` steps from the head.
+- **Identity, not value:** compare node references with `==`. Two different nodes may hold the same value. A `HashSet` also needs identity semantics, so it breaks if the node class overrides `equals`/`hashCode` by value.
+
+## Example
+```java
+ListNode cycleStart(ListNode head) {
+    ListNode slow = head, fast = head;
+    while (fast != null && fast.next != null) {
+        slow = slow.next;
+        fast = fast.next.next;
+        if (slow == fast) {                 // cycle exists
+            ListNode p = head;
+            while (p != slow) {
+                p = p.next;
+                slow = slow.next;
+            }
+            return p;                       // first node of the cycle
+        }
+    }
+    return null;                            // no cycle
+}
+```
+For `1→2→3→4→5→3`, the pointers meet at node 4. One pointer from the head and one from node 4 then meet at node 3, the cycle start. For a yes/no answer, return as soon as `slow == fast`.
+
+## Common mistakes
+- **Comparing values:** duplicates such as `1→2→1→null` would be reported as a cycle.
+- **Weak loop guard:** checking only `fast != null` throws a `NullPointerException` on `fast.next.next` when `fast` is the last node.
+- **Comparing before moving:** both pointers start at `head`, so an initial `slow == fast` check reports a false cycle.
+- **Assuming the meeting node is the start:** it usually isn't, so run the second phase.
+- **Marking nodes as visited:** this mutates the structure or requires an extra field, and is unsafe if others are reading the list.
+
+## Say it in an interview
+> A linked list has a cycle if following `next` pointers eventually brings you back to a node you've already seen. The simplest solution is to store visited nodes in a set, which is linear time but also linear memory. I'd use Floyd's algorithm instead. I keep two pointers at the head, move one by one step and the other by two. If the fast one hits null, there's no cycle. If there is a cycle, both end up inside it, and the gap between them closes by one each step, so they must meet. That's linear time with constant space. If you also need where the cycle begins, I reset one pointer to the head, advance both one step at a time, and the node where they meet is the start.
+F: How would you find the length of the cycle? After the pointers meet, keep one still and advance the other one node at a time, counting until it returns. The count is the cycle length, found in O(L) time and O(1) space.
+F: Why move the fast pointer by two rather than three? With a step of two the relative speed is 1, so a meeting is guaranteed in every cycle. With other speeds the guarantee depends on the relative speed, the cycle length and the starting positions, and the simple proof for finding the start must be adjusted.
+F: Does this technique apply outside linked lists? Yes, it works on any sequence where each state deterministically produces the next, such as the Happy Number problem or finding a duplicate in an array of `n + 1` integers in the range 1 to `n`.
+---
+Q: How do you find where a linked-list cycle starts?
+L: Mid
+H: After they meet, reset one pointer to the head and advance both one step.
+A:
+## Short answer
+Use Floyd's algorithm: move `slow` by one and `fast` by two until they meet, which proves there is a cycle. Then reset one pointer to `head` and move both one step at a time; the node where they meet again is the cycle start. It takes O(n) time and O(1) extra space.
+
+## How it works
+- **Phase 1, detect:** once both pointers are in the cycle, `fast` gains one node on `slow` per iteration, so it cannot skip past it. If `fast` reaches `null`, there is no cycle.
+- **The distances:** let `a` be the number of steps from head to the cycle start, `L` the cycle length, and `k` the offset of the meeting point from the start. `slow` has walked `s` steps and `fast` has walked `2s`.
+- **The key equation:** `fast` is ahead by whole laps, so `2s - s = s = nL`. Also `s = a + k + mL` for some whole number `m`. Therefore `a + k` is a multiple of `L`.
+- **Phase 2, locate:** `a ≡ L - k (mod L)`. After `a` steps, the pointer from `head` reaches the start, and the pointer from the meeting point has moved to offset `k + a`, which is also the start. If the cycle is short, it may simply go round several times first.
+- **First meeting is the start:** before `a` steps, the pointer from `head` is still outside the cycle, so the two cannot meet earlier.
+- **Alternative:** store visited nodes in a `HashSet`; the first repeated node is the start. It is simpler, but uses O(n) space.
+
+## Example
+```java
+ListNode cycleStart(ListNode head) {
+    ListNode slow = head, fast = head;
+    while (fast != null && fast.next != null) {
+        slow = slow.next;
+        fast = fast.next.next;
+        if (slow == fast) {
+            slow = head;
+            while (slow != fast) {
+                slow = slow.next;
+                fast = fast.next;
+            }
+            return slow;
+        }
+    }
+    return null;
+}
+```
+For `1 → 2 → 3 → 4 → 5 → back to 3`, we have `a = 2` and `L = 3`. The pointers first meet at node 4 (`k = 1`), then meet again at node 3 after two more steps. An empty list or a single node without a cycle returns `null`; a self-loop returns that node.
+
+## Common mistakes
+- **Assuming the first meeting point is the start:** it can be any node in the cycle, such as node 4 above.
+- **Keeping `fast` at two steps in phase 2:** both pointers must move one step, or the distance argument no longer applies and you can get a wrong node or loop forever.
+- **Comparing values instead of references:** duplicate values are not the same node. Use `==` on the nodes.
+- **Comparing before moving:** both pointers start at `head`, so an immediate check reports a false cycle.
+- **Checking only `fast != null`:** `fast.next.next` can then throw a `NullPointerException`.
+
+## Say it in an interview
+> I'd use Floyd's tortoise and hare. I move one pointer by one step and another by two. If the fast one hits null, there's no cycle. If they meet, there is one, but the meeting node isn't necessarily the start. So I put one pointer back at the head and move both one step at a time, and where they meet is the start. The reason is that the slow pointer's total distance turns out to be a multiple of the cycle length. That means walking from the meeting point by the head-to-start distance lands exactly on the start. It's linear time and constant space. A HashSet of visited nodes is easier to explain, but costs linear memory.
+F: How would you find the length of the cycle? After the pointers meet, keep one fixed and advance the other one step at a time, counting until it returns. The count is the cycle length, found in O(L) extra time and O(1) space.
+F: How do you find the middle of a linked list? Move `slow` by one and `fast` by two while `fast != null && fast.next != null`; `slow` ends at the middle. For an even number of nodes, this returns the second of the two middle nodes.
+F: Why is the time complexity O(n) when the pointers go round the cycle? `slow` meets `fast` within `a + L` steps, which is at most the number of nodes, and `fast` takes twice as many. The second phase takes exactly `a` steps.
+---
+Q: LRU cache: what are the requirements and data structures?
+L: Senior
+H: O(1) get and put using a HashMap plus a doubly linked list.
+A:
+## Short answer
+An LRU (least recently used) cache has a fixed capacity, supports `get(key)` and `put(key, value)` in **O(1)**, and evicts the entry that was used longest ago when it overflows. The classic design is a **HashMap** for lookup plus a **doubly linked list** for recency order. In Java, `LinkedHashMap` already combines the two.
+
+## How it works
+- **Requirements:** both a successful `get` and a `put` (insert or update) make the entry most recently used. A miss changes nothing. Inserting a new key beyond capacity evicts exactly the least recently used entry.
+- **HashMap<K, Node>:** finds the node for a key in O(1) on average, but keeps no recency order.
+- **Doubly linked list:** most recent at the head, least recent at the tail. Each node knows both neighbours, so it can be unlinked and moved to the front in O(1). A singly linked list would need a scan to find the predecessor.
+- **Key stored in the node:** on eviction you start from the tail node and need its key to remove the map entry too.
+- **Sentinel nodes:** dummy head and tail remove the null checks for an empty list and for the two ends.
+- **Cost:** O(capacity) space, with per-entry overhead for the map entry and the node's references.
+- **Thread safety:** even `get` rewrites list pointers, so a `ConcurrentHashMap` alone is not enough. The simplest correct choice is one lock around both structures.
+
+## Example
+```java
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public class LruCache<K, V> extends LinkedHashMap<K, V> {
+    private final int capacity;
+
+    public LruCache(int capacity) {
+        super(16, 0.75f, true); // true = access order
+        this.capacity = capacity;
+    }
+
+    @Override
+    protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+        return size() > capacity;
+    }
+}
+```
+With capacity 2: `put(1,"a")`, `put(2,"b")`, `get(1)`, `put(3,"c")` evicts key **2**, because reading key 1 made it newer. This class is not thread-safe. Be ready to hand-write the map and list version if the interviewer disallows `LinkedHashMap`.
+
+## Common mistakes
+- **Leaving `accessOrder` as false:** the default is insertion order, so you get FIFO eviction instead of LRU.
+- **Not refreshing on update:** `put` on an existing key must move it to the front and must not evict another entry.
+- **Forgetting the map on eviction:** unlinking only the tail node leaves it reachable, so memory grows and `get` returns evicted values.
+- **Using a read-write lock with shared reads:** in an access-ordered map `get` is a structural modification, so concurrent readers can corrupt it.
+
+## Say it in an interview
+> An LRU cache holds a fixed number of entries and, when it's full, throws out the one that hasn't been used for the longest time. I want both get and put in constant time. A hash map gives me fast lookup, but no ordering, so I pair it with a doubly linked list. The map points from each key to its node. On every get or put I move that node to the head. When I exceed capacity, I remove the tail node and also delete its key from the map. It has to be doubly linked so I can unlink a node without scanning. In Java I'd normally use LinkedHashMap with access order turned on. For heavy concurrency in production, I'd use a library like Caffeine rather than one global lock.
+F: How would you make it thread-safe with high throughput? A single lock is correct but contended; segmenting reduces contention but gives only per-segment LRU. In production, Caffeine is a common choice, using the Window TinyLFU policy rather than strict LRU.
+F: How would you add expiry (TTL)? Store an expiry timestamp in each node and treat an expired entry as a miss on `get`, removing it then. To reclaim entries that are never read again, add periodic cleanup or an expiry-ordered structure such as a priority queue.
+F: Does Redis implement exact LRU? No, its `allkeys-lru` and `volatile-lru` policies are approximations that sample some keys and evict the best candidate by idle time, which saves memory compared with maintaining a full linked list.
+---
+Q: LRU cache: how do get and put work?
+L: Senior
+H: Move a node to the head on access and evict the tail when full.
+A:
+## Short answer
+An LRU cache pairs a `HashMap` (key to node) with a doubly linked list ordered from most to least recently used. `get` finds the node through the map and moves it to the head. `put` updates or inserts at the head, and if capacity is exceeded it removes the tail node and its map entry. Both are O(1) on average.
+
+## How it works
+- **Two structures**: the map gives fast lookup but tracks no recency; the list tracks recency but would need O(n) to search.
+- **Doubly linked**: given a node, `prev` and `next` let you unlink it in O(1). A singly linked list would need a walk to find the predecessor.
+- **`get`**: on a miss, return "not found". On a hit, unlink the node, reinsert it at the head and return its value.
+- **`put` existing key**: replace the value and move the node to the head. Size is unchanged, so nothing is evicted.
+- **`put` new key**: create a node, add it to the map and the head. If size now exceeds capacity, evict the tail.
+- **Key stored in the node**: eviction starts from the list, so the node's key is needed to remove the map entry.
+- **Sentinel nodes**: dummy head and tail remove the null checks for empty and one-element lists.
+
+## Example
+In Java, `LinkedHashMap` already combines the hash table and linked list:
+
+```java
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+class LruCache<K, V> extends LinkedHashMap<K, V> {
+    private final int capacity;
+
+    LruCache(int capacity) {
+        super(16, 0.75f, true); // true = access order
+        this.capacity = capacity;
+    }
+
+    @Override
+    protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+        return size() > capacity;
+    }
+}
+```
+
+With capacity 2: `put(1,A)`, `put(2,B)`, `get(1)`, `put(3,C)` evicts key **2**, because reading key 1 made it more recent. Here the eldest entry is at the front of the list and the newest at the end. If asked to implement it from scratch, write the map and list yourself.
+
+## Common mistakes
+- **Treating `get` as read-only**: it reorders the list, so concurrent `get` calls on an unsynchronized cache can corrupt it.
+- **Using `ConcurrentHashMap` alone to fix that**: the map is thread-safe, but the map and list updates together are not atomic. Guard both with one lock.
+- **Forgetting `accessOrder=true`**: the default is insertion order, which gives FIFO eviction.
+- **Evicting when updating an existing key**: this throws away a valid entry although the size did not grow.
+- **Removing only the list node**: the map keeps the reference, so memory grows and `get` can return evicted data.
+
+## Say it in an interview
+> An LRU cache evicts the entry that hasn't been used for the longest time. I build it with a hash map from key to node, plus a doubly linked list ordered by recency. For get, I look up the node, and if it exists I move it to the head and return the value. For put, if the key exists I update it and move it to the head. Otherwise I insert a new node at the head, and if I'm over capacity I remove the tail and delete its key from the map. Both operations are constant time on average. In Java I could use LinkedHashMap with access order. For concurrency, I'd remember that even get modifies the list, so it needs locking. In production I'd usually pick a library like Caffeine.
+F: How would you make it thread-safe? Put one lock around both `get` and `put`, for example with `Collections.synchronizedMap`, and synchronize manually when iterating. For high contention, use Caffeine, or segment the cache and accept that LRU order is then only per segment.
+F: How would you add a TTL? Store an expiry time in each node and treat an expired node as a miss, removing it on access. Add periodic cleanup if unread expired entries must not keep occupying memory.
+F: How does LRU differ from LFU? LRU evicts the least recently used entry, while LFU evicts the least frequently used one. LRU is simpler but a one-off scan can flush hot entries; LFU resists that but needs frequency tracking and some aging of old counts.
+---
+Q: LRU cache: what is the shortcut in Java?
+L: Senior
+H: LinkedHashMap with access order and removeEldestEntry.
+A:
+## Short answer
+Use `java.util.LinkedHashMap` constructed with `accessOrder = true` and override `removeEldestEntry` to return `size() > capacity`. You get an LRU cache with average O(1) `get` and `put` in a few lines. It isn't thread-safe, and in an interview you should be ready to build the manual HashMap plus doubly linked list version too.
+
+## How it works
+- **Hash table plus linked list:** `LinkedHashMap` is a `HashMap` whose entries are also doubly linked. Hashing finds an entry, and the links keep the order, so neither lookup nor reordering needs a scan.
+- **Access order:** The third constructor argument, `true`, moves an entry to the tail when you use it through methods such as `get`, `getOrDefault`, `put` or `compute`. The default, `false`, keeps insertion order, which gives FIFO eviction instead.
+- **Eldest entry:** Because used entries move to the tail, the head is always the least recently used one.
+- **Eviction hook:** `put` and `putAll` call `removeEldestEntry` after adding a new mapping. Returning `true` removes the head, so the size settles back at capacity.
+- **Not thread-safe:** In access-order mode even `get` rewires the list. A `ReadWriteLock` that lets several readers call `get` together is therefore wrong. Use one exclusive lock or `Collections.synchronizedMap`.
+
+## Example
+```java
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+class LruCache<K, V> extends LinkedHashMap<K, V> {
+    private final int capacity;
+
+    LruCache(int capacity) {
+        super(16, 0.75f, true); // true = access order
+        this.capacity = capacity;
+    }
+
+    @Override
+    protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+        return size() > capacity;
+    }
+}
+
+class Demo {
+    public static void main(String[] args) {
+        var cache = new LruCache<String, Integer>(2);
+        cache.put("a", 1);
+        cache.put("b", 2);
+        cache.get("a");                     // order: b, a
+        cache.put("c", 3);                  // evicts b
+        System.out.println(cache.keySet()); // [a, c]
+    }
+}
+```
+Reading `a` saved it from eviction. The `16` is only the initial table capacity, not the cache limit.
+
+## Common mistakes
+- **Leaving out `true`:** The code still runs and respects the size limit, but it evicts the oldest inserted key, even if that key is read constantly.
+- **Expecting `containsKey` to refresh an entry:** It doesn't change the order.
+- **Calling `get` while iterating:** In access-order mode this is a structural modification and can throw `ConcurrentModificationException`.
+- **Assuming `synchronizedMap` makes everything atomic:** Check-then-act sequences and iteration still need you to synchronize on the wrapper.
+- **Using it as a full production cache:** It has no TTL, statistics or loading support. Consider Caffeine, which uses a Window TinyLFU policy rather than strict LRU.
+
+## Say it in an interview
+> The shortcut is `LinkedHashMap`. It's a hash map that also keeps its entries in a doubly linked list. If I pass `true` as the third constructor argument, it orders entries by access instead of insertion, so every `get` or `put` moves that entry to the end, and the head is the least recently used. Then I override `removeEldestEntry` to return true when the size exceeds my capacity, and the map evicts the head after an insert. Both operations are O(1) on average. The catch is thread safety: `get` modifies the list, so I can't use a shared read lock. I'd wrap it in a synchronized map for simple cases, or use Caffeine in production. If you want the internals, I can write the HashMap and linked list version myself.
+F: How would you implement it without `LinkedHashMap`? Keep a `HashMap` from key to node and a doubly linked list with sentinel head and tail nodes. On each access move the node to the front, and on overflow remove the node before the tail and delete its key from the map, which is why each node stores its key.
+F: Why a doubly linked list and not a singly linked one? Removing a node found through the map requires updating its predecessor. A `prev` pointer makes that O(1), while a singly linked list would normally need an O(n) traversal.
+F: How would you make it handle high concurrency? A single lock is correct but becomes a bottleneck. Use Caffeine, or split the cache into independently locked segments and accept that eviction is then only LRU within each segment.
+---
+Q: LRU cache: what changes in production?
+L: Senior
+H: Thread safety, TTL and better policies such as Caffeine's W-TinyLFU.
+A:
+## Short answer
+In production you rarely hand-write the LRU cache: you use a library such as Caffeine that handles thread safety, expiry and metrics. The design questions move from "O(n) or O(1)?" to concurrency, memory limits, staleness, cache stampedes and keeping multiple instances consistent.
+
+## How it works
+- **Thread safety:** in an LRU, even `get` writes because it reorders the list (including `LinkedHashMap` in access-order mode). A plain read lock is therefore unsafe, and one global lock is correct but becomes a contention point.
+- **Better concurrency:** Caffeine stores entries in a `ConcurrentHashMap`, buffers access events and applies them to the eviction policy in batches, so reads don't queue on one list lock.
+- **Better eviction:** Caffeine uses W-TinyLFU, not plain LRU. It considers recency and frequency, so a one-off scan is less likely to flush hot entries.
+- **Memory bounds:** an entry count is misleading when values differ in size. Use a maximum weight with a weigher. Weight is whatever unit you define, not automatically bytes.
+- **Freshness:** eviction limits size, not age. Add a TTL (`expireAfterWrite`) and invalidate on updates. `refreshAfterWrite` can serve the old value while reloading in the background.
+- **Stampedes:** many threads missing the same hot key can hit the database together. `cache.get(key, loader)` or a `LoadingCache` loads once per key, but only within one JVM.
+- **Multiple instances:** each local cache can hold a different value. Use short TTLs, publish invalidation events, or use a shared cache such as Redis. Redis LRU is approximate (sampled).
+- **Observability:** track hit rate, load time, load failures and evictions to decide whether the size and TTL are right.
+
+## Example
+```java
+LoadingCache<Long, String> names = Caffeine.newBuilder()
+        .maximumWeight(10_000_000)          // total characters
+        .weigher((Long id, String name) -> name.length())
+        .refreshAfterWrite(Duration.ofMinutes(1))
+        .expireAfterWrite(Duration.ofMinutes(10))
+        .recordStats()
+        .build(id -> repository.findName(id));
+```
+After 1 minute, the next access triggers a reload and can still get the old value. After 10 minutes without a successful write, the entry expires and the caller waits for a fresh load.
+
+## Common mistakes
+- **Using `ReadWriteLock` with reads under the read lock:** concurrent `get` calls can corrupt the recency list.
+- **Assuming `ConcurrentHashMap` is enough:** it protects the map, not your separate linked list or compound operations.
+- **Broken hand-written eviction:** forgetting to remove the evicted key from the map leaks memory and leaves stale entries reachable.
+- **Using a singly linked list:** with only a node reference, removal needs the predecessor, which costs O(n). A doubly linked list makes it O(1).
+- **Treating the size limit as exact or as freshness:** Caffeine can briefly exceed it before maintenance runs, and a popular stale entry may never be evicted by size.
+
+## Say it in an interview
+> An LRU cache is usually a hash map plus a doubly linked list, giving constant-time lookup and eviction. In production I wouldn't write that myself; I'd use Caffeine. The first concern is concurrency, because every read updates recency, so a naive version needs an exclusive lock. Caffeine avoids most of that contention and uses W-TinyLFU, which considers frequency as well as recency. Next I'd bound memory, by weight if entry sizes vary, and set a TTL based on how stale the data may be. I'd protect hot keys from stampedes with atomic loading, and monitor hit rate and evictions. With several service instances, I also need an invalidation strategy or a shared cache like Redis. The trade-off is that Redis improves sharing but adds a network call.
+F: How would you make it thread-safe without a single global lock? Partition keys into segments, each with its own lock, map and list, accepting that LRU order and capacity are then per segment. Alternatively, use Caffeine, which buffers access events and applies them in batches.
+F: What is the difference between LRU and LFU? LRU evicts the entry unused for the longest time, while LFU evicts the one used least often. LFU keeps long-term hot keys better but needs frequency aging, or formerly popular entries can linger.
+F: How do you use Caffeine with Spring Boot 3? Add `spring-boot-starter-cache` and Caffeine, enable caching with `@EnableCaching`, use `@Cacheable`, and configure limits with `spring.cache.caffeine.spec`, for example `maximumSize=10000,expireAfterWrite=10m`.

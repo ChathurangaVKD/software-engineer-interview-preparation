@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Build the question bank.
 
-Reads data/*.txt (one file per topic), validates them, and writes
-  - docs/questions.json  (all questions, options shuffled deterministically)
-  - docs/index.html      (single-file web app with every question inlined)
+Reads data/*.txt (MCQs) and data-qa/*.txt (interview Q&A), validates them, and writes
+  - extension/media/qa-index.json (id, topic, level, question: used by the sidebar tree)
+  - extension/media/index.html  (the single-file view shown inside the VS Code extension,
+                                 with every question inlined; MCQ options are shuffled
+                                 deterministically per question id)
 
 Source format (blank line between questions):
 
@@ -15,9 +17,12 @@ Source format (blank line between questions):
   - Wrong option
   ? One or two sentences explaining why
 
+Interview Q&A lives in data-qa/*.txt (see parse_qa for the format).
+
 Run: python3 tools/build.py
 """
 import json
+from collections import Counter
 import random
 import re
 import sys
@@ -43,6 +48,11 @@ TOPICS = {  # file prefix -> (title, area)
     "16": "Testing",
     "17": "DevOps, Cloud and Git",
     "18": "Networking, OS and Web Basics",
+}
+QA_ONLY = {  # topics that only have interview Q&A (data-qa/), no MCQs
+    "19": "Job Skills: Tools and Platforms",
+    "20": "Java Coding Challenges",
+    "21": "SQL Coding Challenges",
 }
 
 
@@ -84,6 +94,46 @@ def parse(path, topic_id):
     return questions, errors
 
 
+def parse_qa(path, prefix):
+    """data-qa/*.txt: entries split by a line '---'. Fields: Q:, L: (level), H: (hint), R: (java or sql, adds a Run online button), A: (body follows), F: (follow-up)."""
+    out, errors = [], []
+    text = path.read_text(encoding="utf-8")
+    for n, chunk in enumerate([c for c in re.split(r"(?m)^---\s*$", text) if c.strip()], 1):
+        where = f"{path.name} #{n}"
+        e = {"q": "", "level": "Mid", "hint": "", "run": "", "body": [], "follow": []}
+        in_body, fence = False, False
+        for line in chunk.strip("\n").splitlines():
+            if line.startswith("```"):
+                fence = not fence
+            if in_body:
+                if not fence and line.startswith("F: "):
+                    e["follow"].append(line[3:].strip())
+                else:
+                    e["body"].append(line)
+            elif line.startswith("Q: "):
+                e["q"] = line[3:].strip()
+            elif line.startswith("L: "):
+                e["level"] = line[3:].strip()
+            elif line.startswith("H: "):
+                e["hint"] = line[3:].strip()
+            elif line.startswith("R: "):
+                e["run"] = line[3:].strip()
+            elif line.strip() == "A:":
+                in_body = True
+            elif line.strip():
+                errors.append(f"{where}: unrecognised line before A: {line[:40]!r}")
+        body = "\n".join(e["body"]).strip()
+        if e["level"] not in ("Junior", "Mid", "Senior"):
+            errors.append(f"{where}: level must be Junior, Mid or Senior")
+        if not e["q"] or not e["hint"] or len(body) < 70:
+            errors.append(f"{where}: needs Q:, H: and a body of at least 70 characters ({e['q'][:40]!r})")
+        if fence:
+            errors.append(f"{where}: unclosed code fence")
+        out.append({"id": f"{prefix}-q{n}", "topic": prefix, "level": e["level"], "question": e["q"],
+                    "hint": e["hint"], "answer": body, "follow": e["follow"], "run": e["run"]})
+    return out, errors
+
+
 def main():
     all_q, errors, seen_text = [], [], set()
     for prefix, title in TOPICS.items():
@@ -109,21 +159,31 @@ def main():
                 "answer": [i for i, (_, ok) in enumerate(options) if ok],
                 "why": q["why"],
             })
+    qa = []
+    for prefix in list(TOPICS) + list(QA_ONLY):
+        for f in sorted((ROOT / "data-qa").glob(f"{prefix}-*.txt")):
+            items, errs = parse_qa(f, prefix)
+            qa += items
+            errors += errs
     if errors:
         print("\n".join(errors))
         sys.exit(1)
-    payload = {"topics": TOPICS, "questions": all_q}
-    (ROOT / "docs").mkdir(exist_ok=True)
-    (ROOT / "docs/questions.json").write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-    tpl = (ROOT / "tools/web-template.html").read_text(encoding="utf-8")
+    payload = {"topics": {**TOPICS, **QA_ONLY}, "questions": all_q, "qa": qa}
+    media = ROOT / "extension" / "media"
+    media.mkdir(parents=True, exist_ok=True)
+    tpl = (ROOT / "tools/webview-template.html").read_text(encoding="utf-8")
     data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    (ROOT / "docs/index.html").write_text(tpl.replace("/*DATA*/", data), encoding="utf-8")
+    (media / "index.html").write_text(tpl.replace("/*DATA*/", data), encoding="utf-8")
+    index = {"topics": payload["topics"], "qa": [{"id": x["id"], "topic": x["topic"], "level": x["level"], "question": x["question"]} for x in qa]}
+    (media / "qa-index.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     counts = {}
     for q in all_q:
         counts[q["topic"]] = counts.get(q["topic"], 0) + 1
     for k, v in counts.items():
         print(f"{k} {TOPICS[k]:<34}{v:>4}")
-    print(f"TOTAL {len(all_q)} questions")
+    for k, v in sorted(Counter(x["topic"] for x in qa).items()):
+        print(f"  Q&A {k} {({**TOPICS, **QA_ONLY})[k]:<34}{v:>4}")
+    print(f"TOTAL {len(all_q)} questions, {len(qa)} interview Q&A")
 
 
 if __name__ == "__main__":

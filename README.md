@@ -1,90 +1,67 @@
-# ☕ Java Interview Question Bank
+# ☕ Java Interview Bank (VS Code extension)
 
-![Questions](https://img.shields.io/badge/questions-1200%2B-orange)
-![Topics](https://img.shields.io/badge/topics-18-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 [![CI](https://github.com/ChathurangaVKD/java-interview-question-bank/actions/workflows/ci.yml/badge.svg)](https://github.com/ChathurangaVKD/java-interview-question-bank/actions/workflows/ci.yml)
 
-**1,200+ original multiple-choice questions for Java software engineers**, covering Java, Spring Boot, databases, system design and the engineering basics interviews ask about. Every answer has an explanation, so it works for learning as well as for testing yourself.
+Prepare for Java and backend interviews inside VS Code. It is a VS Code extension only; there is no website.
 
-### 👉 [Open the web app](https://chathurangavkd.github.io/java-interview-question-bank/)
+## What you get
 
-Free, no sign-up, works offline, and your progress stays in your own browser.
+- **244 interview Q&A** in A-to-Z course order. Think, reveal a hint, then read a detailed model answer: short answer, how it works, example, common mistakes, a 60-second spoken answer and follow-ups with answers. Rate yourself Nailed or Revisit.
+- **26 coding challenges** (13 Java, 13 SQL) with a solution, real captured output and a Run online button.
+- **Job prep path**: paste a job description and get matched skills, your gaps and a day-by-day plan built from the bank.
+- **Your answers, tracked**: speak or type your answer and get a detailed Claude grade (score, what was covered, what is missing, what is wrong, an improved answer, a likely follow-up). **My answers** shows scores by topic, your trend and a Claude skill review.
+- **Highlights**: select text in any model answer to highlight it in three colours. Saved and listed in My answers.
+- **Claude coach (optional)**: grade, explain differently, ask follow-ups, mock interview. It uses the Claude Code extension's login, so there is no API key to paste.
+- **1,203 MCQs** over 18 topics, in Learn and Mock interview modes.
+- Activity-bar tree of topics and questions, status-bar progress, a question of the day and a getting-started walkthrough.
 
-## Two ways to use it
+## Install
 
-| Mode | For | What happens |
-|---|---|---|
-| 📖 **Learn** | Studying a topic from scratch or revising | Answer one question, then read why. Bookmark ⭐ the ones you want to revisit |
-| 🎯 **Mock interview** | Practising under pressure | Timed (1 minute per question), no hints, then a score by topic and a review of everything you missed |
+1. Download `java-interview-bank-<version>.vsix` from the [latest release](https://github.com/ChathurangaVKD/java-interview-question-bank/releases/latest).
+2. In VS Code open the Command Palette and run **Extensions: Install from VSIX…**, then pick the file. Or run `code --install-extension java-interview-bank-<version>.vsix`.
+3. Click the book icon in the activity bar, or run **Java Interview Bank: Open**.
 
-Also in the app:
+For Claude features, install the [Claude Code extension](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) and sign in, then run **Java Interview Bank: Test Claude Connection**.
 
-- **Full-width dashboard** with a topic sidebar, progress per topic, a daily goal and a day streak
-- **Question navigator** to jump between questions, flag ⚑ ones for review and see right/wrong at a glance
-- **Keyboard first**: `A`-`D` to answer, `Enter` to check or continue, `←` `→` to move, `S` to bookmark, `R` to flag, `Esc` to leave
-- **Retry missed**, **new questions only**, **bookmarks**, and **search** across every question and explanation
-- Light, dark or automatic theme, mobile-friendly layout, reduced-motion support, and a results screen with a score ring and a by-topic breakdown
+To speak your answers, press 🎤 under a question. VS Code's free "VS Code Speech" extension is offered for install the first time.
 
-## Topics
-
-| # | Topic | Questions |
-|---|---|---|
-| 01 | Java Core | 73 |
-| 02 | Collections and Generics | 73 |
-| 03 | Concurrency | 76 |
-| 04 | JVM and Memory | 65 |
-| 05 | Modern Java (8 to 21) | 68 |
-| 06 | Spring Core | 62 |
-| 07 | Spring Boot | 66 |
-| 08 | Spring Data and JPA | 65 |
-| 09 | Spring Security and REST | 69 |
-| 10 | Microservices and Messaging | 73 |
-| 11 | SQL and Relational Databases | 74 |
-| 12 | NoSQL and Caching | 55 |
-| 13 | System Design | 69 |
-| 14 | Design Patterns and SOLID | 63 |
-| 15 | Data Structures and Algorithms | 62 |
-| 16 | Testing | 59 |
-| 17 | DevOps, Cloud and Git | 67 |
-| 18 | Networking, OS and Web Basics | 64 |
-
-## Suggested paths
-
-**Learning Java and Spring from the beginning**
-1. Java Core → Collections → Modern Java, in Learn mode, 20 questions at a time
-2. Spring Core → Spring Boot → Spring Data and JPA
-3. SQL, then Concurrency and JVM once the basics feel easy
-
-**Interview in two weeks**
-- Days 1-4: Java Core, Collections, Concurrency, JVM (Learn mode)
-- Days 5-8: Spring Core, Boot, JPA, Security
-- Days 9-11: SQL, NoSQL and Caching, Microservices, System Design
-- Days 12-13: a Mock interview of 50 across all topics, then retry your misses
-- Day 14: light review of bookmarks, then rest
-
-**Senior or backend-lead roles**: spend extra time on Concurrency, JVM, Microservices, System Design and Design Patterns, and say each answer out loud as if explaining to an interviewer.
-
-## Run it locally
+### Build from source
 
 ```bash
-git clone https://github.com/ChathurangaVKD/java-interview-question-bank.git
-cd java-interview-question-bank
-open docs/index.html        # macOS; on Linux use xdg-open
+python3 tools/build.py          # validate data and regenerate extension/media
+node extension/test/extension.test.js
+python3 tools/package_vsix.py   # writes dist/java-interview-bank-<version>.vsix
 ```
 
-The page is a single self-contained file. To regenerate it after editing questions: `python3 tools/build.py` (Python 3, no packages).
+> Status: early release (0.x). The logic is covered by tests against a mocked `vscode` API, and the webview was checked in headless Chrome. Voice dictation has not been verified on every platform. Please [open an issue](https://github.com/ChathurangaVKD/java-interview-question-bank/issues) if something breaks.
 
-## Contributing
+## Claude and privacy
 
-Questions are plain text in [data/](data/), so fixing a mistake or adding a question is a small pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) for the format. Wrong or ambiguous answers are the most useful reports.
+- The coach uses the Claude Code extension's CLI and your existing login. No API key is needed. An `apiKey` backend is available in settings.
+- Question and answer text is sent only when you click a Claude button, after a one-time consent. Claude runs with all tools disabled.
+- Progress is stored locally in VS Code. Only onecompiler.com and sqliteonline.com can be opened from Run online.
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `data/NN-*.txt` | MCQ source, one file per topic |
+| `data-qa/NN-*.txt` | Interview Q&A source (topics 19-21 are Q&A only) |
+| `tools/build.py` | Validates data, writes `extension/media/index.html` and `qa-index.json` |
+| `tools/webview-template.html` | The single-file app shown in the webview |
+| `tools/package_vsix.py` | Builds the `.vsix` with no npm tooling |
+| `extension/` | Extension manifest, host code, tests, walkthrough |
+
+Test: `node extension/test/extension.test.js` (no dependencies).
 
 ## Known limitations
 
-- In many questions the correct option is the longest one, which a test-wise reader can exploit. Lengthening the distractors is the most valuable contribution you can make; the build does not yet enforce it.
-- Version-specific facts (Java 21, Spring Boot 3, Kafka 4) reflect late 2026 and will age. Check release notes before relying on a detail.
-- Single-answer questions dominate; there are few multi-select questions.
+- Version-specific facts (Java 21+, Spring Boot 3, Kafka 4) will age. Check release notes.
+- In many MCQs the correct option is the longest one.
 
 ## License and originality
 
-MIT. The questions are original and were written for learning. They are not taken from any employer's or company's interview. Please keep contributions original too.
+MIT. All content is original and written for learning, not taken from any employer's interview. Keep contributions original too.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).

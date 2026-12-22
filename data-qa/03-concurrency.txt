@@ -1,0 +1,479 @@
+Q: What does synchronized do?
+L: Mid
+H: It gives mutual exclusion and visibility, and releases the lock automatically.
+A:
+## Short answer
+`synchronized` makes threads take turns on an object's **monitor**: only one thread at a time can hold it, so blocks guarded by the same monitor cannot run concurrently. It also gives **visibility**: writes made before one thread releases the monitor are visible to a thread that later acquires the same monitor. It is built into the language and releases the lock automatically.
+
+## How it works
+- **Which monitor:** an instance method locks `this`, a `static synchronized` method locks the `Class` object, and a block locks whatever non-null object you name.
+- **Mutual exclusion:** a thread that finds the monitor owned by another is `BLOCKED` until it can acquire it. Code using a different monitor, or none, is not stopped.
+- **Visibility and ordering:** unlocking *happens-before* every later lock of the same monitor in the Java Memory Model. Without that relationship, a reader may see stale values.
+- **Automatic release:** leaving the block normally or through an exception releases the monitor, so you cannot forget to unlock. An exception does not roll back partial state changes.
+- **Reentrancy:** the owner can acquire the same monitor again, so one synchronized method can call another on the same object without deadlocking itself.
+- **Waiting and signalling:** `wait()`, `notify()` and `notifyAll()` require owning the monitor. `wait()` releases it while waiting and reacquires it before returning; call it in a loop that rechecks the condition.
+- **Limits:** there is no timeout, `tryLock` or interruption while waiting to acquire, and no fairness guarantee. Use `ReentrantLock` when you need those features (fairness is optional there).
+- **Virtual threads:** in Java 21, blocking inside `synchronized` pins the virtual thread to its carrier. JDK 24 (JEP 491) largely removes this limitation.
+
+## Example
+```java
+public class Counter {
+    private final Object lock = new Object();
+    private int count;
+
+    public void increment() {
+        synchronized (lock) {
+            count++; // read, add, write
+        }
+    }
+
+    public int get() {
+        synchronized (lock) {
+            return count;
+        }
+    }
+}
+```
+If two threads each call `increment()` 10,000 times and you read after joining both, the result is 20,000. Without synchronization, updates can be lost. The private lock stops outside code from locking on the same monitor.
+
+## Common mistakes
+- **"It locks the method or the data."** It locks a monitor. Two instances have separate monitors, so instance methods do not protect shared `static` state.
+- **Synchronizing only the writer.** An unsynchronized reader has no visibility guarantee from the lock.
+- **Locking on a `String` literal, boxed value or reassigned field.** Unrelated code may share the object, or threads may end up locking different objects.
+- **Assuming two synchronized calls form one atomic action.** Another thread can run between a check and a later update; put both in the same block.
+- **Ignoring lock order.** Two threads taking two monitors in opposite orders can deadlock.
+
+## Say it in an interview
+> `synchronized` gives me two things: mutual exclusion and memory visibility. Every Java object has a monitor, and only one thread can own it at a time. An instance method locks `this`, a static method locks the class object, and a block locks the object I choose. When a thread releases the monitor, its earlier writes become visible to the next thread that acquires it. The lock is reentrant and is released automatically, even if an exception is thrown. A typical example is protecting `count++`, which is really a read, an add and a write. The trade-off is limited control: I can't time out or be interrupted while waiting for the lock. For short, simple critical sections I'd use `synchronized`, and if I needed those features I'd use `ReentrantLock`.
+F: How does `synchronized` differ from `volatile`? `volatile` gives visibility and ordering for a field but no mutual exclusion, so `count++` on a volatile field can still lose updates. `synchronized` can make a whole group of operations atomic with respect to other code using the same monitor.
+F: Can one thread run a `static synchronized` method while another runs a synchronized instance method of the same class? Yes, because the first locks the `Class` object and the second locks the instance. They exclude each other only if they use the same monitor.
+F: What is the difference between `wait()` and `Thread.sleep()`? `wait()` must be called while owning the object's monitor and releases that monitor while waiting. `sleep()` pauses the thread without releasing any monitors it holds.
+---
+Q: What does ReentrantLock add over synchronized?
+L: Mid
+H: tryLock, timeouts, interruptibility, fairness and several conditions.
+A:
+## Short answer
+`ReentrantLock` gives the same mutual exclusion, reentrancy and memory-visibility guarantees as `synchronized`, but with more control. You can try for a lock without blocking, give up after a timeout, respond to interruption, request fairness and use several `Condition`s per lock. The price is that you must release it yourself in `finally`, so `synchronized` remains the simpler default.
+
+## How it works
+- **Timed and non-blocking acquisition:** `tryLock()` returns immediately and `tryLock(time, unit)` waits for a bounded time. A thread that fails can release what it holds and retry, which helps avoid deadlock. It does not prevent it automatically.
+- **Interruptible waiting:** `lockInterruptibly()` and timed `tryLock` throw `InterruptedException`, so a waiting task can be cancelled. A thread blocked entering `synchronized` keeps waiting.
+- **Fairness:** `new ReentrantLock(true)` favors the longest-waiting thread, reducing starvation at a throughput cost. Untimed `tryLock()` can still barge ahead.
+- **Multiple conditions:** `newCondition()` creates separate wait sets, such as `notFull` and `notEmpty`. A monitor has only one, so you often need `notifyAll()`.
+- **Flexible scope:** Lock and unlock can occur in different methods, enabling hand-over-hand locking. The compiler no longer guarantees release.
+- **Inspection:** `isHeldByCurrentThread()`, `getHoldCount()` and `getQueueLength()` help with assertions and monitoring. The queue length is only an estimate.
+- **Virtual threads:** In Java 21, blocking inside `synchronized` pins the virtual thread to its carrier, while blocking with `ReentrantLock` does not. JDK 24 (JEP 491) removes this pinning for nearly all `synchronized` cases.
+
+## Example
+```java
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
+
+class Account {
+    private final ReentrantLock lock = new ReentrantLock();
+    private long balance;
+
+    boolean tryDeposit(long amount) throws InterruptedException {
+        if (!lock.tryLock(200, TimeUnit.MILLISECONDS)) {
+            return false; // busy: the caller decides what to do
+        }
+        try {
+            balance += amount;
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+}
+```
+Notice that `unlock()` runs only if acquisition succeeded, and the 200 ms limit applies to waiting for the lock, not to the work done while holding it.
+
+## Common mistakes
+- **Forgetting `finally`:** an exception leaves the lock held, and other threads can block indefinitely.
+- **Locking inside `try`:** if acquisition fails, `finally` calls `unlock()` without ownership and throws `IllegalMonitorStateException`. Call `lock()` just before `try`.
+- **Assuming it is always faster:** performance depends on the JDK and contention, so measure.
+- **Using `if` around `await()`:** wakeups can be spurious or the state can change again, so recheck in a `while` loop.
+- **Confusing related locks:** `ReentrantReadWriteLock` and `StampedLock` are separate classes for read-heavy cases, and `StampedLock` is not reentrant.
+
+## Say it in an interview
+> `ReentrantLock` is an explicit lock with the same basic guarantees as `synchronized`: one owner at a time, reentrancy and visibility of changes. What it adds is control. I can use `tryLock` with a timeout instead of waiting forever, which helps when two locks could deadlock. I can use `lockInterruptibly` so a waiting task can be cancelled. It also offers optional fairness and multiple conditions, for example separate "not full" and "not empty" queues in a bounded buffer. The trade-off is that I have to unlock in a `finally` block. So I use `synchronized` for simple critical sections, and `ReentrantLock` when I need one of those features. On Java 21, I'd also consider it where virtual threads block while holding a lock, because `synchronized` can pin the carrier thread.
+F: What does "reentrant" mean? The owning thread can acquire the same lock again without deadlocking itself. Each acquisition increments a hold count and needs a matching `unlock()`, and `synchronized` is reentrant too.
+F: How can `tryLock` help when transferring money between two accounts? If the second lock cannot be acquired, release the first and retry after a randomized backoff to reduce the risk of livelock. Acquiring both locks in a consistent global order is often the simpler way to prevent deadlock.
+F: When would you use `ReentrantReadWriteLock`? Use it when reads greatly outnumber writes and read sections are long enough to justify the overhead. Many readers can hold it together, but a writer is exclusive, and a read lock cannot be upgraded to a write lock.
+---
+Q: When do you choose synchronized or ReentrantLock?
+L: Mid
+H: Start with synchronized; switch when you need features, and always unlock in finally.
+A:
+## Short answer
+I default to `synchronized` because it is simple and releases the monitor automatically, even when an exception is thrown. I switch to `ReentrantLock` when I need something it can't do: a timed or non-blocking attempt, interruptible waiting, optional fairness, or several condition queues. On Java 21 to 23, I also prefer `ReentrantLock` around blocking I/O in virtual threads.
+
+## How it works
+| Aspect | `synchronized` | `ReentrantLock` |
+|---|---|---|
+| Release | Automatic on leaving the block | Manual `unlock()` in `finally` |
+| Reentrant | Yes | Yes |
+| Memory visibility | Happens-before on release and acquire | Same guarantees |
+| Give up waiting | No | `tryLock()`, `tryLock(timeout, unit)` |
+| Interrupt while waiting | No | `lockInterruptibly()` |
+| Fairness | No guarantee | Optional: `new ReentrantLock(true)` |
+| Wait conditions | One wait set per monitor | Multiple `Condition` objects |
+| Scope | Block or method | Can span methods or lock hand-over-hand |
+
+- **Performance:** neither is always faster, so choose on features and measure under real contention.
+- **Fairness cost:** a fair lock favours the longest waiter, which reduces starvation but usually lowers throughput. Untimed `tryLock()` can still jump the queue.
+- **Virtual threads:** in Java 21 to 23, blocking inside `synchronized` pins the virtual thread to its carrier, which can exhaust carriers. Java 24 (JEP 491) removes this in nearly all cases, though native frames can still pin.
+
+## Example
+```java
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
+
+class Account {
+    private final ReentrantLock lock = new ReentrantLock();
+    private long balance = 100;
+
+    boolean withdraw(long amount) throws InterruptedException {
+        if (!lock.tryLock(200, TimeUnit.MILLISECONDS)) {
+            return false; // busy: give up instead of hanging
+        }
+        try {
+            if (balance < amount) return false;
+            balance -= amount;
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+}
+```
+Notice that acquisition happens before `try`, so `unlock()` only runs if the lock is held. Real code might distinguish "busy" from "insufficient funds".
+
+## Common mistakes
+- **Forgetting `unlock()` in `finally`:** an exception leaves the lock held, and other threads can wait forever.
+- **Inconsistent lock order:** both lock types can deadlock. Acquire multiple locks in one global order.
+- **Calling `lock()` and expecting interruption:** it keeps waiting. Use `lockInterruptibly()`.
+- **Mixing APIs:** `synchronized (lock)` on a `ReentrantLock` takes its monitor, not the lock that `lock()` takes.
+- **Long critical sections:** slow I/O under either lock serialises callers, even if virtual threads aren't pinned.
+
+## Say it in an interview
+> I start with `synchronized`. It's a built-in, reentrant lock, it's easy to read, and it releases automatically, so I can't leak it. I move to `ReentrantLock` when I need a specific feature. For example, `tryLock` with a timeout lets a request fail fast instead of hanging, `lockInterruptibly` supports cancellation, and multiple conditions let a bounded buffer signal "not full" and "not empty" separately. It also offers fairness, at some throughput cost. The trade-off is that I must unlock in a `finally` block. Virtual threads matter too: on Java 21, blocking inside `synchronized` pins the carrier thread, so I'd use `ReentrantLock` around blocking I/O. From Java 24, that's mostly no longer a reason to switch.
+F: What is lock reentrancy and why does it matter? A thread that already holds a lock can acquire it again, and it is released only after a matching number of exits or `unlock()` calls. This lets one locked method call another on the same lock without deadlocking itself.
+F: How do you detect a deadlock in production? Take a thread dump with `jcmd <pid> Thread.print` or `jstack`, which report Java-level deadlocks among platform threads, or call `ThreadMXBean.findDeadlockedThreads()`. That method does not cover virtual threads.
+F: When would you use `ReadWriteLock` or `StampedLock` instead? Consider them for read-heavy data where reads are long or contended enough to justify the overhead. `StampedLock` adds optimistic reads that must be validated, and it is not reentrant.
+---
+Q: What does volatile guarantee?
+L: Mid
+H: Visibility and ordering through a happens-before edge between a write and later reads.
+A:
+## Short answer
+`volatile` guarantees **visibility** and **ordering**: a write to a volatile field happens-before every subsequent read of that field, so the reader sees the new value and everything the writer did before it. Reads and writes of the field itself are atomic, including `long` and `double`. It does **not** provide mutual exclusion, so compound actions such as `count++` can still lose updates.
+
+## How it works
+- **Visibility**: a thread that reads the field after another thread has written it sees that write. Without it, there is no such guarantee. For example, the JIT may read a plain flag once and hoist it out of a loop, so the loop never ends.
+- **Happens-before**: the Java Memory Model defines the guarantee in these terms, not as "flush to main memory". CPU caches are normally kept coherent by hardware; the JVM restricts compiler optimisations and emits memory barriers where the CPU needs them.
+- **Ordering**: it is not a ban on all reordering. Earlier reads and writes cannot move after a volatile write, and later ones cannot move before a volatile read.
+- **Safe publication**: if thread A fills an object and then stores its reference in a volatile field, thread B that reads that reference sees the initialised contents. Later unsynchronised mutations of the object are not covered.
+- **Atomicity**: a single read or write is atomic. Plain `long` and `double` may legally be split into two 32-bit writes (JLS 17.7); `volatile` prevents that.
+- **No locking**: `count++` is read, add, write. Two threads can read the same value and one increment is lost. Use `AtomicInteger`, `LongAdder` or `synchronized`.
+
+## Example
+```java
+class Worker implements Runnable {
+    private volatile boolean running = true;
+    private volatile int processed;
+
+    public void run() {
+        while (running) {
+            processed++; // safe only if ONE thread runs this Worker
+        }
+    }
+
+    void stop() { running = false; } // visible to the worker
+}
+```
+`running` is a good use: one independent flag, written without depending on its old value. `processed` can be read by monitoring threads, but if two threads ran `run()`, increments could be lost.
+
+## Common mistakes
+- **"volatile makes it thread-safe"**: check-then-act and read-modify-write sequences still race.
+- **"A volatile array has volatile elements"**: only the array reference is volatile. Use `AtomicIntegerArray`, `AtomicReferenceArray` or a `VarHandle`.
+- **Invariants across fields**: making `low` and `high` both volatile does not update them together. Publish one immutable record through a volatile reference, or lock.
+- **Double-checked locking without volatile**: another thread may see a non-null reference to a partially initialised object.
+
+## Say it in an interview
+> "Volatile gives me visibility and ordering, but not mutual exclusion. In Java Memory Model terms, a write to a volatile field happens-before every later read of it. So the reading thread sees the new value, and also everything the writer did before that write. That makes it useful for a stop flag, or for publishing a fully built immutable object, such as a reloaded configuration. Single reads and writes are also atomic, even for long and double. What it doesn't do is make compound operations atomic. Count plus plus is a read, an add and a write, so two threads can lose an update. For a counter I'd use AtomicInteger, or LongAdder under heavy contention. If several fields must change together, I'd use a lock or swap one immutable object."
+F: How does volatile differ from synchronized? `synchronized` provides mutual exclusion as well as visibility and ordering, and it can block threads. `volatile` applies to a single field and never blocks.
+F: Why does double-checked locking need volatile? Without it, publication of the reference can be reordered with the object's initialisation as seen by a thread that skips the lock. The volatile write and read create the required happens-before edge.
+F: Do you need volatile on a final field? No, and Java does not allow a field to be both. Final fields have their own safe-publication guarantee, provided `this` does not escape during construction.
+---
+Q: What does volatile not guarantee?
+L: Mid
+H: Atomicity of compound actions such as count++.
+A:
+## Short answer
+`volatile` does not guarantee atomicity of compound actions such as `count++` or check-then-act, and it provides no mutual exclusion. It gives visibility and ordering: a write happens-before every subsequent read of that same variable. It also cannot keep several variables consistent with each other, or make a referenced object thread-safe.
+
+## How it works
+- **No atomic read-modify-write**: `count++` is a read, an add and a write. Two threads can both read 5 and both write 6, so one update is lost.
+- **No mutual exclusion**: it never blocks, so another thread can act between your check and your action, as in `if (instance == null) instance = new Service();`.
+- **No multi-variable invariants**: each access stands alone. A reader can see a new `low` with an old `high`. Use a lock, or publish an immutable `record` holding both through one volatile reference.
+- **Only the reference or slot is volatile**: a `volatile int[]` does not give volatile semantics to its elements. Use `AtomicIntegerArray` or a `VarHandle`.
+- **Limited object visibility**: writing a volatile reference safely publishes what the writer did *before* that write. Later mutations of the object are not made visible or safe by that earlier write.
+- **What you do get**: visibility, ordering, and atomic single reads and writes, including `long` and `double`. That suits stop flags and publishing immutable snapshots.
+
+## Example
+```java
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class Counter {
+    static volatile int unsafe;
+    static final AtomicInteger safe = new AtomicInteger();
+
+    public static void main(String[] args) throws InterruptedException {
+        Runnable task = () -> {
+            for (int i = 0; i < 100_000; i++) {
+                unsafe++;               // read, add, write: racy
+                safe.incrementAndGet(); // one atomic operation
+            }
+        };
+        Thread a = new Thread(task), b = new Thread(task);
+        a.start(); b.start();
+        a.join();  b.join();
+        System.out.println(unsafe + " " + safe.get());
+    }
+}
+```
+`safe` is always 200000. `unsafe` can be lower and vary between runs, although a run may happen to print the correct value.
+
+## Common mistakes
+- **"`volatile` makes a field thread-safe."** It only helps when correctness does not depend on combining several accesses atomically.
+- **"A passing test proves `count++` works."** Races depend on timing and may show up only under load.
+- **"`LongAdder` is a drop-in replacement for `AtomicInteger`."** It suits heavily contended counters, but `sum()` is not an atomic snapshot during concurrent updates, so don't use it to generate unique IDs.
+- **"Double-checked locking needs only `volatile`."** It needs both: `volatile` for safe publication and `synchronized` so that only one thread creates the instance.
+
+## Say it in an interview
+> `volatile` gives me visibility and ordering, but not atomicity or mutual exclusion. If one thread writes a volatile field, a thread that later reads it sees that value and everything the writer did before it. But `count++` is still three steps: read, add and write. Two threads can read the same value and one increment gets lost. The same applies to check-then-act, and to invariants spanning two fields. Also, a volatile reference doesn't make the object behind it thread-safe. So I use `volatile` for things like a shutdown flag or swapping an immutable configuration snapshot. For counters I use `AtomicInteger`, or `LongAdder` under heavy contention, and for multi-step invariants I use `synchronized` or a `ReentrantLock`.
+F: Is writing a `volatile long` atomic? Yes, the Java Language Specification guarantees atomic reads and writes of volatile `long` and `double`. Incrementing one is still not atomic.
+F: How does `AtomicInteger` increment safely without a lock? It uses atomic hardware-backed operations, such as compare-and-set or fetch-and-add, chosen by the JVM. A compare-and-set loop retries if another thread changed the value first.
+F: When is `volatile` alone enough? When each write is independent of the current value and no invariant involves other mutable state, such as a `running` flag or replacing a reference to an immutable object.
+---
+Q: When is volatile the right tool?
+L: Mid
+H: Stop flags and safe publication of immutable objects, not multi-field invariants.
+A:
+## Short answer
+Use `volatile` when threads need to see the latest value of a single variable, and each write does not depend on the current value (or only one thread ever writes). Typical cases are stop flags, status flags and publishing a new immutable snapshot by swapping a reference. It gives visibility and ordering, but no mutual exclusion and no atomic read-modify-write.
+
+## How it works
+- **Visibility:** a read of a volatile field sees the most recent write to it in the synchronization order. Without this, the JIT may hoist a plain field read out of a loop, so the thread never sees the change.
+- **Happens-before:** a volatile write happens-before every subsequent read of that field. Everything the writer did before the write is therefore visible to a reader that sees the new value.
+- **Atomicity limits:** single reads and writes are atomic, including `long` and `double`. `count++` is still read, add, write, so two threads can lose an update.
+- **Safe publication:** build an object fully, then assign it to a volatile reference. Readers see its initialized state. Later unsynchronized mutations of that object are not automatically covered.
+- **Double-checked locking:** the instance field must be `volatile` (reliable since Java 5). Otherwise a thread can see a non-null reference to an object whose state is not yet visible. For a lazy static singleton, the holder class idiom is usually simpler.
+- **Choosing a tool:**
+
+| Need | Tool |
+|---|---|
+| Flag or snapshot reference | `volatile` |
+| Atomic update of one value | `AtomicInteger`, `AtomicReference` |
+| Heavily contended counter | `LongAdder` |
+| Invariant across several fields | `synchronized` or `Lock` |
+
+## Example
+```java
+record Config(String url, int timeoutMs) {}
+
+class Worker implements Runnable {
+    private volatile boolean running = true;
+    private volatile Config config = new Config("http://a", 500);
+
+    public void run() {
+        while (running) {
+            Config c = config; // one read, consistent snapshot
+            call(c.url(), c.timeoutMs());
+        }
+    }
+
+    void reload(Config next) { config = next; }
+    void stop() { running = false; }
+    private void call(String url, int timeoutMs) { }
+}
+```
+Both fields of `Config` change together because one reference is swapped. Reading `config` into a local prevents mixing old and new values. `stop()` does not wake a thread blocked in a call; that needs interruption or a timeout.
+
+## Common mistakes
+- **"Volatile makes `count++` thread-safe."** It does not, and increments can be lost.
+- **Volatile arrays:** only the array reference is volatile, not the elements. Use `AtomicReferenceArray`, `AtomicIntegerArray` or a `VarHandle`.
+- **Several related fields:** making each one volatile still lets a reader see a half-updated combination. Use a lock or an immutable snapshot.
+- **Check-then-act:** `if (!started) { started = true; init(); }` can run `init()` twice. Use `AtomicBoolean.compareAndSet`.
+
+## Say it in an interview
+> I use volatile when one thread changes a value and others just need to see it. It guarantees visibility and ordering: whatever the writer did before the volatile write is visible to a thread that reads the new value. The classic example is a stop flag on a worker loop. Another is configuration reload, where I build a new immutable object and swap a volatile reference, so readers get either the old version or the new one. The limit is that volatile doesn't lock anything. An operation like count++ is still three steps, so updates can be lost. For that I'd use AtomicInteger, or LongAdder under heavy contention. And if several fields must stay consistent with each other, I'd use synchronized or a Lock.
+F: What is the Java Memory Model's happens-before rule for synchronized? An unlock of a monitor happens-before every subsequent lock of that same monitor, so the next thread sees everything done before the release. Locking on different objects gives no such guarantee between the threads.
+F: When would you use LongAdder over AtomicLong? Use `LongAdder` for heavily contended counters such as metrics, because it spreads updates across cells at the cost of more memory. Use `AtomicLong` when you need `compareAndSet` or an exact atomic result from each update, since `LongAdder.sum()` is not an atomic snapshot.
+F: Why does double-checked locking need volatile? The first check reads the field without a lock, so there is otherwise no happens-before edge with the thread that constructed the object. The reader could see a non-null reference but stale or default field values.
+---
+Q: How do you size a thread pool?
+L: Senior
+H: CPU-bound: about the core count. IO-bound: cores x (1 + wait/compute). Measure.
+A:
+## Short answer
+It depends on whether tasks mostly burn CPU or mostly wait on I/O. For CPU-bound work use about one thread per core, and for I/O-bound work use more, roughly `cores × (1 + wait/compute)`. Treat that as a starting point, bound both threads and queue, check downstream limits, and confirm with load testing.
+
+## How it works
+- **CPU-bound:** use `N_cpu` or `N_cpu + 1`. More threads add context switching and cache misses, not throughput. The extra one covers an occasional stall such as a page fault.
+- **I/O-bound:** use `N_cpu × U × (1 + W/C)`, where `U` is target CPU utilisation (0 to 1), `W` is wait time and `C` is compute time. A waiting thread uses no CPU, so others can run. Measure `W` and `C`; do not guess.
+- **Little's Law:** concurrency needed = arrival rate × time per task. At 200 requests/s and 0.5 s each, about 100 tasks are in flight.
+- **Downstream limits:** 80 threads sharing 20 database connections means up to 60 wait for a connection if every task needs one.
+- **Queue and `ThreadPoolExecutor`:** threads beyond `corePoolSize` are created only when the queue is full. With an unbounded queue, `maximumPoolSize` never takes effect, and latency and memory can grow without limit.
+- **Rejection policy:** decide what happens at saturation. `AbortPolicy` (default) fails fast; `CallerRunsPolicy` slows the submitter, giving backpressure.
+- **Bulkheads:** use separate pools per workload or downstream dependency, so one slow service cannot starve the others.
+- **Virtual threads (Java 21):** suited to blocking I/O. Do not pool them; limit access to scarce resources with a `Semaphore`. They do not speed up CPU-bound work. In Java 21 to 23, blocking inside `synchronized` pins the carrier thread; Java 24 largely removes this.
+
+## Example
+An 8-core service where each task computes for 10 ms and waits 90 ms, targeting full CPU use: `8 × 1 × (1 + 90/10) = 80` threads.
+
+```java
+var pool = new ThreadPoolExecutor(
+        80, 80,
+        0L, TimeUnit.MILLISECONDS,
+        new ArrayBlockingQueue<>(200),
+        new ThreadPoolExecutor.CallerRunsPolicy());
+```
+
+80 threads at 100 ms per task give at most about 800 tasks/s. A full queue of 200 adds about 250 ms of waiting, so size the queue from your latency budget.
+
+## Common mistakes
+- **Using `Executors.newFixedThreadPool` blindly:** its queue is unbounded, so overload shows up as growing latency and possibly `OutOfMemoryError`.
+- **Using `newCachedThreadPool` for bursty load:** its thread count is effectively unbounded.
+- **Assuming more threads means more throughput:** once CPU or a dependency is saturated, extra threads only add contention and latency.
+- **Using host core count in containers:** what matters is the CPU available to the container. Check `Runtime.availableProcessors()` in the deployed environment.
+- **Keeping Spring Boot 3 defaults unexamined:** the auto-configured task executor has 8 core threads and an unbounded queue. Tune `spring.task.execution.pool.*`.
+
+## Say it in an interview
+> I first ask whether the work is CPU-bound or I/O-bound. For CPU-bound work, I use about as many threads as cores, because more just causes context switching. For I/O-bound work, threads spend most of their time waiting, so I start with cores times one plus wait time over compute time. With 8 cores, 90 milliseconds waiting and 10 computing, that's about 80 threads. Then I check downstream limits, like the database connection pool. I always bound the queue and pick a rejection policy, so overload creates backpressure instead of running out of memory. I use separate pools for separate dependencies, so one slow service can't starve the rest. Finally, I load test and adjust. On Java 21, I'd also consider virtual threads for blocking I/O.
+F: Why might a pool with core 10, max 50 never grow past 10 threads? `ThreadPoolExecutor` adds threads beyond core only when the queue rejects a task. With an unbounded `LinkedBlockingQueue` that never happens, so use a bounded queue.
+F: How would you size a pool for tasks that call a database? Cap concurrency around what the connection pool and database can actually serve, since extra threads just wait for connections. Validate with load tests while watching connection wait time and database CPU.
+F: Which metrics show that a pool is wrongly sized? Watch active threads, queue depth, queue wait time, rejections and CPU utilisation. A growing queue with idle CPU suggests too few threads or a slow dependency, while saturated CPU means more threads will not help.
+---
+Q: What are ThreadPoolExecutor's parameters and how do they interact?
+L: Senior
+H: Fill core threads, then the queue, then grow to max, then reject.
+A:
+## Short answer
+`ThreadPoolExecutor` takes seven parameters: core size, maximum size, keep-alive time, time unit, work queue, thread factory and rejection handler. On submission it starts threads up to core, then queues, then grows up to maximum only if the queue refuses the task, and finally rejects. The queue choice therefore decides whether the maximum size ever matters.
+
+## How it works
+- **`corePoolSize`**: below this, each submission starts a new thread, even if others are idle. Core threads are created lazily unless you call `prestartAllCoreThreads()`.
+- **`workQueue`**: once core is reached, the pool calls `offer()`. A bounded `ArrayBlockingQueue` gives backpressure. An unbounded `LinkedBlockingQueue` never fills, so the pool never grows past core. A `SynchronousQueue` holds nothing, so a task goes to an idle thread or triggers a new one.
+- **`maximumPoolSize`**: extra threads are added only when `offer()` fails. This favours queuing over creating threads, which surprises people who expect the pool to scale first.
+- **`keepAliveTime` + `unit`**: idle threads above core exit after this time. Core threads also time out with `allowCoreThreadTimeOut(true)`.
+- **`threadFactory`**: controls names, daemon status and uncaught exception handlers. Meaningful names make thread dumps readable.
+- **`handler`**: runs when the pool and queue are full, or after shutdown. `AbortPolicy` (default) throws `RejectedExecutionException`; `CallerRunsPolicy` runs the task on the submitting thread, slowing the producer; `DiscardPolicy` silently drops it; `DiscardOldestPolicy` drops the queue head and retries.
+
+## Example
+```java
+var pool = new ThreadPoolExecutor(
+    10, 20,
+    60, TimeUnit.SECONDS,
+    new ArrayBlockingQueue<>(500),
+    Thread.ofPlatform().name("orders-", 0).factory(), // Java 21
+    new ThreadPoolExecutor.CallerRunsPolicy());
+```
+If 521 long tasks arrive and none finishes: tasks 1–10 start core threads, 11–510 are queued, 511–520 start extra threads, and 521 runs on the caller. Tasks 511–520 start **before** the queued ones, so execution is not strictly FIFO.
+
+## Common mistakes
+- **"The pool grows to max before queuing."** It queues first and grows only when the queue is full.
+- **Using `Executors.newFixedThreadPool` blindly.** Its queue is unbounded, so overload builds a backlog that can cause `OutOfMemoryError`. `newCachedThreadPool` has the opposite risk: up to `Integer.MAX_VALUE` threads.
+- **Treating `CallerRunsPolicy` as free.** It can block a request or event-loop thread. After shutdown, it discards the task.
+- **Ignoring the `Future` from `submit()`.** Task exceptions are captured there and go unnoticed unless you call `get()`.
+- **Assuming Spring defaults are bounded.** In Spring Boot 3, the auto-configured `ThreadPoolTaskExecutor` defaults to 8 core threads and an unbounded queue. Set `spring.task.execution.pool.queue-capacity`. With virtual threads enabled (3.2+), a different executor is used.
+
+## Say it in an interview
+> A ThreadPoolExecutor is configured with core and maximum sizes, a keep-alive time and its unit, a work queue, a thread factory and a rejection handler. When I submit a task, it first creates a thread if we're below core. Otherwise it tries to queue the task. Only if the queue is full does it add threads up to the maximum, and if that's also exhausted, the handler runs. The catch is that with an unbounded queue, the maximum is effectively ignored. In production I'd use a bounded queue, named threads and an explicit rejection policy. For example, CallerRunsPolicy gives natural backpressure, but the trade-off is that the submitting thread gets blocked doing the work. I'd size the pool based on whether tasks are CPU-bound or I/O-bound, then confirm with load testing.
+F: How would you size a thread pool? For CPU-bound work, start near the number of cores. For I/O-bound work, start from cores × target utilisation × (1 + wait time / compute time), then load test and respect downstream limits such as the database connection pool.
+F: What is the difference between `shutdown()` and `shutdownNow()`? `shutdown()` stops accepting tasks but runs those already queued. `shutdownNow()` attempts to stop running tasks, typically by interrupting them, and returns the queued tasks that never started.
+F: Should you pool virtual threads in Java 21? No, they are cheap enough to create one per task, for example with `Executors.newVirtualThreadPerTaskExecutor()`. Limit access to scarce resources with something like a `Semaphore`.
+---
+Q: What happens when a thread pool is saturated?
+L: Senior
+H: The rejection policy decides: abort, caller-runs, or discard.
+A:
+## Short answer
+A `ThreadPoolExecutor` is saturated when a new task arrives while the queue is full and the pool already has `maximumPoolSize` busy threads. The task then goes to the `RejectedExecutionHandler`. The default, `AbortPolicy`, throws `RejectedExecutionException`, and other policies can run the task on the caller or drop work.
+
+## How it works
+- **Admission order**: below `corePoolSize`, a new thread is started. Otherwise the task is offered to the queue. Only if the queue refuses it is a thread added up to `maximumPoolSize`, and if that fails the task is rejected.
+- **Unbounded queue**: `Executors.newFixedThreadPool` uses one, so it never rejects for load. The backlog grows, latency rises and you may hit `OutOfMemoryError`. `maximumPoolSize` has no effect.
+- **No real queue**: `newCachedThreadPool` uses a `SynchronousQueue` with a maximum of `Integer.MAX_VALUE`, so overload shows up as thread explosion.
+- **Shutdown**: tasks submitted after `shutdown()` also go to the rejection handler.
+
+| Policy | Effect when saturated | Trade-off |
+|---|---|---|
+| `AbortPolicy` (default) | Throws `RejectedExecutionException` | Fails fast; the caller must handle it |
+| `CallerRunsPolicy` | Submitting thread runs the task | Natural back-pressure, but blocks that thread |
+| `DiscardPolicy` | Silently drops the new task | Silent data loss |
+| `DiscardOldestPolicy` | Drops the head of the queue, then retries | Silent loss; with a priority queue, drops the highest-priority task |
+
+## Example
+```java
+var pool = new ThreadPoolExecutor(
+        2, 4,                          // core, max
+        30, TimeUnit.SECONDS,          // idle timeout for extra threads
+        new ArrayBlockingQueue<>(10),  // bounded queue
+        new ThreadPoolExecutor.CallerRunsPolicy());
+```
+With long-running tasks, tasks 1-2 start core threads, 3-12 queue, 13-14 start extra threads, and task 15 runs on the submitting thread. Capacity before saturation is 4 + 10 = 14.
+
+## Common mistakes
+- **"The pool grows to max before queueing."** It queues first and grows only when the queue is full.
+- **Trusting Spring Boot 3 defaults for overload**: the auto-configured `ThreadPoolTaskExecutor` has 8 core threads and an unbounded queue. Set `spring.task.execution.pool.queue-capacity` and `max-size`.
+- **Using `CallerRunsPolicy` on an event-loop or request-accepting thread**: a slow task stalls everything that thread serves. After shutdown, this policy discards the task.
+- **Discarding tasks sent with `submit()`**: the returned `Future` never completes, so an untimed `get()` can hang.
+
+## Say it in an interview
+> A pool is saturated when all its maximum threads are busy and its queue is full. The order matters: `ThreadPoolExecutor` first fills the core threads, then the queue, then adds threads up to the maximum, and only then rejects. By default it throws `RejectedExecutionException`. I can instead use `CallerRunsPolicy`, which makes the submitting thread do the work and so slows the producer down, or one of the discard policies, which lose work and only suit disposable tasks. In production I use a bounded queue, because with an unbounded one the pool never rejects and just accumulates latency and memory. I also monitor queue depth and rejection counts. For an HTTP service, I'd often reject quickly and return 429 or 503 rather than let requests pile up.
+F: How would you make the producer block instead of rejecting? Use a custom handler that calls `executor.getQueue().put(task)`, handling interruption and shutdown, or limit submissions with a `Semaphore`. The semaphore is usually cleaner because it does not bypass the executor's admission logic.
+F: How do you size the pool? For CPU-bound work, start near the number of cores. For blocking work, start from cores × target utilisation × (1 + wait time / compute time), then validate with load tests.
+F: Do virtual threads in Java 21 remove saturation? No, they should not be pooled and are cheap to create, but database connections and downstream services are still finite. Limit access to them with a `Semaphore` or similar.
+---
+Q: What thread pool mistakes cause outages?
+L: Senior
+H: Unbounded queues, unbounded cached pools, unnamed threads and missing metrics.
+A:
+## Short answer
+The usual causes are unbounded queues or thread counts, one shared pool for unrelated work, and blocking calls with no timeouts. A slow dependency then ties up every worker, work piles up, and the service runs out of memory or stops responding. The fix is bounded pools and queues, timeouts, isolation, an explicit rejection policy and metrics.
+
+## How it works
+- **Unbounded queue:** `newFixedThreadPool` uses an unbounded `LinkedBlockingQueue`. When tasks arrive faster than they finish, latency and heap grow until `OutOfMemoryError`.
+- **Unbounded threads:** `newCachedThreadPool` allows up to `Integer.MAX_VALUE` threads. A slow downstream causes a thread explosion, exhausting native memory or OS thread limits.
+- **Misread sizing:** `ThreadPoolExecutor` grows beyond `corePoolSize` only when the queue is full. With an unbounded queue, `maximumPoolSize` has no effect.
+- **No timeouts:** a hung HTTP or database call holds its worker, potentially forever. Once all workers hang, nothing else progresses.
+- **Shared pools:** slow reporting jobs can starve payments. This includes `ForkJoinPool.commonPool()`, the usual default for `CompletableFuture.supplyAsync`. Use separate pools (bulkheads).
+- **Pool-induced deadlock:** tasks submit subtasks to the same bounded pool and block on them. All workers wait for work that is stuck in the queue.
+- **Silent failures:** an exception from a `submit()` task is stored in the `Future`. If nobody checks it, the failure can go unnoticed.
+- **Virtual threads (Java 21):** they suit blocking I/O and should not be pooled. They do not increase database connections or downstream capacity, so limit those with a `Semaphore` or similar. On JDK 21 to 23, blocking inside `synchronized` pins the carrier thread; JDK 24 largely removes this.
+
+## Example
+```java
+var pool = new ThreadPoolExecutor(
+        20, 20,
+        0, TimeUnit.MILLISECONDS,
+        new ArrayBlockingQueue<>(100),
+        Thread.ofPlatform().name("payment-", 0).factory(),
+        new ThreadPoolExecutor.CallerRunsPolicy());
+```
+At most 20 tasks run on workers and 100 wait. After that the submitting thread runs the task, which slows producers. Avoid this policy if the submitter is an event loop or must stay responsive; use `AbortPolicy` and shed load instead.
+
+## Common mistakes
+- **"A bigger pool means more throughput."** Extra threads add memory and context switching, and can overwhelm the database.
+- **"A bounded queue is enough."** You still need timeouts and a plan for rejected tasks.
+- **Trusting defaults:** in Spring Boot 3, the auto-configured platform-thread task executor has 8 core threads and an unbounded queue. Set `spring.task.execution.pool.*`.
+- **No observability:** name threads and export active count, queue size, task wait time and rejections.
+
+## Say it in an interview
+> Most thread pool outages come from something being unbounded or shared. A fixed pool from `Executors` has an unbounded queue, so under overload it builds up latency and can run out of memory. A cached pool does the opposite and can keep creating threads. Then there are missing timeouts: one slow dependency holds every worker. If payments and reports share that pool, both go down. So I use a `ThreadPoolExecutor` with a bounded queue, a deliberate rejection policy, timeouts on every remote call, and separate pools for critical work. I also name the threads and monitor queue size and rejections. On Java 21, I'd consider virtual threads for blocking I/O, while still limiting calls to the database or downstream service.
+F: When would you use virtual threads instead of a pool? Use one virtual thread per task for many concurrent, mostly blocking I/O operations. For CPU-bound work, use a bounded platform-thread pool sized near the number of cores.
+F: How do you shut down an ExecutorService gracefully? Call `shutdown()`, then `awaitTermination` with a deadline, and call `shutdownNow()` if it expires; restore the interrupt flag if interrupted. `shutdownNow()` relies on tasks responding to interruption.
+F: How do you size a platform-thread pool? A starting estimate is cores × target utilisation × (1 + wait time / compute time). Validate it with load tests and cap it by downstream limits such as the database connection pool.

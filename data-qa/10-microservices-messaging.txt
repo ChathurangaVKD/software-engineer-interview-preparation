@@ -1,0 +1,640 @@
+Q: Why do service calls need resilience patterns?
+L: Senior
+H: Something is always slow or failing; patterns stop one failure from spreading.
+A:
+## Short answer
+A service call crosses a network, so it can be slow, fail, or succeed without you ever getting the response. Without protection, one sick dependency ties up the caller's threads and connections, and the failure cascades upstream. Resilience patterns limit how long you wait, how much you send and how far the damage spreads.
+
+## How it works
+
+| Pattern | What it does | Why it matters |
+|---|---|---|
+| **Timeout** | Bounds connect and response waits | A hung call otherwise holds resources for a long time, or indefinitely |
+| **Retry with backoff and jitter** | Repeats transient failures after growing, randomised delays | Recovers from blips without synchronised retry waves |
+| **Circuit breaker** | Opens on high failure or slow-call rate, then probes in half-open | Fails fast and gives the dependency room to recover |
+| **Bulkhead** | Caps concurrent calls per dependency | One slow service cannot consume all capacity |
+| **Rate limiter / load shedding** | Rejects excess calls | Protects a service from overload |
+| **Fallback** | Returns cached or reduced data | Keeps the main feature working when the dependency is optional |
+
+- **Slow is often worse than down:** a refused connection fails quickly, while a slow response keeps threads and connections occupied.
+- **Virtual threads (Java 21):** they make waiting cheaper, but connection pools, memory and downstream capacity are still finite, so limits are still needed.
+
+## Example
+At 100 requests/s, if each one blocks on a hung dependency, Tomcat's default 200 threads are all busy after about 2 seconds. Even endpoints that never call that dependency then stall.
+
+```java
+// Spring Boot 3 with Resilience4j; http is a RestClient with timeouts set
+@Retry(name = "inventory", fallbackMethod = "unknownStock")
+@CircuitBreaker(name = "inventory")
+@Bulkhead(name = "inventory")
+public Stock stock(String sku) {
+    return http.get().uri("/stock/{sku}", sku)
+               .retrieve().body(Stock.class);
+}
+
+private Stock unknownStock(String sku, Throwable cause) {
+    return Stock.unknown(sku);
+}
+```
+
+Notice that the fallback sits on `@Retry`, the outermost of these aspects by default, so it runs only after retrying has finished. Attempt limits, backoff and breaker thresholds go in configuration.
+
+## Common mistakes
+- **Retrying non-idempotent calls:** a timeout does not mean the work failed, so retrying a payment can charge twice. Use idempotency keys.
+- **Retrying at every layer:** three layers making 3 attempts each can turn one request into 27 calls at the bottom.
+- **Retrying every error:** most 4xx responses, such as validation failures, will fail again. 429 can be retried after a delay.
+- **Assuming a circuit breaker is a timeout:** it records outcomes and blocks later calls, but does not interrupt a call already hanging.
+- **Misleading fallbacks:** reporting "in stock" when you do not know hides the failure and creates bad orders.
+
+## Say it in an interview
+> In a distributed system, something is always slow or failing, and resilience patterns stop that from spreading. The main risk is cascading failure: if a dependency hangs, my threads and connections pile up waiting, and soon my service is down too. I start with timeouts on every remote call. Then I add limited retries with exponential backoff and jitter, only where the operation is idempotent. A circuit breaker fails fast when the dependency is clearly unhealthy, and a bulkhead stops it using all my capacity. Where the business allows, I return a fallback, for example showing a product page without recommendations. The trade-off is extra complexity and tuning, so I set the values from real latency and error metrics.
+F: How do you choose a timeout value? Base it on the dependency's observed high percentile latency, such as p99 or p99.9, plus some margin, and keep it within the caller's overall time budget. Set connect and response timeouts separately.
+F: What happens in each circuit breaker state? Closed lets calls through and records outcomes, while open rejects them immediately. After a wait, half-open allows a few trial calls and then closes or reopens based on the results.
+F: Why add jitter to exponential backoff? Without it, clients that failed together retry together and hit the recovering service in waves. Randomising the delay spreads that load.
+---
+Q: Which resilience patterns exist?
+L: Senior
+H: Timeouts, retries with backoff and jitter, circuit breakers, bulkheads, rate limits, fallbacks.
+A:
+## Short answer
+The core patterns are timeouts, retries with backoff and jitter, circuit breakers, bulkheads, rate limiting or load shedding, and fallbacks. Their shared goal is to stop one slow or failing dependency, or a traffic spike, from cascading through the system. They are usually combined, and in Spring Boot 3 a common choice is Resilience4j.
+
+## How it works
+- **Timeouts:** set connect and read (response) timeouts on every remote call. Without them, a hung dependency holds threads and connections until resources run out.
+- **Retries:** retry only transient errors, and only idempotent operations (or ones protected by an idempotency key). Cap attempts and use exponential backoff plus **jitter**, so clients don't retry in synchronised waves.
+- **Circuit breaker:** when the failure or slow-call rate crosses a threshold, it goes from **closed** to **open** and fails fast. After a wait it becomes **half-open** and lets a few probe calls through, then closes or reopens. This protects the caller and gives the callee room to recover.
+- **Bulkhead:** give each dependency its own thread pool or semaphore limit, so one slow service cannot consume all capacity. This still matters with Java 21 virtual threads: threads are cheap, but connections and downstream capacity are not.
+- **Rate limiting and load shedding:** rate limiting caps how many requests are accepted per period; load shedding rejects work when the service is overloaded. Rejecting early (for example with 429 or 503) is cheaper than queueing until everything times out.
+- **Fallbacks:** return cached data or a degraded response when that is honest and safe. Never fake success for something like a payment.
+
+## Example
+Requires `resilience4j-spring-boot3` and `spring-boot-starter-aop`; `RestClient` needs Spring Boot 3.2+.
+
+```java
+@Service
+class PriceClient {
+    private final RestClient rest;
+
+    PriceClient(RestClient.Builder builder) {
+        var http = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(1)).build();
+        var factory = new JdkClientHttpRequestFactory(http);
+        factory.setReadTimeout(Duration.ofSeconds(2));
+        rest = builder.baseUrl("http://pricing")
+                .requestFactory(factory).build();
+    }
+
+    @Retry(name = "pricing", fallbackMethod = "unknown")
+    @CircuitBreaker(name = "pricing")
+    @Bulkhead(name = "pricing")
+    public Optional<BigDecimal> price(String sku) {
+        return Optional.ofNullable(rest.get().uri("/prices/{sku}", sku)
+                .retrieve().body(BigDecimal.class));
+    }
+
+    private Optional<BigDecimal> unknown(String sku, Exception e) {
+        return Optional.empty();
+    }
+}
+```
+
+By default Retry wraps CircuitBreaker, which wraps Bulkhead, so each attempt is recorded by the breaker. The fallback sits on the outermost layer, so it runs only after retries finish. Configure which exceptions are retried.
+
+## Common mistakes
+- **Retrying everything:** a 400 will fail again, and a timed-out POST may already have succeeded, so retrying can duplicate it.
+- **Retrying at every layer:** three layers with 3 attempts each can turn one request into 27 calls at the bottom.
+- **Thinking a circuit breaker replaces timeouts:** it reacts to recorded outcomes and does not interrupt a call that is hanging.
+- **Fallback on an inner layer:** if the breaker's fallback swallows the exception, the outer retry never sees a failure.
+
+## Say it in an interview
+> Resilience patterns stop a failure in one dependency from taking down the whole service. I start with timeouts on every remote call, because without them threads and connections pile up. Then I add retries, but only for transient errors on idempotent operations, with a small attempt limit, exponential backoff and jitter. A circuit breaker fails fast once the failure rate is too high, then sends a few probe calls to check recovery. Bulkheads limit how much capacity each dependency can use, and rate limiting or load shedding rejects excess traffic early. Finally, where the business allows it, I return a fallback such as cached data. The trade-off is that badly tuned retries can amplify an outage, so I monitor these settings and adjust them.
+F: How do you choose a timeout value? Base it on the dependency's observed latency, such as p99 or p99.9 plus some margin, and keep it within the caller's overall deadline, including retries and backoff.
+F: Why add jitter to exponential backoff? Backoff alone still lets clients that failed together retry together. Randomising the delay spreads the load and gives the dependency a chance to recover.
+F: What is the difference between a circuit breaker and a bulkhead? A circuit breaker stops calls based on recent failures or slowness, while a bulkhead limits concurrent use of a resource regardless of whether calls are failing.
+---
+Q: How do you apply them with Resilience4j?
+L: Senior
+H: Annotate with CircuitBreaker, Retry and TimeLimiter; pair with health checks and chaos tests.
+A:
+## Short answer
+Add the Spring Boot 3 starter, annotate the outbound call with `@Retry`, `@CircuitBreaker`, `@TimeLimiter` and optionally `@Bulkhead`, and tune each named instance in YAML. By default Retry is outermost, then CircuitBreaker, TimeLimiter and Bulkhead, so put the fallback on `@Retry`.
+
+## How it works
+- **Setup**: use `resilience4j-spring-boot3` with `spring-boot-starter-aop`; add Actuator for health and metrics.
+- **Aspect order**: `Retry(CircuitBreaker(RateLimiter(TimeLimiter(Bulkhead(call)))))`. Annotation order in the source has no effect.
+- **Fallback placement**: a fallback on the inner breaker turns failure into success, so Retry never retries.
+- **Timeouts**: `@TimeLimiter` needs an async return type such as `CompletableFuture`. It does not interrupt the underlying work, so also set HTTP client timeouts.
+- **Breaker**: it records each attempt and, once the failure rate crosses the threshold, fails fast with `CallNotPermittedException`. Retry should ignore that exception.
+- **Degradation**: return cached or "unknown" data. Where the work can wait, asynchronous messaging decouples availability.
+
+## Example
+```java
+@Retry(name = "inventory", fallbackMethod = "cached")
+@CircuitBreaker(name = "inventory")
+@TimeLimiter(name = "inventory")
+@Bulkhead(name = "inventory")
+public CompletableFuture<Stock> stock(String sku) {
+    return CompletableFuture.supplyAsync(() -> client.fetch(sku), executor);
+}
+
+private CompletableFuture<Stock> cached(String sku, Throwable cause) {
+    return CompletableFuture.completedFuture(Stock.unknown(sku));
+}
+```
+```yaml
+resilience4j:
+  retry.instances.inventory:
+    max-attempts: 3   # includes the first call
+    wait-duration: 200ms
+    enable-exponential-backoff: true
+    exponential-backoff-multiplier: 2
+    ignore-exceptions:
+      - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+  circuitbreaker.instances.inventory:
+    sliding-window-size: 20
+    minimum-number-of-calls: 10
+    failure-rate-threshold: 50
+    wait-duration-in-open-state: 10s
+  timelimiter.instances.inventory.timeout-duration: 1s
+  bulkhead.instances.inventory.max-concurrent-calls: 20
+```
+If every attempt times out, the caller waits about 3.6 s: three 1 s attempts plus 200 ms and 400 ms of backoff.
+
+## Common mistakes
+- **Self-invocation**: calling `this.stock()` bypasses the Spring proxy, so no pattern applies.
+- **Retrying unsafe writes**: a timed-out payment may have succeeded. Require idempotency.
+- **Retrying at every layer**: three layers with 3 attempts each can produce 27 downstream calls.
+- **Untested configuration**: inject latency and errors (fault injection or chaos testing) and verify that the breaker opens and the fallback works.
+
+## Say it in an interview
+> I use the Resilience4j Spring Boot 3 starter and annotate the method that calls the remote service. A time limiter bounds each attempt, a circuit breaker stops calls to a dependency that keeps failing, a bulkhead limits concurrency, and retry handles transient errors with backoff. The order matters: by default retry wraps the circuit breaker, which wraps the time limiter and bulkhead. So I put the fallback on retry, otherwise an inner fallback hides the failure and nothing gets retried. I only retry idempotent operations, and I don't retry when the breaker is open. Thresholds go in YAML, I watch them through Actuator metrics, and I test by injecting latency and errors. For example, if inventory is down, I return "stock unknown" instead of failing the whole page.
+F: How does a circuit breaker leave the open state? After the wait duration it moves to half-open on the next call, or automatically if configured, and permits a limited number of trial calls. Their failure and slow-call rates decide whether it closes or reopens.
+F: Semaphore bulkhead or thread-pool bulkhead? A semaphore bulkhead, the default, only caps concurrent calls. A thread-pool bulkhead runs calls on a separate bounded pool with a queue and returns a `CompletableFuture`.
+F: How is a rate limiter different from a bulkhead? A rate limiter caps how many calls are permitted per time period, while a bulkhead caps how many are in flight at once.
+---
+Q: What are the resilience pitfalls?
+L: Senior
+H: Retrying non-idempotent writes and retry amplification across layers.
+A:
+## Short answer
+The biggest pitfalls come from resilience tools making an outage worse or hiding it. Retrying non-idempotent writes duplicates side effects, and retries at several layers multiply load on a service that is already struggling. Missing timeouts, badly tuned circuit breakers and misleading fallbacks are the other usual traps, so I bound every call, retry in one place and only where it is safe.
+
+## How it works
+- **Unsafe retries:** a timeout means the outcome is unknown, not that the write failed. Retrying a payment can charge twice unless the server deduplicates on an idempotency key.
+- **Retry amplification:** three layers with 3 attempts each can turn 1 request into 27 calls at the bottom. Retry at one layer and cap it with a retry budget.
+- **Synchronised retries:** clients that fail together retry together. Exponential backoff spreads attempts over time, and jitter stops them lining up.
+- **Missing timeouts:** a slow dependency holds threads and connections until the caller fails too. Virtual threads make waiting cheaper, but connection pools and downstream capacity remain finite.
+- **Circuit breaker tuning:** too sensitive and it trips on noise; too lenient and it never protects. Business errors such as most 4xx responses should not count as failures.
+- **Shared resources:** without bulkheads (separate limits per dependency), one slow service can consume capacity needed by unrelated requests.
+- **Misleading fallbacks:** returning empty or stale data can turn a visible failure into a silent business error. Measure and alert on fallback use.
+
+## Example
+```java
+@Retry(name = "payments", fallbackMethod = "pending")
+@CircuitBreaker(name = "payments")
+public PaymentResult charge(Order order) {
+    return restClient.post().uri("/charges")
+        .header("Idempotency-Key", order.paymentId().toString())
+        .body(order)
+        .retrieve()
+        .body(PaymentResult.class);
+}
+
+private PaymentResult pending(Order order, ResourceAccessException e) {
+    return PaymentResult.pending(order.paymentId());
+}
+```
+The key stays the same across attempts, and the server must honour it. An I/O failure returns "pending", not "failed", for later reconciliation. With Resilience4j's default Spring aspect order, `Retry` wraps `CircuitBreaker`, so configure it to ignore `CallNotPermittedException`. Timeouts must be set on the HTTP client.
+
+## Common mistakes
+- **"Retry every error":** validation and authorisation failures will not fix themselves. Retry only transient ones.
+- **Fallback on the inner annotation:** if the `CircuitBreaker` fallback returns normally, the outer `Retry` sees success and never retries.
+- **Timeouts chosen per call only:** three 2-second attempts take over 6 seconds, even if the caller gave up after 3. Set an end-to-end deadline.
+- **Never testing failure:** without injecting latency and errors, breaker thresholds and fallbacks are only guesses.
+
+## Say it in an interview
+> The main risk is that resilience features can amplify a failure. First, retries: I only retry transient errors, and only if the operation is idempotent, because a timed-out payment may actually have succeeded. Second, I retry at one layer, since three layers with three attempts each can become twenty-seven calls. I add exponential backoff with jitter so clients don't retry in waves. Third, every remote call needs a timeout within an overall deadline, otherwise slow dependencies exhaust threads or connections. I use bulkheads to contain that and a circuit breaker to stop calling something that's clearly unhealthy. Finally, I'm careful with fallbacks. Cached product recommendations may be fine, but pretending a payment succeeded is not. I also monitor retries and fallbacks, so degradation doesn't stay hidden.
+F: What is the thundering herd problem? Many clients or threads act at the same moment, for example retrying after an outage or reloading an expired cache key, and overwhelm the resource. Mitigate it with jitter, request coalescing, staggered expiry and rate limiting.
+F: How do you decide a fallback is acceptable to the business? Agree with the product owner what may be stale, missing or delayed, for how long, and what the user is told. Cached recommendations are usually acceptable, while inventing a payment approval or permission check result usually is not.
+F: In what order should timeout, retry and circuit breaker apply? A common setup is retry outside the circuit breaker with a timeout on each attempt, so the breaker records every attempt. An overall deadline should still bound the whole sequence, including backoff waits.
+---
+Q: What are Kafka topics, partitions and consumer groups?
+L: Senior
+H: Topics split into ordered partitions; a group shares partitions among consumers.
+A:
+## Short answer
+A Kafka **topic** is a named stream of records, split into **partitions**, each an append-only, replicated log. A **consumer group** is a set of consumers that share a topic's partitions, with each partition assigned to one member at a time. Partitions give scale and per-partition ordering, while separate groups let independent applications read the same data.
+
+## How it works
+- **Topic and partitions:** Partitions are spread across brokers, so storage and traffic scale horizontally. Ordering is guaranteed only within a partition, not across the topic.
+- **Keys:** By default, the Java producer hashes the key to choose a partition, so events for one entity stay ordered. Records without a key are spread across partitions. Adding partitions can move a key to a different one.
+- **Offsets and retention:** Each record has an offset within its partition. A group commits the next offset to read, stored in `__consumer_offsets`. Consuming does not delete data; retention or compaction controls removal, so consumers can replay what is still retained.
+- **Consumer groups:** Parallelism is capped by the partition count: with 6 partitions and 8 consumers, at least 2 sit idle. Different groups track their own offsets, so each can receive all messages.
+- **Rebalancing:** When members join, leave or time out, or partitions change, assignments move. Uncommitted records may be processed again by the new owner.
+- **Replication:** Each partition has a leader and followers. The in-sync replicas (ISR) are those sufficiently caught up. Producers write to the leader.
+- **Durability:** A common setup is replication factor 3, `acks=all` and `min.insync.replicas=2`. A write then needs at least two in-sync copies, and is rejected if fewer are available.
+
+## Example
+```java
+@Service
+class OrderEvents {
+    private final KafkaTemplate<String, String> kafka;
+
+    OrderEvents(KafkaTemplate<String, String> kafka) {
+        this.kafka = kafka;
+    }
+
+    void publish(String orderId, String json) {
+        kafka.send("orders", orderId, json); // key = orderId
+    }
+
+    @KafkaListener(topics = "orders", groupId = "billing", concurrency = "3")
+    void bill(String json) { }
+
+    @KafkaListener(topics = "orders", groupId = "shipping")
+    void ship(String json) { }
+}
+```
+If `orders` has 6 partitions, each of the 3 billing consumers typically gets 2. Shipping's single consumer reads all 6, independently of billing.
+
+## Common mistakes
+- **"Kafka orders the whole topic."** Only each partition is ordered. A single partition gives total order but limits a group to one active consumer.
+- **"More consumers always means more throughput."** Consumers beyond the partition count are idle in a consumer group.
+- **"Committed means processed exactly once."** Committing after processing gives at-least-once behavior, so make handlers idempotent. Committing before processing risks loss.
+- **"`acks=all` alone guarantees durability."** If the ISR shrinks to just the leader and `min.insync.replicas=1`, one copy is enough to acknowledge.
+
+## Say it in an interview
+> Kafka is a distributed, append-only log. Data is organised into topics, and each topic is split into partitions spread across brokers. Ordering is only guaranteed inside a partition, so I choose a key such as the order ID to keep one order's events together. Consumers join a group, and each partition goes to one consumer in that group, which means the partition count limits parallelism. A second group, say shipping alongside billing, gets its own offsets and reads everything independently. For durability I'd use three replicas, acks all, and a minimum of two in-sync replicas. The trade-off is that consumers can see duplicates after failures or rebalances, so I make processing idempotent.
+F: How do you choose the number of partitions? Estimate from target throughput divided by measured per-partition producer and consumer throughput, then leave room for growth. More partitions add overhead, and increasing them later can break key-based ordering.
+F: What is consumer lag and what do you do about it? It is the gap between a partition's latest available offset and the group's committed offset. Find the bottleneck, then speed up processing or add consumers up to the partition count, watching for hot partitions caused by skewed keys.
+F: Can more consumers than partitions ever share the work? Not in a traditional consumer group. Share groups (KIP-932, production-ready from Kafka 4.2) allow this with per-record acknowledgement, but do not preserve partition-ordered processing.
+---
+Q: What delivery guarantees does Kafka give?
+L: Senior
+H: At-most-once, at-least-once (typical) and exactly-once with transactions.
+A:
+## Short answer
+Kafka can give at-most-once, at-least-once or exactly-once, depending on how the producer, broker and consumer are configured. In practice, you usually design for at-least-once and make the consumer idempotent. Exactly-once is built in for read-process-write flows that stay inside Kafka, using transactions, and does not automatically cover databases, emails or HTTP calls.
+
+## How it works
+
+| Guarantee | How you get it | Failure result |
+|---|---|---|
+| At-most-once | Commit the offset before processing | A crash can **lose** messages |
+| At-least-once | Process, then commit | A crash causes redelivery, so **duplicates** |
+| Exactly-once | Transactions within Kafka | Output and offsets commit or abort together |
+
+- **Producer acknowledgement:** `acks=0` or giving up on retries can lose records. `acks=all` waits for the in-sync replicas.
+- **Durability:** a common setup is replication factor 3, `min.insync.replicas=2`, `acks=all` and unclean leader election disabled. Otherwise, acknowledged data is more exposed to broker failure.
+- **Idempotent producer:** the broker uses a producer ID and sequence numbers to discard duplicate retries, per partition and producer session. It is enabled by default since Kafka 3.0, unless conflicting settings disable it.
+- **Transactions:** writes to several partitions, plus consumed offsets, become one atomic unit. A stable `transactional.id` lets Kafka fence off an older "zombie" instance.
+- **Consumer isolation:** consumers need `isolation.level=read_committed` to hide aborted records. The default is `read_uncommitted`.
+- **External side effects:** use an idempotent consumer, for example by storing a unique event ID in the same database transaction as the business change.
+
+## Example
+```java
+// transactional.id set; consumer has enable.auto.commit=false
+producer.initTransactions();
+while (running) {
+    var records = consumer.poll(Duration.ofMillis(500));
+    if (records.isEmpty()) continue;
+    producer.beginTransaction();
+    try {
+        var offsets = new HashMap<TopicPartition, OffsetAndMetadata>();
+        for (var r : records) {
+            producer.send(new ProducerRecord<>("payments", r.key(), r.value()));
+            offsets.put(new TopicPartition(r.topic(), r.partition()),
+                        new OffsetAndMetadata(r.offset() + 1));
+        }
+        producer.sendOffsetsToTransaction(offsets, consumer.groupMetadata());
+        producer.commitTransaction();
+    } catch (ProducerFencedException e) {
+        throw e; // fatal: close this producer
+    } catch (KafkaException e) {
+        producer.abortTransaction();
+        throw e; // restart from the last committed offsets
+    }
+}
+```
+Notice that offsets are committed through the **producer**, as the next offset to read. After an abort, you must rewind or restart, or the consumer will skip that batch.
+
+## Common mistakes
+- **"Idempotent producer means exactly-once."** It does not stop consumer reprocessing, or duplicates from your application calling `send` twice.
+- **"Auto-commit is always at-most-once."** A synchronous poll loop is generally at-least-once. Handing records to another thread can commit unfinished work and lose it.
+- **"Kafka transactions cover my database."** They do not. Consider an idempotent consumer, or a transactional outbox when publishing database changes.
+- **"A failed record is retried forever."** Spring Kafka's `DefaultErrorHandler` by default makes 10 attempts, then logs and skips the record. Configure a dead-letter recoverer if it matters.
+
+## Say it in an interview
+> Kafka supports three delivery guarantees. At-most-once means I commit the offset before processing, so a crash can lose a message. At-least-once means I process first and then commit, so nothing is skipped on a crash, but I may see it again. That's my usual choice, with `acks=all`, proper replication and an idempotent consumer. Exactly-once uses an idempotent producer and transactions, so output records and consumed offsets are committed atomically, and downstream consumers read only committed data. The limit is that this applies inside Kafka. If I'm charging a card or updating a database, I still need deduplication, such as a unique event ID or an idempotency key supported by the payment provider.
+F: Why can duplicates occur even when processing succeeds? The consumer may crash, or lose its partition in a rebalance, after processing but before committing the offset, so the next owner reads the record again.
+F: Does exactly-once guarantee ordering across a topic? No. Kafka orders records only within a partition, so related records should normally share a key and the partition count should be considered carefully.
+F: How would you make a database consumer idempotent? Insert the event ID into a table with a unique constraint in the same transaction as the business update, and skip the update if the ID already exists.
+---
+Q: How do you build an idempotent consumer?
+L: Senior
+H: Dedupe by message id or business key in the same transaction as the side effect.
+A:
+## Short answer
+Assume every message can be delivered more than once, and make a repeat have no extra effect. Either make the operation naturally idempotent (such as an upsert by business key), or record a unique message ID in the same database transaction as the side effect and skip the message if that ID already exists.
+
+## How it works
+- **Why duplicates happen**: with at-least-once delivery, a consumer can commit its database work and crash before acknowledging the message (in Kafka, committing the offset). The broker then delivers it again. Producer retries and replays can also create duplicates.
+- **Stable key**: use an event ID assigned once by the producer, or a business key such as `paymentId`. An ID generated by the consumer is useless. A Kafka offset identifies a record's position, so it misses the same event published twice.
+- **Atomic claim**: insert the ID under a unique constraint, in the same local transaction as the business change. Both commit or both roll back.
+- **No check-then-act**: `SELECT` followed by `INSERT` lets two consumers both pass the check. Let the constraint decide.
+- **Natural idempotency**: "set status to PAID" or an upsert can safely repeat, whereas "add 50 to balance" cannot. If messages can arrive out of order, also compare a version so older data does not overwrite newer data.
+- **External side effects**: a database transaction cannot undo an email or an HTTP charge. Send an idempotency key if the provider supports it. To publish follow-up messages, use a transactional outbox, whose relay can itself send duplicates.
+- **Retention**: keep processed IDs longer than the longest possible redelivery or replay window, then purge them.
+
+## Example
+PostgreSQL with Spring Boot 3:
+
+```sql
+CREATE TABLE processed_message (
+  consumer   varchar(100),
+  message_id uuid,
+  PRIMARY KEY (consumer, message_id)
+);
+```
+
+```java
+@KafkaListener(topics = "payments", groupId = "wallet")
+@Transactional
+public void handle(PaymentReceived event) {
+    int claimed = jdbc.update("""
+        INSERT INTO processed_message (consumer, message_id)
+        VALUES (?, ?) ON CONFLICT DO NOTHING
+        """, "wallet", event.eventId());
+    if (claimed == 0) return; // duplicate
+
+    jdbc.update("UPDATE account SET balance = balance + ? WHERE id = ?",
+        event.amount(), event.accountId());
+}
+```
+
+If the update throws, the claim rolls back too, so a retry can process the event. The consumer name lets different services, or handlers sharing a database, each process the same event once.
+
+## Common mistakes
+- **"Kafka exactly-once solves it"**: Kafka transactions cover Kafka reads, writes and offsets. They do not atomically include your database or external APIs.
+- **Marking before processing in a separate transaction**: a crash in between makes the retry skip work that never happened.
+- **Marking after processing in a separate transaction**: a crash in between applies the work twice.
+- **In-memory set of IDs**: it is lost on restart and not shared between instances.
+
+## Say it in an interview
+> An idempotent consumer is one where processing the same message twice has the same effect as processing it once. I need it because at-least-once delivery means a consumer can finish its work, crash before acknowledging, and receive the message again. First, I check whether the operation is naturally idempotent, like an upsert or setting a status. If it isn't, like adding money to a balance, I take a stable event ID from the producer and insert it into a processed-messages table with a unique constraint, in the same transaction as the balance update. If the insert finds a duplicate, I skip. If the update fails, both roll back and the retry works. For external calls, a database transaction isn't enough, so I pass an idempotency key to the provider.
+F: What happens if two instances process the same message concurrently? In PostgreSQL, the second `INSERT ... ON CONFLICT DO NOTHING` waits for the first transaction. At the default Read Committed level, it then skips if the first committed, or inserts if the first rolled back.
+F: Can Redis `SET NX` with a TTL be used for deduplication? It can filter duplicates, but it is not atomic with your database transaction, so a crash can leave a key for unfinished work. For critical effects, keep the guarantee in the database that holds the business data.
+F: Does Kafka's idempotent producer make the consumer idempotent? No. It prevents duplicate log writes caused by the producer's internal retries, but not consumer redelivery or the application sending the same event again.
+---
+Q: How do you handle Kafka consumer failures?
+L: Senior
+H: Retry with backoff, dead-letter topics, careful rebalances and lag monitoring.
+A:
+## Short answer
+First I classify the failure: transient errors get retries with backoff, while poison messages go to a **dead-letter topic (DLT)** so they don't block the partition. I commit offsets only after successful processing and make the handler idempotent, because redelivery will happen. I also plan for crashes and rebalances, and monitor consumer lag and the DLT.
+
+## How it works
+- **Commit after processing:** this gives at-least-once delivery. A crash before the commit causes a replay, so deduplicate by event ID or use an upsert.
+- **Blocking retries:** Spring Kafka's `DefaultErrorHandler` redelivers the failed record. Order is preserved, but the partition waits. By default it makes 10 attempts with no delay, then logs and skips the record.
+- **Non-blocking retries:** `@RetryableTopic` moves failures to retry topics so later records can proceed, at the cost of ordering.
+- **Poison messages:** validation errors won't fix themselves, so send them straight to the DLT. Use `ErrorHandlingDeserializer` so bad bytes reach the error handler instead of failing repeatedly in `poll()`.
+- **Liveness:** exceeding `max.poll.interval.ms` (default 5 minutes) between polls removes the consumer from the group. Large messages or slow processing can cause this. Lower `max.poll.records` or speed up the work.
+- **Rebalances:** commit completed offsets before partitions are revoked. Spring's listener container handles much of this. Cooperative rebalancing reduces disruption.
+- **Observability:** alert on consumer lag, DLT traffic and rebalance frequency. The DLT needs an owner and a replay procedure.
+
+## Example
+```java
+@Bean
+DefaultErrorHandler errorHandler(KafkaTemplate<Object, Object> template) {
+    var recoverer = new DeadLetterPublishingRecoverer(template,
+        (rec, ex) -> new TopicPartition(rec.topic() + ".DLT", -1));
+
+    var backOff = new ExponentialBackOffWithMaxRetries(3);
+    backOff.setInitialInterval(1_000);
+    backOff.setMultiplier(2.0);
+
+    var handler = new DefaultErrorHandler(recoverer, backOff);
+    handler.addNotRetryableExceptions(IllegalArgumentException.class);
+    return handler;
+}
+```
+A retryable failure gets 4 attempts, with delays of 1, 2 and 4 seconds. `IllegalArgumentException` goes to the DLT immediately. Partition `-1` lets the producer choose the DLT partition.
+
+## Common mistakes
+- **"Kafka retries or dead-letters for me":** the plain consumer client has no built-in DLT for failed processing. Your code or framework provides it.
+- **Catching and only logging exceptions:** the listener appears successful, the offset advances and the event is effectively lost.
+- **"Exactly-once covers my database":** Kafka transactions cover Kafka reads and writes, not external side effects.
+- **Adding partitions casually:** key-to-partition mapping can change, which can break per-key ordering across old and new records.
+
+## Say it in an interview
+> I start by asking whether the failure is temporary or permanent. For something like a database timeout, I retry with exponential backoff. For an invalid message, I send it to a dead-letter topic with the error details, so it doesn't block everything behind it. I commit offsets after processing, which means a message can be delivered twice, so I make the consumer idempotent, for example with a unique event ID in the database. The main trade-off is ordering: blocking retries keep it but stall the partition, while retry topics keep traffic moving but can reorder events. I also keep processing within the poll interval to avoid rebalances, and I alert on consumer lag and dead-letter traffic.
+F: How does Kafka differ from RabbitMQ? Kafka is a partitioned, retained log where consumers track offsets and can replay. RabbitMQ classic and quorum queues route messages through exchanges and remove them once acknowledged, although RabbitMQ Streams also support replay.
+F: How would you guarantee ordering for one customer's events? Use the customer ID as the key so events go to the same partition, enable producer idempotence, and process that partition sequentially. Avoid non-blocking retries and plan carefully before changing the partition count.
+F: What happens if publishing to the dead-letter topic fails? With `DeadLetterPublishingRecoverer` in current Spring Kafka, a detected publish failure makes recovery fail, so the record is redelivered rather than skipped. Alert on this, because the partition can stall until publishing works.
+---
+Q: Why avoid distributed transactions across microservices?
+L: Senior
+H: Each service owns its data and two-phase commit is slow and couples availability.
+A:
+## Short answer
+A distributed transaction such as two-phase commit (2PC) makes several services commit together, but participants hold locks while they wait, and one slow or failed party can stall the rest. It also needs every resource to support the protocol, which HTTP APIs and many brokers don't. Each service usually owns its database, so we commit locally and coordinate with a **saga**, accepting eventual consistency.
+
+## How it works
+- **Two phases:** a coordinator first asks everyone to *prepare*, then tells them to commit or abort. A participant that voted yes can't safely decide on its own.
+- **Blocking:** if the coordinator fails between the phases, prepared participants stay in doubt and keep locks until recovery.
+- **Availability and latency:** every participant must be reachable to commit, so failure probabilities compound. Extra round trips lengthen lock time and reduce throughput.
+- **Coupling and support:** 2PC (for example XA through JTA) ties services to a shared transaction protocol. Kafka has its own transactions but is not an XA resource.
+- **Saga:** a sequence of local ACID transactions. If a step fails, earlier steps are undone by *compensations*, coordinated by an orchestrator or by events (choreography).
+- **No isolation:** other requests can see intermediate state. Use statuses such as `PENDING` (a semantic lock), version checks, or put the hardest-to-undo step late.
+- **Reliable messaging:** saving to the database and publishing a message are two separate writes. A **transactional outbox** stores both in one local transaction, and a relay publishes later. Delivery can repeat, so consumers must be idempotent.
+
+## Example
+Order placement across three services:
+
+| Step | Local transaction | Compensation |
+|---|---|---|
+| 1. Order | create order as `PENDING` | mark `CANCELLED` |
+| 2. Inventory | reserve 2 items | release the 2 items |
+| 3. Payment | charge $50 | refund $50 |
+| 4. Order | mark `CONFIRMED` | none needed |
+
+If the charge is declined at step 3, the saga releases the stock and cancels the order. No database lock is held between steps, and each command carries an ID so a retry doesn't reserve or charge twice.
+
+## Common mistakes
+- **"Compensation is a rollback."** The original commit already happened and may have been seen. A refund is a new business action, and a sent email can't be unsent.
+- **Assuming compensations always succeed.** They can fail too, so they need retries, idempotency and an alert for manual repair.
+- **Treating a timeout as failure.** The payment may have succeeded. Query its status or retry with the same idempotency key.
+- **Putting `@Transactional` around remote calls.** It only covers the local transaction manager's resources, not the other service's database, and holds a connection while waiting.
+- **Using sagas everywhere.** If two pieces of data must always change atomically, they may belong in the same service.
+
+## Say it in an interview
+> I avoid distributed transactions mainly because they couple services at runtime. With two-phase commit, everyone prepares and holds locks until the coordinator decides. If something is slow or the coordinator crashes, the others can be stuck, so availability and throughput suffer. Many things, like REST APIs or Kafka, can't join an XA transaction anyway. Instead I use a saga: each service commits locally, and if a later step fails, we run compensating actions. For an order, if payment is declined, we release the stock and cancel the order. The trade-off is eventual consistency with no isolation, so I use pending states, idempotent handlers and an outbox. And if data really needs strict atomicity, I'd reconsider the service boundary.
+F: Orchestration or choreography? Orchestration puts the flow and state in one coordinator, which suits longer or branching workflows. Choreography has services react to events, which is simple for a few steps but harder to trace as it grows.
+F: What problem does the outbox pattern solve? It prevents a database change being committed without its message, or the reverse, by writing both in one local transaction. A relay then publishes at least once, so consumers must deduplicate.
+F: When is 2PC still reasonable? When there are few XA-capable resources under one team's control, transactions are short, and strict atomicity is worth the blocking and operational cost.
+---
+Q: What is the saga pattern?
+L: Senior
+H: A sequence of local transactions with compensating actions when a step fails.
+A:
+## Short answer
+A saga splits one business transaction that spans several services into a sequence of **local transactions**, each committing in its own database and triggering the next step. If a step fails, the saga runs **compensating transactions** that semantically undo the steps already completed. It gives eventual consistency without a distributed ACID transaction.
+
+## How it works
+- **Why it exists:** with a database per service, one `@Transactional` method cannot atomically cover them all. Two-phase commit needs every participant to support it and can hold locks while waiting for the coordinator.
+- **Compensation:** a new business action, not a rollback. The original commit was already visible, so you issue a refund or release a reservation.
+- **Orchestration:** a central coordinator sends commands and tracks state. The flow is easy to follow and monitor, but the coordinator can accumulate too much business logic.
+- **Choreography:** services react to each other's events. It suits short flows, but the process becomes hard to trace and can develop cyclic dependencies as it grows.
+- **Step types:** *compensatable* steps can be undone; the *pivot* is the point of no return; *retriable* steps after it must eventually succeed.
+- **Reliable messaging:** saving data and publishing a message separately can lose one of them. A **transactional outbox** writes both in one local transaction and publishes afterwards.
+- **Idempotency:** delivery is typically at-least-once, so duplicate commands must not charge or refund twice.
+- **No isolation:** others can see intermediate states. Countermeasures include a `PENDING` status (semantic lock), version checks and rereading data before updating it.
+
+## Example
+Placing an order:
+
+1. Order service creates the order as `PENDING`.
+2. Payment service charges the card.
+3. Inventory service reserves stock.
+4. The order becomes `CONFIRMED`. If stock fails, payment is **refunded** and the order is `CANCELLED`.
+
+An orchestrator for this flow (Java 21):
+
+```java
+sealed interface Event {}
+record OrderCreated(long id) implements Event {}
+record PaymentCharged(long id) implements Event {}
+record StockReserved(long id) implements Event {}
+record StockRejected(long id) implements Event {}
+record PaymentRefunded(long id) implements Event {}
+
+String nextCommand(Event event) {
+    return switch (event) {
+        case OrderCreated e -> "ChargePayment";
+        case PaymentCharged e -> "ReserveStock";
+        case StockReserved e -> "ConfirmOrder";
+        case StockRejected e -> "RefundPayment";
+        case PaymentRefunded e -> "CancelOrder";
+    };
+}
+```
+
+This shows only the routing. A real orchestrator also persists saga state, handles a declined payment (cancel the order) and deals with timeouts.
+
+## Common mistakes
+- **"A saga is a distributed rollback."** Committed data stays committed until a compensation changes it, and some effects, such as a sent email, cannot be undone.
+- **Assuming compensations always succeed.** They can fail, so they need retries, idempotency, alerts and sometimes manual repair.
+- **Treating a timeout as failure.** The payment may have succeeded, so query its status or retry with the same idempotency key.
+- **Keeping saga state only in memory.** A crash leaves orders stuck in `PENDING`.
+- **Using a saga where one local transaction would do.** It adds failure states and operational cost.
+
+## Say it in an interview
+> A saga is how I handle a business transaction across several services that each own their database. Instead of one distributed transaction, I run a series of local transactions, and if one fails, I run compensations for the earlier ones. For an order, I create it as pending, charge the card, then reserve stock. If there's no stock, I refund the payment and cancel the order. I can coordinate this with choreography, where services react to events, or orchestration, where one component drives the steps. I usually prefer orchestration for longer flows because the state is visible. The trade-off is that there's no isolation and consistency is only eventual, so I need idempotent handlers, an outbox for reliable publishing, and monitoring for stuck sagas.
+F: How does a saga differ from two-phase commit? Two-phase commit coordinates one atomic commit across participants, which may hold locks while waiting. A saga commits each step immediately and compensates later, so intermediate states are visible.
+F: When would you choose orchestration over choreography? Choose orchestration when the flow has many steps, branches or timeouts and needs a visible state. Choreography works well for a few loosely coupled steps.
+F: What happens if a compensating transaction fails? Retry it with backoff, keeping it idempotent. If it still fails, record the saga as needing intervention, alert someone and reconcile manually.
+---
+Q: Choreography or orchestration for sagas?
+L: Senior
+H: Events between services are simple but opaque; an orchestrator makes the flow explicit.
+A:
+## Short answer
+Use **choreography** for short, stable flows with few participants, where each service simply reacts to the previous event. Use **orchestration** when the flow has many steps, branches, timeouts or compensations, because one component then owns the process state. My usual default for a business-critical flow such as order and payment is orchestration.
+
+## How it works
+A saga is a sequence of local transactions. If a step fails, there is no global rollback, so earlier committed steps are undone by **compensating actions** or the failed step is retried until it succeeds.
+
+| Aspect | Choreography | Orchestration |
+|---|---|---|
+| Control | Services react to each other's events | A coordinator calls steps and compensations |
+| Coupling | No central caller, but dependencies on event contracts | Coordinator knows every participant |
+| Visibility | Flow is spread across services and hard to see as it grows | Flow and current state are in one place |
+| Main risk | Hidden cycles and difficult debugging | Too much business logic in the coordinator |
+| Typical tools | Kafka or RabbitMQ events | State machine, Temporal, Camunda |
+
+- **Reliable messaging:** both styles must update the database and send a message without losing either, commonly with a transactional outbox.
+- **Idempotency:** messages and retries can be duplicated, so steps and compensations must be safe to repeat.
+- **No isolation:** other requests can see intermediate state. Use statuses such as `PENDING` as a semantic lock.
+- **Pivot step:** the point of no return. Steps before it are compensatable; steps after it should be retried until they succeed.
+
+## Example
+An orchestrated order flow, showing only the control logic:
+
+```java
+void placeOrder(String orderId) {
+    Deque<Runnable> undo = new ArrayDeque<>();
+    try {
+        undo.push(() -> inventory.release(orderId));
+        inventory.reserve(orderId);
+        undo.push(() -> payment.refund(orderId));
+        payment.charge(orderId);
+        shipping.schedule(orderId);
+    } catch (RuntimeException e) {
+        undo.forEach(Runnable::run); // newest first
+        throw e;
+    }
+}
+```
+
+Each compensation is registered before its call, because a timed-out call may still have succeeded, so undoing a step that never happened must be harmless. This in-memory version loses its progress on a crash; production code needs persisted saga state or a durable engine such as Temporal.
+
+## Common mistakes
+- **"Compensation is a rollback."** The original transaction already committed. A refund is a new business action, and a sent email cannot be unsent.
+- **"Choreography means no coupling."** Services still depend on event schemas and on each other's behaviour.
+- **Assuming compensations always succeed.** They can fail too, so they need retries, alerting and a manual repair path.
+- **Ignoring missing events.** Without timeouts and monitoring, a saga can stay `PENDING` indefinitely.
+
+## Say it in an interview
+> A saga splits a distributed business transaction into local transactions, with compensations for failures. In choreography, each service listens for events and publishes the next one. It works well for two or three simple steps, but as the flow grows it gets hard to see where an order is stuck. In orchestration, a coordinator tells each service what to do and tracks the state, using a state machine or a tool like Temporal or Camunda. For order, inventory, payment and shipping, I'd choose orchestration because timeouts and compensations are explicit. The trade-off is another component to run, and I'd keep domain rules inside the services. Either way, I need idempotent handlers and reliable publishing, typically through an outbox.
+F: Why not use two-phase commit instead of a saga? 2PC gives atomic commit but holds locks while participants wait and can block if the coordinator fails. It also needs every resource to support it, which many brokers and HTTP APIs do not.
+F: What does the transactional outbox solve? It writes the business change and the outgoing message in the same local database transaction, and a relay publishes the message afterwards. Delivery is at least once, so consumers must handle duplicates.
+F: Can you mix choreography and orchestration? Yes. You can orchestrate the critical core flow and let side effects such as notifications or analytics react to its events.
+---
+Q: How do you make sagas reliable?
+L: Senior
+H: Use the transactional outbox, idempotent consumers and retryable compensations.
+A:
+## Short answer
+Make every step **durable and safe to repeat**: commit the state change and outgoing message atomically (transactional outbox), make consumers and compensations idempotent, and persist saga progress so it can resume after a crash. Add timeouts, retries and dead-letter handling for stuck flows. Sagas give eventual consistency without isolation, so business states must be designed for that.
+
+## How it works
+- **Transactional outbox:** Writing to the database and then to the broker is a dual write, and a crash between them loses one side. Instead, save the business change and an outbox row in one local transaction. A relay (polling or CDC, such as Debezium) publishes it.
+- **Idempotent consumers:** The relay can publish, crash before marking the row as sent, and publish again. Assume at-least-once delivery and record processed message IDs in the same transaction as the business change.
+- **Durable progress:** An orchestrator stores each saga's state and next step, so it can resume after a restart. With choreography, that state is spread across services, which makes stuck sagas harder to find.
+- **Retries and timeouts:** Retry transient failures with backoff. A business rejection, such as insufficient funds, triggers compensation. A timeout does **not** prove the step failed, so compensation must cope with a late or missing forward action.
+- **Reliable compensations:** They are new transactions that semantically undo work, not database rollbacks. They must be idempotent and retried until they succeed, with alerts and manual repair when they cannot.
+- **Step ordering:** Put compensatable steps first, then the **pivot** (the point of no return), then steps that are retried until they complete. Irreversible actions, such as sending an email, belong after the pivot.
+- **Isolation countermeasures:** Other requests can see intermediate data. Use semantic locks (`PENDING`), version checks, commutative updates or rereading values before changing them.
+- **Observability:** Carry a saga ID through messages and logs, and monitor saga age, outbox lag and the dead-letter queue.
+
+## Example
+A payment consumer using Spring and PostgreSQL:
+
+```java
+@Transactional
+public void onOrderCreated(UUID messageId, UUID orderId, long amount) {
+    int inserted = jdbc.update(
+        "INSERT INTO processed_message(id) VALUES (?) ON CONFLICT DO NOTHING",
+        messageId);
+    if (inserted == 0) return; // duplicate delivery
+
+    jdbc.update("INSERT INTO payment(order_id, amount) VALUES (?, ?)",
+        orderId, amount);
+    jdbc.update("INSERT INTO outbox(id, order_id, type) VALUES (?, ?, ?)",
+        UUID.randomUUID(), orderId, "PaymentCompleted");
+}
+```
+
+The deduplication record, payment and outgoing event commit or roll back together. `processed_message.id` must be unique. An external payment gateway call is not covered by this transaction and needs its own idempotency key.
+
+## Common mistakes
+- **Publishing directly after saving:** `@Transactional` on a database method does not make the database and broker atomic.
+- **Relying on "exactly once":** Kafka transactions cover Kafka reads and writes, not your database updates or external API calls.
+- **Treating compensation as rollback:** Others may already have seen or acted on the data.
+- **Assuming everything can be undone:** A sent email cannot be unsent; you can only send a correction.
+
+## Say it in an interview
+> A saga is a sequence of local transactions, with compensations if a later step fails. To make it reliable, I assume services can crash and messages can arrive twice. I use a transactional outbox, so the state change and the event are committed together, and idempotent consumers that record message IDs in that same transaction. I persist saga progress, add timeouts and retries with backoff, and make compensations safe to repeat. Since there is no isolation, I expose states like pending and use version checks. For example, an order stays pending until payment and stock are confirmed. I put irreversible actions late, and I monitor stuck sagas and dead letters so someone can repair what automation cannot.
+F: What is the dual-write problem? It is updating two systems, such as a database and a broker, without an atomic transaction across them. If one write succeeds and the other fails, they become inconsistent.
+F: Does the outbox pattern guarantee exactly-once delivery? No. The relay may publish the same event more than once, so consumers still need to be idempotent.
+F: When would you choose orchestration over choreography? Choose orchestration for flows with many steps, branches or timeouts, because one component tracks progress. Choreography suits short, simple flows, but dependencies become harder to follow as they grow.

@@ -1,0 +1,453 @@
+Q: TCP or UDP: what is the difference?
+L: Mid
+H: TCP is reliable and ordered; UDP is connectionless and fast.
+A:
+## Short answer
+TCP is a connection-oriented transport protocol that delivers a reliable, ordered byte stream with flow and congestion control. UDP is connectionless and sends independent datagrams with no guarantee of delivery, ordering or duplicate protection. Use TCP when every byte must arrive correctly, and UDP when low latency matters more than completeness or when the application (or a protocol like QUIC) handles reliability itself.
+
+## How it works
+
+| Aspect | TCP | UDP |
+|---|---|---|
+| Setup | Three-way handshake (SYN, SYN-ACK, ACK) | None, just send |
+| Data model | Byte stream, no message boundaries | Datagrams, boundaries preserved |
+| Reliability | ACKs and retransmission | None; lost packets stay lost |
+| Ordering | Sequence numbers restore order | May arrive out of order or duplicated |
+| Flow and congestion control | Receive window and congestion window | None built in |
+| Header | 20 to 60 bytes | 8 bytes |
+| Delivery modes | Unicast only | Unicast, broadcast, multicast |
+| Typical use | HTTP/1.1, HTTP/2, database drivers, SSH | DNS, VoIP, live media, games, QUIC (HTTP/3) |
+
+- **Head-of-line blocking:** TCP delivers bytes in order, so one lost segment holds back everything after it until it is retransmitted. This hurts HTTP/2, where many streams share one connection.
+- **QUIC:** runs over UDP and adds encryption (TLS 1.3), reliability, congestion control and independent streams. Loss on one stream does not stall the others.
+- **Integrity:** both carry a checksum (optional for UDP over IPv4, normally mandatory over IPv6). A checksum detects corruption but does not provide security.
+
+## Example
+```java
+// server and client are in the same method; uses java.net and java.io
+try (var server = new ServerSocket(0);
+     var client = new Socket("localhost", server.getLocalPort());
+     var accepted = server.accept()) {
+    client.getOutputStream().write("AB".getBytes());
+    client.getOutputStream().write("CD".getBytes());
+    client.shutdownOutput();
+    System.out.println(new String(accepted.getInputStream().readAllBytes())); // ABCD
+}
+
+try (var receiver = new DatagramSocket(0);
+     var sender = new DatagramSocket()) {
+    var to = new InetSocketAddress("localhost", receiver.getLocalPort());
+    sender.send(new DatagramPacket("AB".getBytes(), 2, to));
+    sender.send(new DatagramPacket("CD".getBytes(), 2, to));
+    var packet = new DatagramPacket(new byte[1024], 1024);
+    receiver.setSoTimeout(1000); // a lost datagram would otherwise block forever
+    receiver.receive(packet);
+    System.out.println(new String(packet.getData(), 0, packet.getLength())); // usually AB
+}
+```
+TCP merges the two writes into one stream, so you need your own framing (length prefix or delimiter). UDP keeps each send as a separate message, but it can be lost.
+
+## Common mistakes
+- **"One `write` equals one `read` in TCP":** a read may return part of a message or several messages together.
+- **"TCP guarantees the data was processed":** an ACK only means the peer's TCP stack received it. You still need application-level responses, timeouts and idempotent retries.
+- **"UDP is always faster":** it has less overhead, but adding reliability yourself can easily perform worse than TCP.
+- **"TCP never loses data":** a connection can reset or time out, leaving you unsure what arrived.
+- **"Large datagrams are fine":** datagrams above the path MTU get fragmented or dropped, and losing one fragment loses the whole datagram.
+
+## Say it in an interview
+> Both are transport-layer protocols on top of IP. TCP is connection-oriented: it does a three-way handshake, then gives me a reliable, ordered byte stream, using sequence numbers, acknowledgements and retransmissions, plus flow control to protect the receiver and congestion control to protect the network. UDP just sends independent datagrams. There's no handshake, no ordering and no delivery guarantee, but the header is only eight bytes and nothing waits for a retransmission. So I'd pick TCP for HTTP APIs or database connections, and UDP for DNS or voice calls, where a late packet is often useless. The trade-off isn't always binary: HTTP/3 uses QUIC, which runs over UDP and builds reliability on top, mainly to avoid TCP's head-of-line blocking and to set up connections faster.
+F: Why does TCP use a three-way handshake instead of two messages? Each side must send its initial sequence number and have it acknowledged; the server's SYN and ACK are combined into one message. It also helps reject stale connection attempts from delayed SYNs.
+F: What is the difference between flow control and congestion control? Flow control stops the sender overwhelming the receiver, using the advertised receive window. Congestion control stops it overwhelming the network, using a congestion window adjusted from signals such as loss, delay or ECN.
+F: What is TIME_WAIT and why does it exist? It is the state usually entered by the side that closes first, held for twice the maximum segment lifetime. It allows the final ACK to be resent and stops delayed segments from corrupting a new connection with the same address and port pair.
+---
+Q: HTTP/1.1 vs HTTP/2 vs HTTP/3?
+L: Mid
+H: HTTP/2 multiplexes over TCP; HTTP/3 uses QUIC over UDP to avoid head-of-line blocking.
+A:
+## Short answer
+All three share the same HTTP semantics (methods, status codes, headers) and differ in how messages travel. HTTP/1.1 is text-based with one request in flight per connection, HTTP/2 multiplexes many binary streams over one TCP connection, and HTTP/3 does the same over QUIC on UDP, so a lost packet no longer stalls unrelated streams.
+
+## How it works
+- **HTTP/1.1:** Text headers and persistent (keep-alive) connections by default. A slow response blocks those behind it (head-of-line blocking). Pipelining exists but responses must return in order, so browsers don't use it and instead open about six connections per host.
+- **HTTP/2 multiplexing:** Requests become streams split into binary frames that interleave on one TCP connection. This removes HTTP-level blocking and the need for tricks such as domain sharding.
+- **Header compression:** Headers repeat on every request, so HTTP/2 compresses them with HPACK. HTTP/3 uses QPACK, designed to cope with streams arriving out of order. Server push is largely abandoned (Chrome disabled it by default).
+- **TCP head-of-line blocking:** TCP delivers one ordered byte stream and knows nothing about HTTP/2 streams. One lost packet therefore stalls every stream until retransmission.
+- **QUIC:** HTTP/3 runs on QUIC, which provides reliability, congestion control and independently ordered streams over UDP. Loss delays only the streams whose data was lost.
+- **Faster setup:** TCP plus TLS 1.3 normally takes 2 round trips before the request is sent. QUIC combines transport and TLS 1.3 in 1, and resumption can use 0-RTT. 0-RTT data can be replayed, so limit it to safe requests.
+- **Connection migration:** QUIC identifies connections by connection IDs rather than only IP and port, so they can survive a switch from Wi-Fi to mobile data.
+- **Negotiation:** HTTP/2 over TLS is selected with ALPN. HTTP/3 is advertised through `Alt-Svc` or HTTPS DNS records, with fallback to TCP if UDP is blocked.
+
+## Example
+```java
+var client = HttpClient.newBuilder()
+        .version(HttpClient.Version.HTTP_2)
+        .build();
+var request = HttpRequest.newBuilder(URI.create("https://example.com")).build();
+var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+System.out.println(response.version());
+```
+`HTTP_2` is a preference: the client falls back to HTTP/1.1 if needed. Java 21's `HttpClient` has no HTTP/3 support (it arrives in JDK 26). In Spring Boot 3, enable HTTP/2 with `server.http2.enabled=true`.
+
+## Common mistakes
+- **"HTTP/2 eliminates head-of-line blocking":** only at the HTTP level. On lossy networks, one HTTP/2 connection can perform worse than several HTTP/1.1 connections.
+- **"HTTP/3 is unreliable because it uses UDP":** QUIC adds retransmission, ordering per stream, flow control and congestion control.
+- **"Multiplexing means unlimited concurrency":** servers cap concurrent streams, and your database pool is still a limit.
+- **"HTTP/3 is always faster":** the gain is clearest with high latency, packet loss or changing networks, and may be negligible inside a data centre.
+
+## Say it in an interview
+> The semantics are the same in all three; what changes is the transport. HTTP/1.1 handles one request at a time per connection, so browsers open several connections. HTTP/2 introduces binary framing, header compression and multiplexing, so many requests share one TCP connection. The catch is that TCP sees a single ordered byte stream, so one lost packet stalls all of them. HTTP/3 solves that by running on QUIC over UDP, where each stream is ordered independently. QUIC also has TLS 1.3 built in, so connections start faster, and they can survive a network change. In a typical Spring Boot system, I'd terminate HTTP/3 at the CDN or load balancer and use HTTP/1.1 or HTTP/2 behind it, depending on needs; gRPC, for instance, normally requires HTTP/2.
+F: Why was QUIC built on UDP instead of as a new transport protocol or a change to TCP? Middleboxes often drop unknown protocols or interfere with TCP changes, and TCP lives in OS kernels that upgrade slowly. UDP passes through existing networks more readily and lets QUIC evolve in user space.
+F: What is the risk of 0-RTT? An attacker can capture and replay the early data, so it should carry only safe requests; a server can reject a risky one with `425 Too Early`.
+F: Do you still need connection pooling with HTTP/2? Yes, clients should reuse connections, but far fewer are needed. More than one can still help when the server's stream limit or TCP throughput becomes the bottleneck.
+---
+Q: What practical effects and HTTP basics should you know?
+L: Mid
+H: Fewer bundling hacks with HTTP/2, status classes, idempotent methods, keep-alive.
+A:
+## Short answer
+Know the status classes, which methods are safe or idempotent, and why connection reuse matters. HTTP/2 multiplexes many requests over one TCP connection, and HTTP/3 runs over QUIC on UDP. In practice this changes frontend optimisation, gRPC support and proxy configuration, and the protocol the client uses may differ from the one your app receives.
+
+## How it works
+- **Status classes:** 1xx informational, 2xx success, 3xx redirection, 4xx client error, 5xx server error. The class guides the reaction: repeating an unchanged 400 won't help, while 429 or 503 may be retried with backoff, honouring `Retry-After` if present.
+- **Safe and idempotent:** GET, HEAD, OPTIONS and TRACE are safe (read-only by intent). Those plus PUT and DELETE are idempotent: repeating them has the same intended effect on the server, though responses may differ. POST and PATCH are not guaranteed to be, which matters for retries.
+- **Connection reuse:** HTTP/1.1 keeps connections alive by default. Reusing them through a pool avoids repeated TCP and TLS handshakes.
+- **HTTP/2 multiplexing:** concurrent streams share one connection, so domain sharding is usually counterproductive and aggressive bundling matters less. Bundling can still help compression and reduce request overhead.
+- **HTTP/3 and QUIC:** QUIC implements reliability, ordering per stream and congestion control on top of UDP, with TLS 1.3 built in. A lost packet need not stall unrelated streams, unlike HTTP/2 over TCP.
+- **Proxies:** a reverse proxy often terminates HTTP/2 or HTTP/3 and speaks HTTP/1.1 to the app. That is fine for ordinary REST, but **gRPC needs HTTP/2**, including on the proxy-to-backend hop unless the proxy translates the protocol (for example gRPC-Web).
+
+## Example
+```java
+// Inside a method that throws IOException, InterruptedException
+var client = HttpClient.newBuilder()          // create once and reuse
+        .version(HttpClient.Version.HTTP_2)
+        .connectTimeout(Duration.ofSeconds(2))
+        .build();
+
+var request = HttpRequest.newBuilder(URI.create("https://api.example.com/orders/42"))
+        .timeout(Duration.ofSeconds(3))
+        .GET()
+        .build();
+
+var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+System.out.println(response.version() + " " + response.statusCode());
+```
+Notice that HTTP/2 is a preference: the client falls back to HTTP/1.1 if the server doesn't support it. Java 21's `HttpClient` supports HTTP/1.1 and HTTP/2, not HTTP/3. In Spring Boot 3, inbound HTTP/2 is enabled with `server.http2.enabled=true`.
+
+## Common mistakes
+- **"UDP means HTTP/3 is unreliable":** QUIC retransmits lost data itself.
+- **"HTTP/2 removes head-of-line blocking":** it removes HTTP/1.1's request-level blocking, but TCP packet loss still stalls all streams.
+- **Retrying any failed call:** a timed-out POST may already have succeeded. Use an idempotency key or another deduplication mechanism.
+- **A new client per request:** this loses connection pooling and adds handshake cost.
+- **Assuming HTTP/2 at the edge means HTTP/2 in the app:** check each hop, especially for gRPC.
+
+## Say it in an interview
+> For HTTP basics, I start with status classes and method semantics. 2xx is success, 3xx redirection, 4xx a client problem and 5xx a server problem. GET is safe, and PUT and DELETE are idempotent, so they are easier to retry. A POST isn't, so I'd add an idempotency key for something like payments. For performance, I reuse connections to avoid repeated handshakes. HTTP/2 multiplexes requests over one TCP connection, which makes domain sharding unnecessary, but packet loss can still stall every stream. HTTP/3 addresses that with QUIC over UDP. In production, I also check what each hop speaks, because a proxy may accept HTTP/2 and forward HTTP/1.1, which works for REST but breaks native gRPC.
+F: Why does TCP need a three-way handshake? It lets both sides exchange initial sequence numbers and have them acknowledged, which also helps reject stale connection attempts. The server's SYN and ACK are combined, giving three messages.
+F: What is head-of-line blocking? It is when one delayed item holds up those behind it, such as a slow response on an HTTP/1.1 connection or a lost TCP segment stalling all HTTP/2 streams. HTTP/3 avoids the transport-level dependency between streams, but ordering still applies within each stream.
+F: What is the difference between 401 and 403? 401 means the request lacks valid authentication credentials. 403 means the server understood the request but refuses it, commonly because the authenticated user lacks permission.
+---
+Q: What happens when you type a URL into a browser?
+L: Mid
+H: DNS, TCP, TLS, HTTP request through proxies, server work, response and rendering.
+A:
+## Short answer
+The browser parses the URL, checks whether it can answer from a service worker or cache, and otherwise resolves the host name to an IP address with DNS. It then opens a secure connection (TCP plus TLS, or QUIC for HTTP/3) and sends an HTTP request. The server returns a response, and the browser renders it, fetching further resources as it goes.
+
+## How it works
+- **URL and local checks:** The browser decides whether the input is a URL or a search, then splits it into scheme, host, port, path and query. HSTS upgrades `http` to `https` before anything is sent. A service worker may answer the request, and a fresh HTTP cache entry avoids the network entirely.
+- **DNS resolution:** It checks the browser and OS caches, then asks a recursive resolver. On a cache miss, the resolver queries root, TLD and authoritative servers for A/AAAA records. Each answer is cached for its TTL, and geo-DNS or a CDN can direct users to a nearby edge.
+- **Connection:** TCP uses SYN, SYN-ACK, ACK so both sides agree to communicate reliably. HTTP/3 uses QUIC over UDP, which combines transport and TLS setup. An existing connection can be reused, skipping this cost.
+- **TLS:** Client and server agree on a version and cipher, the browser validates the certificate (trust chain, host name, expiry), and both derive session keys. A full TLS 1.3 handshake takes one round trip, against two for a typical full TLS 1.2 handshake.
+- **Request path:** The method, path, headers and cookies may pass through a CDN, load balancer and reverse proxy, which can terminate TLS, cache and route.
+- **Server work:** In Spring Boot 3 with Spring MVC, the servlet container runs the filters (including security), then `DispatcherServlet` calls your controller, which uses services, caches and databases.
+- **Response:** It carries a status code, headers and body. A `301` or `302` sends the browser to another URL, while `Cache-Control` and `ETag` control reuse and revalidation.
+- **Rendering:** HTML becomes the DOM and CSS the CSSOM. These form the render tree, followed by layout, paint and compositing. Classic scripts without `async` or `defer` block HTML parsing.
+
+## Example
+```bash
+curl -so /dev/null https://example.com -w \
+'dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n'
+```
+The times are cumulative from the start, so subtract neighbours to get each phase. A large gap between `tls` and `ttfb` usually points to server processing or network latency. `curl` does not measure rendering.
+
+## Common mistakes
+- **"DNS always goes to the root servers":** most lookups are answered from a cache.
+- **"HTTPS encrypts everything about the visit":** IP addresses remain visible, and the host name usually leaks through DNS or SNI unless protections such as encrypted DNS and Encrypted Client Hello are used.
+- **"Every resource needs a new connection":** HTTP/1.1 keeps connections alive, and HTTP/2 and HTTP/3 multiplex many requests over one.
+- **"The page is done when the HTML arrives":** CSS, scripts, images and API calls can dominate the load time.
+
+## Say it in an interview
+> First the browser parses the URL and checks HSTS, any service worker and its cache. If it needs the network, it resolves the domain through DNS, using cached answers where possible. Then it connects, with a TCP handshake followed by TLS, or with QUIC for HTTP/3, and validates the server's certificate. It sends the HTTP request, which often passes through a CDN and load balancer to an application instance. In a Spring application, it goes through the filters and DispatcherServlet to a controller, which may query a cache or database. The response comes back with a status, headers and body. Finally, the browser builds the DOM and CSSOM, runs scripts, lays out and paints the page. I can go deeper into any of these layers.
+F: How does HTTP/2 differ from HTTP/3? HTTP/2 multiplexes streams over one TCP connection, so a lost packet can stall all of them. HTTP/3 runs over QUIC, where loss on one stream does not block delivery on the others.
+F: How does the browser know it can use HTTP/3? The server can advertise it with the `Alt-Svc` response header or an HTTPS DNS record. The browser can fall back to HTTP/2 or HTTP/1.1 if QUIC is blocked.
+F: How would you investigate a slow page load? Use the browser's Network and Performance panels to separate DNS, connection, server wait, download and rendering time. Then use server metrics and distributed tracing if the server wait is high.
+---
+Q: Where does page-load time go?
+L: Mid
+H: DNS, TCP and TLS round trips, server time, payload size and render-blocking resources.
+A:
+## Short answer
+Page-load time goes into reaching the server (redirects, DNS, TCP and TLS), waiting for it to produce the first byte, downloading the resources, and then parsing, executing and rendering them in the browser. Which part dominates depends on the page and the user's network, so I measure first. On many pages, most of the time is spent after the HTML arrives, on CSS, JavaScript, images and fonts.
+
+## How it works
+- **Connection setup:** A new HTTPS connection needs a DNS lookup, one round trip for TCP and one for TLS 1.3 (two for a full TLS 1.2 handshake). HTTP/3 runs over QUIC, which combines the transport and TLS handshakes. A CDN shortens each round trip by terminating connections closer to the user.
+- **Redirects:** Each one adds at least a round trip, and a redirect to another host can also require new DNS, TCP and TLS setup.
+- **Server time:** Application code, database queries and downstream calls delay the first byte (TTFB). Slow queries, N+1 access and sequential remote calls are typical causes.
+- **Payload size:** Large responses take longer to transfer, especially on slow networks. Use Brotli or gzip, smaller images and code splitting. Large JavaScript also costs CPU time to parse and execute.
+- **Render-blocking resources:** CSS in the head blocks rendering, and a classic script without `defer` or `async` blocks HTML parsing. Chains, such as CSS that imports a font, add sequential requests.
+- **Protocol and reuse:** Keep-alive avoids repeated handshakes. HTTP/2 multiplexes requests over one connection but can still stall on TCP packet loss. HTTP/3 avoids that blocking between streams.
+- **What the user feels:** Core Web Vitals "good" thresholds are LCP up to 2.5 s (main content visible), INP up to 200 ms (responsiveness) and CLS up to 0.1 (visual stability).
+
+## Example
+```bash
+curl -s -o /dev/null -w 'dns=%{time_namelookup}
+tcp=%{time_connect}
+tls=%{time_appconnect}
+ttfb=%{time_starttransfer}
+total=%{time_total}
+' https://example.com/
+```
+The values are cumulative seconds from the start, so subtract neighbours to get each phase. For instance, `tls=0.15` and `ttfb=0.95` means about 800 ms passed sending the request and waiting for the response. This covers one resource only; use the browser's Network and Performance panels for the whole page.
+
+## Common mistakes
+- **Blaming the backend first:** Cutting server time from 100 ms to 50 ms barely matters if the page takes 4 s because of scripts and images.
+- **Testing only warm loads:** Connection reuse, DNS caching and the browser cache hide costs that first-time visitors pay.
+- **Ignoring redirects:** A chain such as HTTP to HTTPS to `www` adds round trips before any content arrives.
+- **Assuming HTTP/2 fixes everything:** It does not shrink payloads, speed up queries or remove render-blocking resources.
+- **Trusting a fast laptop on office Wi-Fi:** Real users may have high latency and slow CPUs, so check field data at the 75th percentile.
+
+## Say it in an interview
+> I split page load into phases. First is getting to the server: any redirects, DNS, TCP and the TLS handshake, which are all round trips, so distance matters and a CDN and connection reuse help. Second is server time until the first byte, mostly application logic, database queries and downstream calls. Third is downloading, where payload size counts, so I compress and cache. Last is the browser: CSS and synchronous scripts block rendering, and heavy JavaScript keeps the main thread busy. I don't guess which one is the problem. I check the network waterfall and real-user metrics like LCP, then fix the biggest block. For example, if TTFB is 100 milliseconds but LCP is four seconds, tuning queries won't help much; I'd look at images and scripts.
+F: How does `defer` differ from `async` on a script tag? Both download without blocking HTML parsing. `defer` runs scripts in document order after parsing finishes, while `async` runs each as soon as it arrives, in no guaranteed order.
+F: TTFB is high on one endpoint; how do you investigate in a Spring Boot 3 service? Use distributed tracing and metrics (Micrometer with Actuator) to split the time between application code, database and downstream calls. Then check for N+1 queries, missing indexes, connection pool waits and GC pauses.
+F: How would you cache static assets safely? Put a content hash in the file name and send `Cache-Control: public, max-age=31536000, immutable`. Keep the HTML revalidated (for example `no-cache`) so it picks up new file names after a deployment.
+---
+Q: How does HTTPS protect a connection?
+L: Mid
+H: Confidentiality, integrity and server authentication through TLS.
+A:
+## Short answer
+HTTPS is HTTP over TLS (HTTP/3 uses TLS 1.3 inside QUIC). It provides **confidentiality** (encryption), **integrity** (tamper detection) and **authentication** (you are talking to the real server). A handshake verifies the server's certificate and agrees on fresh session keys, which then protect the HTTP traffic.
+
+## How it works
+- **Key agreement:** In a TLS 1.3 full handshake, client and server exchange ephemeral (EC)DHE public values and each derives the same secret. The secret never crosses the network, so an eavesdropper cannot read it.
+- **Certificate validation:** The client checks that the certificate chains to a trusted CA, is within its validity period and matches the hostname. Without this, encryption could be with an attacker.
+- **Proof of key ownership:** Certificates are public, so the server also signs the handshake transcript with its private key. This proves it holds the matching key and exposes tampering with the negotiation.
+- **Symmetric encryption:** Application data uses keys derived from the shared secret, because symmetric ciphers are far faster than public-key operations.
+- **Integrity:** AEAD ciphers such as AES-GCM or ChaCha20-Poly1305 attach an authentication tag to each record. A modified record fails verification and the connection is aborted.
+- **Forward secrecy:** Ephemeral keys mean a server private key stolen later does not decrypt recorded full-handshake sessions. TLS 1.3 removed the static RSA key exchange, which lacked this.
+- **Limits:** Observers can still see IP addresses, ports, timing and approximate sizes, and usually the hostname through SNI unless Encrypted Client Hello is used. Paths, query strings, headers and bodies are encrypted in transit.
+
+## Example
+```java
+import java.net.http.HttpClient;
+import javax.net.ssl.SSLParameters;
+
+class Tls13Client {
+    static HttpClient create() {
+        var tls = new SSLParameters();
+        tls.setProtocols(new String[] {"TLSv1.3"});
+        return HttpClient.newBuilder().sslParameters(tls).build();
+    }
+}
+```
+This client refuses anything older than TLS 1.3. Certificate and hostname checks are on by default, so no extra code is needed for them.
+
+## Common mistakes
+- **"The public key encrypts all the data."** In TLS 1.3 the certificate key only signs; symmetric keys encrypt the traffic.
+- **"HTTPS means the site is safe."** It authenticates the domain and protects the channel. A phishing site can have a valid certificate.
+- **Trusting all certificates to fix a `PKIX path building failed` error.** This allows man-in-the-middle attacks. Add the correct CA to a truststore or fix the server's certificate chain.
+- **Assuming data is protected end to end.** If TLS terminates at a load balancer, the next hop is plaintext unless you encrypt it again.
+- **"URLs are hidden everywhere."** Query strings are encrypted on the wire but often end up in server logs and browser history, so keep secrets out of them.
+
+## Say it in an interview
+> HTTPS is HTTP running over TLS, and it gives me three things: confidentiality, integrity and authentication. First there is a handshake. The client and server do an ephemeral Diffie-Hellman exchange, so both derive the same secret without ever sending it. The server presents a certificate, and the client checks the CA chain, expiry and hostname. The server also signs the handshake to prove it owns the private key. After that, traffic is encrypted with fast symmetric ciphers that also detect tampering. Because the exchange keys are temporary, stealing the server's key later doesn't expose old sessions. The limit is that it only protects data in transit between the TLS endpoints. If a load balancer terminates TLS, I need to think about the hop behind it.
+F: What is mutual TLS? The server also requests a certificate from the client, and the client proves it holds the matching private key. It is common for service-to-service authentication, while authorization still has to be enforced separately.
+F: What is the risk of TLS 1.3 0-RTT? Early data sent on a resumed connection can be replayed by an attacker and lacks full forward secrecy. Allow it only for requests that are safe to repeat, or leave it disabled.
+F: What does HSTS add? The `Strict-Transport-Security` header tells the browser to use only HTTPS for that host for a set period, which blocks SSL stripping. The first visit is still exposed unless the domain is on the browser's preload list.
+---
+Q: How does the TLS 1.3 handshake work?
+L: Mid
+H: Hello messages, certificate verification, key exchange, then symmetric encryption.
+A:
+## Short answer
+TLS 1.3 completes a full handshake in one round trip: the client and server exchange ephemeral Diffie-Hellman key shares in their first messages, so both can derive encryption keys immediately. The server then proves its identity with a certificate and a signature over the handshake, and both sides confirm with `Finished` messages that nothing was tampered with. Application data is protected with fast symmetric AEAD encryption.
+
+## How it works
+- **ClientHello:** The client sends supported versions, cipher suites, groups, signature algorithms and a key share, usually with SNI (target hostname) and ALPN (e.g. `h2`). Guessing the group up front is what saves a round trip. A wrong guess triggers `HelloRetryRequest`, adding one.
+- **ServerHello:** The server picks the version and cipher suite and returns its key share. Both sides now compute the same shared secret, which is never transmitted, and derive handshake keys using HKDF.
+- **Encrypted server flight:** `EncryptedExtensions`, `Certificate`, `CertificateVerify` and `Finished` follow immediately. Unlike TLS 1.2, the certificate is encrypted.
+- **Authentication:** The client checks the chain to a trusted root, validity dates and hostname, plus revocation if configured. `CertificateVerify` is a signature over the handshake, proving the server holds the private key; a copied certificate alone is useless.
+- **Finished:** Each side sends a MAC over the handshake transcript, detecting tampering such as a downgrade attempt. The client can then send data, encrypted with application keys (AES-GCM or ChaCha20-Poly1305).
+- **Forward secrecy:** Ephemeral (EC)DHE means a later theft of the certificate's private key cannot decrypt recorded traffic. TLS 1.3 removed static RSA key exchange.
+- **Resumption and 0-RTT:** A pre-shared key from an earlier session skips certificate authentication. It can also carry early data with 0 round trips, but that data can be replayed and lacks forward secrecy.
+- **Mutual TLS:** The server sends `CertificateRequest`; the client replies with its own `Certificate` and `CertificateVerify`.
+
+## Example
+```java
+var factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
+try (var socket = (SSLSocket) factory.createSocket("example.com", 443)) {
+    SSLParameters params = socket.getSSLParameters();
+    params.setProtocols(new String[] {"TLSv1.3"});
+    params.setEndpointIdentificationAlgorithm("HTTPS"); // verify hostname
+    socket.setSSLParameters(params);
+    socket.startHandshake();
+    System.out.println(socket.getSession().getCipherSuite());
+}
+```
+A raw `SSLSocket` does not verify the hostname unless you set this. `java.net.http.HttpClient` does it by default.
+
+## Common mistakes
+- **"The certificate's public key encrypts the data or session key."** In TLS 1.3 the certificate key only signs; keys come from (EC)DHE.
+- **"The certificate is part of ServerHello."** It is a separate, encrypted message.
+- **Trusting all certificates to fix a `PKIX path building failed` error.** This allows man-in-the-middle attacks. Fix the truststore or the server's missing intermediate certificate.
+- **Assuming revocation is always checked.** Java's default TLS trust checking has it disabled.
+- **Enabling 0-RTT for non-idempotent requests.** An attacker could replay a payment or order.
+
+## Say it in an interview
+> TLS 1.3 sets up an authenticated, encrypted channel in one round trip. The client sends a ClientHello with its supported cipher suites and a Diffie-Hellman key share. The server replies with its own key share, so both sides can derive the same keys without ever sending the secret. Still in that first reply, now encrypted, the server sends its certificate, a signature proving it owns the private key, and a Finished message. The client validates the certificate chain and hostname, sends its own Finished, and starts sending data. Because the key shares are ephemeral, we get forward secrecy. Compared with TLS 1.2, it saves a round trip and drops weak options like static RSA. There is also 0-RTT resumption, but I would only allow it for idempotent requests because of replay.
+F: Why use both asymmetric and symmetric cryptography? Asymmetric techniques solve authentication and key agreement between strangers but are relatively expensive. Symmetric AEAD ciphers are much faster, so they protect the actual data.
+F: What is SNI and is it encrypted? Server Name Indication tells the server which hostname the client wants, so it can choose the right certificate. In standard TLS 1.3 it is sent in plaintext; Encrypted Client Hello is an extension that hides it.
+F: How does mutual TLS differ from normal TLS? The server also requests and validates a client certificate, so both sides are authenticated. It is common for service-to-service traffic, for example through a service mesh.
+---
+Q: Why does TLS use both asymmetric and symmetric cryptography?
+L: Mid
+H: Asymmetric authenticates and agrees keys; symmetric is fast for bulk data.
+A:
+## Short answer
+TLS combines them because each solves a different problem. Asymmetric cryptography lets two parties with no prior shared secret authenticate the server and agree on keys over an untrusted network, but it is comparatively expensive. Symmetric cryptography is fast and protects the application data, but it needs a shared key first, which the handshake provides.
+
+## How it works
+- **Key distribution problem**: symmetric encryption requires both sides to hold the same secret. A browser and a server that have never met cannot simply send it in clear text, because an eavesdropper would copy it.
+- **Key agreement**: TLS 1.3 uses ephemeral (EC)DHE, for example X25519. Each side sends a public share and computes the same shared secret, which never crosses the network. A pre-shared-key-only mode also exists for resumption.
+- **Authentication**: key agreement alone is open to a man-in-the-middle. The server presents a certificate chaining to a trusted CA and signs the handshake transcript with its private key (RSA-PSS, ECDSA or EdDSA), proving it owns that certificate.
+- **Key derivation**: HKDF turns the shared secret and transcript hash into separate keys for each direction. `Finished` messages confirm that both sides saw the same handshake.
+- **Bulk protection**: records use AEAD ciphers such as AES-GCM or ChaCha20-Poly1305, which give confidentiality and integrity. They are far cheaper than public-key operations, especially with hardware AES support.
+- **Forward secrecy**: because ephemeral private keys are discarded, stealing the server's certificate key later does not decrypt recorded (EC)DHE sessions.
+- **Version difference**: TLS 1.2 also allowed RSA key transport, where the client encrypted a secret with the server's public key. It had no forward secrecy and was removed in TLS 1.3.
+
+## Example
+```java
+var client = HttpClient.newHttpClient();
+var request = HttpRequest.newBuilder(URI.create("https://example.com")).build();
+var response = client.send(request, HttpResponse.BodyHandlers.discarding());
+var session = response.sslSession().orElseThrow();
+System.out.println(session.getProtocol() + " " + session.getCipherSuite());
+// e.g. TLSv1.3 TLS_AES_256_GCM_SHA384
+```
+A TLS 1.3 suite names only the AEAD cipher and the hash. Key exchange group and signature algorithm are negotiated separately.
+
+## Common mistakes
+- **"The public key encrypts all the traffic."** Application data is encrypted with symmetric keys.
+- **"The client always encrypts the session key with the server's public key."** That describes TLS 1.2 RSA key transport, not TLS 1.3.
+- **"Encryption means I'm talking to the right server."** Without certificate chain and hostname validation, you may have an encrypted connection to an attacker. A trust-all `TrustManager` causes exactly this.
+- **"TLS protects data end to end."** It protects one connection. If a load balancer terminates TLS, the next hop needs its own protection.
+
+## Say it in an interview
+> TLS is a hybrid protocol. The problem is that symmetric encryption is fast, but both sides need the same key, and they start with no shared secret. So the handshake uses public-key cryptography for two things. First, an ephemeral Diffie-Hellman exchange lets client and server compute a shared secret without ever sending it. Second, the server signs the handshake with the private key matching its certificate, which stops a man-in-the-middle. Both sides then derive symmetric keys from that secret, and all application data goes through a fast authenticated cipher like AES-GCM. The trade-off is that the handshake costs CPU and a network round trip, so reusing connections and resuming sessions matters. Ephemeral keys also give forward secrecy, so a leaked certificate key doesn't expose old traffic.
+F: Why is a certificate needed if Diffie-Hellman already produces a shared secret? Unauthenticated Diffie-Hellman cannot tell who is on the other end, so an attacker could run a separate exchange with each side. The certificate and handshake signature bind the exchange to the server's identity.
+F: What does mutual TLS add? The server also requests a client certificate, and the client signs the handshake with its private key. This authenticates both ends and is common for service-to-service traffic.
+F: What is the risk of TLS 1.3 0-RTT data? It can be replayed by an attacker and lacks full forward secrecy. Use it only for requests that are safe to repeat.
+---
+Q: What is mutual TLS (mTLS)?
+L: Mid
+H: Both client and server present certificates, common between microservices.
+A:
+## Short answer
+Mutual TLS (mTLS) is TLS in which **both sides authenticate with X.509 certificates**: the client verifies the server, as in normal HTTPS, and the server also verifies the client. It is common for service-to-service traffic between microservices, often through a service mesh. It proves which workload is connecting, but not what that workload is allowed to do.
+
+## How it works
+- **One-way TLS first:** normally only the server presents a certificate, so users are identified later with a password, token or similar.
+- **Certificate request:** in mTLS the server sends a `CertificateRequest` during the handshake, and the client replies with its certificate chain.
+- **Proof of possession:** the client sends `CertificateVerify`, a signature over the handshake made with its private key. A copied certificate is useless without that key, which is never transmitted.
+- **Trust both ways:** each side checks the chain, validity period and permitted usage against its truststore, often backed by a private CA. The client also checks the server's hostname.
+- **Session protection:** the handshake establishes symmetric keys that encrypt and integrity-protect the traffic.
+- **Identity vs. authorisation:** the certificate subject or SAN identifies the caller. The application or mesh policy must still decide which calls it may make.
+- **Operations:** certificates expire and need issuing, rotation and revocation. Meshes such as Istio and Linkerd automate issuance and rotation in sidecars or node-level proxies, usually without application code changes.
+
+## Example
+Spring Boot 3.1+ server using an SSL bundle:
+
+```yaml
+server:
+  port: 8443
+  ssl:
+    bundle: orders
+    client-auth: need
+spring:
+  ssl:
+    bundle:
+      pem:
+        orders:
+          keystore:
+            certificate: "file:/certs/orders.crt"
+            private-key: "file:/certs/orders.key"
+          truststore:
+            certificate: "file:/certs/internal-ca.crt"
+```
+
+`need` rejects clients without a trusted certificate. `want` requests one but still allows clients that send none. The calling service needs its own key pair and a truststore for the server's CA.
+
+## Common mistakes
+- **"HTTPS already authenticates both sides":** by default, only the server is authenticated.
+- **"mTLS replaces OAuth2 or JWT":** it identifies the calling workload, not the end user or their permissions.
+- **Trusting a broad CA:** any client holding a valid certificate from that CA passes authentication, so restrict allowed identities too.
+- **Ignoring TLS termination:** if a load balancer or proxy terminates TLS, the application does not see the original handshake. Forwarded identity headers are safe only if the proxy overwrites them and direct access is blocked.
+- **Manual rotation:** an expired certificate causes new handshakes to fail, which can take down service calls.
+
+## Say it in an interview
+> Mutual TLS is TLS where both ends prove their identity with certificates. In ordinary HTTPS, the client checks the server's certificate. With mTLS, the server also asks for the client's certificate, and the client signs part of the handshake to prove it holds the matching private key. Both sides validate the other against trusted certificate authorities, and then traffic is encrypted. I'd use it between microservices, for example so a payment service accepts connections only from known internal callers. In Spring Boot I can configure it with SSL bundles and require client authentication, or let a service mesh handle it. The trade-off is certificate management, especially rotation. I'd also keep authorisation separate, because a valid certificate tells me who is calling, not what they may do.
+F: What is the difference between a keystore and a truststore? A keystore holds your own private key and certificate chain, used to prove your identity. A truststore holds the CA or peer certificates you trust when verifying the other side.
+F: What is the difference between `client-auth: want` and `need`? With `need`, the handshake fails if the client sends no certificate. With `want`, a client without one can connect, but an invalid or untrusted certificate that is sent is still normally rejected.
+F: How does mTLS help against stolen tokens? OAuth 2.0 mTLS (RFC 8705) can bind an access token to the client's certificate. A resource server that enforces the binding rejects the token unless the caller proves possession of the matching private key.
+---
+Q: What TLS operational points and pitfalls matter?
+L: Mid
+H: Automate renewals, terminate TLS carefully, disable old protocols, never skip validation.
+A:
+## Short answer
+Treat TLS as something you operate, not a switch you turn on: automate certificate renewal, decide where TLS terminates, allow only TLS 1.2 and 1.3, and always verify the peer's certificate and hostname. The classic failures are expired certificates, missing intermediates and disabled validation.
+
+## How it works
+- **Certificate lifecycle**: Certificates expire, and an expired one makes clients fail the handshake. Automate renewal (ACME with Let's Encrypt, cert-manager on Kubernetes), alert on days remaining, and check that the running process actually loads the new file.
+- **Chain of trust**: The server must send its leaf certificate plus intermediates. Without them, some clients work (cached or fetched intermediates) while Java clients typically fail with `PKIX path building failed`.
+- **Termination point**: Terminating at a load balancer or gateway centralises certificates, but traffic behind it is plaintext. Re-encrypt to backends if the network is untrusted or compliance requires it.
+- **Protocols and ciphers**: Disable SSL, TLS 1.0 and TLS 1.1. Prefer TLS 1.3; for 1.2, choose ECDHE with AEAD suites (AES-GCM, ChaCha20-Poly1305) to get forward secrecy.
+- **HSTS**: The `Strict-Transport-Security` header tells browsers to use HTTPS only, which blocks downgrade to HTTP after the first visit (or from the start with preloading).
+- **Trust and identity**: For private CAs, distribute the CA certificate to each client's truststore. With mutual TLS, client certificates also need issuing, rotation and revocation.
+- **Key protection**: Keep private keys out of Git and container images. If a key leaks, replace the certificate and revoke the old one.
+
+## Example
+Spring Boot 3.1+ with an SSL bundle (`reload-on-update` needs 3.2+):
+
+```yaml
+spring:
+  ssl:
+    bundle:
+      pem:
+        web:
+          reload-on-update: true
+          keystore:
+            certificate: "file:/etc/tls/tls.crt"
+            private-key: "file:/etc/tls/tls.key"
+server:
+  port: 8443
+  ssl:
+    bundle: web
+    enabled-protocols: TLSv1.3,TLSv1.2
+```
+
+`tls.crt` should contain the full chain. Reload lets a renewed certificate take effect without a restart on the embedded Tomcat and Netty servers.
+
+## Common mistakes
+- **Trust-all `TrustManager` or `curl -k` "to make it work"**: traffic is still encrypted, but you no longer know who you are talking to, so a man-in-the-middle succeeds.
+- **Skipping hostname verification**: a valid certificate for a different domain gets accepted.
+- **Self-signed certificates without trust distribution**: clients fail, and teams then disable validation.
+- **Assuming renewal means deployment**: the file on disk is new, but the process still serves the old certificate.
+- **Assuming the lock ends at the backend**: with edge termination, the internal hop may be unencrypted.
+
+## Say it in an interview
+> TLS gives encryption, integrity and server authentication, but most problems are operational. First, certificates expire, so I automate renewal with something like cert-manager and still alert on expiry. Second, I serve the full chain, otherwise Java clients often fail with a PKIX error. Third, I decide where TLS terminates. Terminating at the load balancer is simple, but if I don't trust the internal network, I re-encrypt to the backends. I allow only TLS 1.2 and 1.3, and enable HSTS for browser traffic. The pitfall I watch for most is someone disabling certificate validation to fix a test error and shipping it. The connection stays encrypted, but anyone can impersonate the server. The right fix is adding the private CA to the truststore.
+F: What does a Certificate Authority do? It verifies control of a domain or identity and signs a certificate binding that name to a public key. Clients trust it because the signature chains to a root already in their truststore.
+F: What is forward secrecy and why does it matter? Session keys come from ephemeral (EC)DHE key exchange, so stealing the server's long-term private key later does not decrypt recorded traffic. TLS 1.3 certificate-based handshakes use ephemeral exchange, while PSK-only resumption does not provide it.
+F: How would you debug `PKIX path building failed`? Inspect the served chain with `openssl s_client -connect host:443 -servername host -showcerts`, then check for a missing intermediate or a CA absent from the Java truststore. Never fix it by disabling validation.

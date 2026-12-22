@@ -1,0 +1,489 @@
+Q: What is the test pyramid?
+L: Mid
+H: Many fast unit tests, fewer integration tests, very few end-to-end tests.
+A:
+## Short answer
+The test pyramid is a guideline for how to distribute automated tests: many fast unit tests at the base, fewer integration tests in the middle and very few end-to-end tests at the top. It balances **speed and confidence**, because lower layers are cheap and precise while upper layers are more realistic but slower and more brittle.
+
+## How it works
+- **Unit tests (base):** check one class or function, with slow or external dependencies replaced by fakes or mocks. They run in milliseconds, are deterministic and pinpoint failures, so use them for business rules and edge cases.
+- **Integration tests (middle):** check real components together, such as a repository against a real database or a service against a stubbed HTTP API. They catch wrong queries, mappings, serialization and configuration that mocks hide.
+- **Spring Boot scope:** `@WebMvcTest` (web layer) and `@DataJpaTest` (persistence) load only a slice of the context, while `@SpringBootTest` loads the whole application. Prefer the narrowest one that covers the risk.
+- **End-to-end tests (top):** drive the deployed system through the UI or public API. Keep them few and focused on critical user journeys, since network, data and timing make them flaky and harder to diagnose.
+- **Contract tests (alongside the layers):** verify that a consumer and a provider agree on an API (Pact, Spring Cloud Contract). They can replace many cross-service end-to-end tests, but do not prove that a whole business flow works.
+- **Why this shape:** a slow or flaky suite gets run less and trusted less. Push each check to the lowest layer that can catch the bug.
+- **Guideline, not a quota:** Mike Cohn popularised it with unit, service and UI layers. A thin CRUD service may reasonably have more integration than unit tests.
+
+## Example
+```java
+// Unit test: plain JUnit 5, no Spring, no database
+class DiscountTest {
+    static int discountPercent(int orderTotal) { // production code, inlined for brevity
+        return orderTotal >= 100 ? 10 : 0;
+    }
+
+    @Test
+    void discountStartsAtOneHundred() {
+        assertEquals(0, discountPercent(99));
+        assertEquals(10, discountPercent(100));
+    }
+}
+```
+For an order service, you might test every discount boundary like this, add a few `@DataJpaTest` tests with Testcontainers for the queries, and keep one end-to-end "place an order and pay" journey.
+
+## Common mistakes
+- **Ice-cream cone:** relying mostly on UI or end-to-end tests gives slow builds, flaky failures and hard debugging.
+- **Mocking everything:** unit tests can all pass while the SQL, JSON mapping or transaction behaviour is broken.
+- **H2 as proof of production behaviour:** its SQL and locking differ from databases such as PostgreSQL. Use Testcontainers when that matters.
+- **Chasing coverage:** a high percentage shows that code ran, not that the assertions are meaningful.
+- **Duplicating checks:** retesting every validation rule end to end adds cost with little extra confidence.
+
+## Say it in an interview
+> The test pyramid is a way to balance speed against confidence. At the bottom I have lots of unit tests for business rules and edge cases. They run in milliseconds and tell me exactly what broke. Above that are fewer integration tests, where real components work together, for example a repository against a real PostgreSQL in Testcontainers. These catch mapping, query and configuration problems that mocks would hide. At the top are a handful of end-to-end tests for critical journeys, like placing an order, because they're realistic but slow and flaky. Between microservices, I'd add contract tests so I don't need as many end-to-end tests. I treat the shape as a guideline, and put each check at the lowest level that can actually catch the bug.
+F: What is the difference between a mock and a fake? A mock is set up with expected responses and can verify interactions, while a fake is a simplified working implementation, such as an in-memory repository.
+F: How do `@WebMvcTest` and `@SpringBootTest` differ? `@WebMvcTest` loads only the web layer, so service collaborators are usually replaced with `@MockitoBean` (Spring Boot 3.4+, previously `@MockBean`), while `@SpringBootTest` loads the full application context.
+F: How do you deal with flaky tests? Find the cause, such as shared data, timing, test order or real external services, and fix it; quarantine the test temporarily with an owner rather than hiding failures with endless retries.
+---
+Q: Unit or integration test: how do you decide?
+L: Mid
+H: Unit-test logic; integration-test SQL, serialisation, config and wiring.
+A:
+## Short answer
+I decide by asking where the bug could hide. If it's in my own logic (branches, calculations, state rules), I write a unit test. If it depends on SQL, serialisation, configuration, transactions or framework wiring, I write an integration test, and for flows across services I add contract tests plus one or two end-to-end checks.
+
+## How it works
+
+| What is at risk | Test | Why |
+|---|---|---|
+| Branches, calculations, validation rules | Unit (JUnit 5, no Spring context) | Milliseconds per test, so you can cover every edge case |
+| Queries, JPA mappings, schema migrations | `@DataJpaTest` with Testcontainers | Mocks cannot prove your query or mapping works |
+| JSON shape, request validation, status codes | `@WebMvcTest` (slice) | Jackson and MVC behaviour only appear when the framework runs |
+| Transactions, security, configuration, wiring | `@SpringBootTest`, or a suitable slice | Proxies, properties and bean setup are what you are testing |
+| Agreement between services | Contract test (Pact, Spring Cloud Contract) | Catches breaking API changes without deploying everything |
+| Critical user journey | One or two end-to-end tests | High confidence, but slow and more prone to flakiness |
+
+- **Cheapest test that can fail**: pick the lowest level that would actually catch the defect.
+- **Mocking boundary**: mock slow or uncontrollable collaborators, such as a payment gateway. If the mock merely repeats your assumption about a library or database, the test proves little.
+- **Design signal**: if a calculation is hard to unit test, extract it from the service or controller into a plain class.
+
+## Example
+An order service applies a discount and finds overdue orders. These need different tests.
+
+```java
+// Unit: pure rule, no Spring
+@Test
+void appliesTenPercentFromOneHundred() {
+    assertEquals(new BigDecimal("90.00"),
+        new DiscountPolicy().apply(new BigDecimal("100.00")));
+}
+
+// Integration: real query on real PostgreSQL (Boot 3.1+)
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Testcontainers
+class OrderRepositoryTest {
+    @Container @ServiceConnection
+    static PostgreSQLContainer<?> db = new PostgreSQLContainer<>("postgres:17");
+
+    @Autowired OrderRepository orders;
+
+    @Test
+    void findsOverdueOrders() {
+        orders.saveAndFlush(new Order(LocalDate.of(2020, 1, 1)));
+        assertEquals(1, orders.findOverdue(LocalDate.of(2021, 1, 1)).size());
+    }
+}
+```
+
+Also test the discount just below 100 in the unit test. The repository test uses the same database engine as production, not an in-memory substitute.
+
+## Common mistakes
+- **Mocking the repository to "test" a query**: the query never runs, so wrong JPQL or mappings still pass.
+- **Using H2 for PostgreSQL code**: dialect, type and locking behaviour can differ.
+- **`@SpringBootTest` for everything**: the suite gets slow, especially when differing configurations defeat context caching.
+- **Trusting test rollback**: `@DataJpaTest` rolls back by default, so without a flush some SQL may never run, and commit-time behaviour is not exercised.
+- **Chasing coverage**: executed lines are not the same as verified behaviour.
+
+## Say it in an interview
+> I ask where the bug is likely to be. If it's in my own logic, like a pricing rule with several branches, I write unit tests, because they're fast and I can cover every edge case. If it depends on something I don't control in plain Java, such as SQL, JSON serialisation, transactions or Spring configuration, I write an integration test, because a mock only confirms my own assumption. For databases I use Testcontainers with the same engine as production. Between services I use contract tests, plus one or two end-to-end checks for critical journeys. The trade-off is speed against realism, so I choose the cheapest test that would actually catch the failure. For an order service, that means unit testing the discount and integration testing the overdue query.
+F: Why might a `@Transactional` test pass while production fails? The test transaction can hide lazy-loading errors and may roll back before a flush or commit, so constraint violations and after-commit logic never happen.
+F: What is the difference between a contract test and an end-to-end test? A contract test verifies each side separately against an agreed interaction, while an end-to-end test runs the deployed services together through a real flow.
+F: Would you mock an external HTTP API? In unit tests I mock my own client interface, and I test the client itself against a stub server such as WireMock to check serialisation, timeouts and error handling.
+---
+Q: What are good testing practices and pitfalls?
+L: Mid
+H: Arrange-act-assert, test behaviour not implementation, avoid the ice-cream cone.
+A:
+## Short answer
+Write many fast, focused tests that check observable behaviour, plus fewer integration tests for real boundaries and a handful of end-to-end tests. Keep them deterministic, independent and readable, and run them automatically. The classic pitfalls are over-mocking, flaky tests, slow UI-heavy suites and chasing coverage numbers.
+
+## How it works
+- **Arrange, act, assert**: set up, do one thing, check the result. With one behaviour per test and a clear name, a failure tells you what broke.
+- **Behaviour over implementation**: assert on return values, state or meaningful outgoing calls. Tests tied to internal calls break during refactoring even when the code is still correct.
+- **Test pyramid**: unit tests are cheap and precise; integration and UI tests are slower and have more ways to fail. The "ice cream cone" inverts this with mostly slow UI tests, delaying feedback.
+- **Mock at boundaries**: stub slow or uncontrollable collaborators such as payment APIs. Use real value objects, and Testcontainers for a real database, because H2 can behave differently from production.
+- **Determinism**: inject a `Clock`, avoid shared mutable state and test-order dependence, and wait on conditions (Awaitility) instead of `Thread.sleep`.
+- **Pipeline stages**: run unit tests on every commit and slower suites later in the pipeline.
+- **Coverage as a guide**: it shows what code ran, not whether results were checked. Mutation testing (PIT) changes the code and checks whether a test fails.
+
+## Example
+```java
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.*;
+import org.junit.jupiter.api.Test;
+
+class CouponTest {
+    record Coupon(Instant expiresAt) {
+        boolean isValid(Clock clock) {
+            return clock.instant().isBefore(expiresAt);
+        }
+    }
+
+    @Test
+    void isInvalidAtTheExactExpiryInstant() {
+        var now = Instant.parse("2026-01-01T00:00:00Z");
+        var clock = Clock.fixed(now, ZoneOffset.UTC);
+        var coupon = new Coupon(now);
+
+        boolean valid = coupon.isValid(clock);
+
+        assertThat(valid).isFalse();
+    }
+}
+```
+The test covers a boundary, needs no mocks or Spring context, and gives the same result whenever it runs.
+
+## Common mistakes
+- **Verifying only mock calls**: the test can pass while the real result or integration is wrong.
+- **Using `@SpringBootTest` for everything**: plain unit tests or slices such as `@WebMvcTest` and `@DataJpaTest` are usually faster and more focused.
+- **Retrying flaky tests until green**: this hides race conditions and erodes trust in the suite.
+- **Testing only the happy path**: boundaries, invalid input, timeouts and failures are where bugs often hide.
+- **Trusting `@Transactional` tests fully**: rollback can hide flush or commit-time errors and lazy-loading problems.
+
+## Say it in an interview
+> Good tests give me fast, trustworthy feedback. I structure them as arrange, act, assert, with one behaviour each and a descriptive name. I test what the code does, not how it does it, so I can refactor safely. Most are unit tests, then integration tests for things like the database, using Testcontainers, and only a few end-to-end tests. I mock external boundaries, but not everything, because a test that just verifies mock calls proves very little. I also keep tests deterministic, for example by injecting a Clock instead of reading the system time. Unit tests run on every commit and slower suites later in the pipeline. I use coverage to find gaps, not as a target, and mutation testing with PIT when I want to know whether the assertions actually catch bugs.
+F: What is TDD and what are its benefits and costs? TDD means writing a failing test, making it pass with minimal code, then refactoring. It encourages testable design and gives regression safety, but takes upfront effort and fits poorly with exploratory work where requirements or design are still unclear.
+F: How do you keep integration tests fast? Use test slices, let Spring's test context cache work by keeping configurations consistent, and share Testcontainers instances across test classes. Run tests in parallel only when their data is isolated.
+F: How do you handle a flaky test? Reproduce it and fix the root cause, usually timing, shared state, test order or an external dependency. If it blocks the team, quarantine it temporarily with an owner and a ticket.
+---
+Q: What is the difference between a mock, a stub and a spy?
+L: Mid
+H: A stub returns canned data, a mock verifies calls, a spy wraps a real object.
+A:
+## Short answer
+All three are **test doubles**, stand-ins for real dependencies. A **stub** feeds the code under test canned data, a **mock** is used to verify that an expected interaction happened, and a **spy** wraps a real object, running its real methods unless you override them, while recording calls. Pick the simplest one that isolates the unit.
+
+## How it works
+
+| Double | What it does | Real code runs? | Typical check |
+|---|---|---|---|
+| **Stub** | Returns fixed answers | No | Result or state |
+| **Mock** | Records calls against a fake | No | `verify(...)` |
+| **Spy** | Delegates to a real object | Yes, unless stubbed | Result and/or `verify(...)` |
+| **Fake** | Working lightweight implementation, e.g. in-memory repository | Its own simple logic | Result or state |
+| **Dummy** | Fills a parameter and is never used | No | None |
+
+- **Role, not creation method:** Mockito's `mock()` can serve as a stub or a mock. It is a stub if you only use `when(...)`, and a mock if you `verify(...)` it.
+- **State vs behaviour:** use stubs for incoming queries and assert on the result. Use mocks for outgoing side effects, such as sending an email, where the call *is* the outcome.
+- **Unstubbed calls:** a Mockito mock returns defaults such as `null`, `0`, `false`, an empty collection or an empty `Optional`.
+- **Spy mechanics:** `spy(obj)` creates a copy of the instance, so later calls on the spy do not change the original object's fields.
+
+## Example
+```java
+// Stub: supplies input
+UserRepository repo = mock(UserRepository.class);
+when(repo.find(1)).thenReturn(new User("a@x.com"));
+
+// Mock: verifies the side effect
+Mailer mailer = mock(Mailer.class);
+new WelcomeService(repo, mailer).welcome(1);
+verify(mailer).send("a@x.com");
+
+// Spy: real list with one method overridden
+List<String> list = spy(new ArrayList<>());
+doReturn("first").when(list).get(0);
+list.add("real");   // real method, size() is now 1
+```
+Both `repo` and `mailer` come from `mock()`, but they play different roles. The spy uses `doReturn` so that the real `get(0)` is not called during stubbing.
+
+## Common mistakes
+- **`when(spy.get(0))` on a spy:** this calls the real method first, which here throws `IndexOutOfBoundsException`. Use `doReturn(...).when(spy)`.
+- **Verifying every call:** tests become tied to the implementation and break on harmless refactoring.
+- **Spying on the class under test:** this usually means it has too many responsibilities. Spies can help with legacy code but are a smell in new code.
+- **Leaving unused stubs:** `MockitoExtension` uses strict stubs by default and can fail with `UnnecessaryStubbingException`.
+- **Mocking everything:** value objects such as records are normally cheaper and clearer to construct for real.
+
+## Say it in an interview
+> "They're all test doubles, meaning stand-ins for real dependencies. A stub just returns canned data so my code can run, for example a repository that returns a particular user. A mock is something I verify afterwards, like checking that the mailer's send method was called with the right address. A spy wraps a real object, so real methods run unless I override them, and I can still verify calls. There's also a fake, which is a simple working implementation such as an in-memory repository. In Mockito, the difference between a stub and a mock is really how I use it. I prefer asserting on results, verify only meaningful side effects, and treat spies as a warning sign, except when working with legacy code."
+F: How do `@Mock` and `@MockitoBean` differ? `@Mock` creates a plain Mockito mock without a Spring context, while `@MockitoBean` (Spring Framework 6.2, Spring Boot 3.4+) replaces or adds a bean in the test's application context and supersedes the deprecated `@MockBean`.
+F: Can Mockito mock final classes and static methods? Yes. Mockito 5 uses the inline mock maker by default, which supports final classes, and static methods can be mocked with `mockStatic` inside a try-with-resources block.
+F: When would you choose a fake over a mock? Choose a fake when the test needs realistic stateful behaviour, such as saving and then reading back an entity, because stubbing each call would be verbose and brittle.
+---
+Q: What does a Mockito test look like?
+L: Mid
+H: Use @Mock and @InjectMocks, stub with when, assert and verify.
+A:
+## Short answer
+A Mockito test creates mocks for a class's collaborators, stubs the answers they should give, calls the real class, then asserts on the result and verifies important interactions. With JUnit 5, `@ExtendWith(MockitoExtension.class)` wires up `@Mock` and `@InjectMocks`. No Spring context is needed, so these tests are fast.
+
+## How it works
+- **Arrange, act, assert:** stub with `when(...).thenReturn(...)`, call the method, then check the outcome. Each test covers one behaviour.
+- **Mocks:** unstubbed methods return defaults (`null`, `0`, `false`, empty collections or `Optional`), so you stub only what the scenario needs.
+- **`@InjectMocks`:** builds the real object, preferring constructor injection, otherwise setters and fields. Calling the constructor yourself makes a missing dependency more obvious.
+- **Verification:** `verify`, `never()` and `times(n)` check side effects such as charging or saving, which a return value may not reveal.
+- **`ArgumentCaptor`:** grabs the argument passed to a mock so you can assert on its fields with AssertJ.
+- **Strict stubs:** the extension reports unused stubs with `UnnecessaryStubbingException`, and typically flags argument mismatches with `PotentialStubbingProblem`.
+
+## Example
+```java
+// Assumed: Order is a record (id, total, status); place() charges,
+// throws on decline, otherwise saves a PAID copy of the order.
+@ExtendWith(MockitoExtension.class)
+class OrderServiceTest {
+    @Mock PaymentClient payments;
+    @Mock OrderRepository orders;
+    @InjectMocks OrderService service;
+    @Captor ArgumentCaptor<Order> saved;
+
+    final Order order = new Order("o-1", new BigDecimal("49.90"), Status.NEW);
+
+    @Test
+    void failsWhenPaymentDeclined() {
+        when(payments.charge(order.total())).thenReturn(Result.declined());
+
+        assertThatThrownBy(() -> service.place(order))
+            .isInstanceOf(PaymentException.class);
+        verify(orders, never()).save(any());
+    }
+
+    @Test
+    void savesPaidOrderWhenApproved() {
+        when(payments.charge(order.total())).thenReturn(Result.approved());
+
+        service.place(order);
+
+        verify(orders).save(saved.capture());
+        assertThat(saved.getValue().status()).isEqualTo(Status.PAID);
+    }
+}
+```
+The declined test checks both the exception and that nothing was saved. The stub already names the expected amount, so verifying `charge` again would add little.
+
+## Common mistakes
+- **Mocking everything:** use real value objects like `Order`. Mock boundaries such as gateways and repositories.
+- **Mixing matchers and raw values:** `charge(any(), "EUR")` fails. Use `eq("EUR")`.
+- **Over-verifying:** asserting every call ties the test to the implementation, so harmless refactors break it.
+- **Confusing `@Mock` with Spring's bean mocks:** `@MockitoBean` replaces a bean in a Spring test context. It arrived in Spring Boot 3.4, which deprecated `@MockBean`.
+- **Outdated limits:** Mockito 5 can mock final classes by default and static methods via `mockStatic`. Close the static mock with try-with-resources.
+
+## Say it in an interview
+> A Mockito test is a unit test where I replace a class's dependencies with mocks. With JUnit 5, I add the Mockito extension, mark the collaborators with `@Mock`, and create the class under test with `@InjectMocks` or its constructor. Then I follow arrange, act, assert. For an order service, I stub the payment client to return "declined", call `place`, assert that a payment exception is thrown, and verify that the order was never saved. If I need to inspect what was passed to a mock, I use an argument captor with AssertJ. The trade-off is that mocks are fast and controllable, but they only reflect my assumptions about the dependency. So I also keep integration tests for databases and external APIs, for example with Testcontainers or WireMock.
+F: What is the difference between a mock and a spy? A mock runs no real code unless told to, while a spy wraps a real object and calls its real methods unless stubbed. Stub spies with `doReturn(...).when(spy)` to avoid invoking the real method during stubbing.
+F: When do you use `doThrow` instead of `when(...).thenThrow`? Use `doThrow(...).when(mock).method()` for `void` methods, because `when(...)` cannot take a `void` expression. The `do...` family is also useful with spies.
+F: Why might Mockito print an agent warning on Java 21? Its inline mock maker attaches a Java agent at runtime, and JDK 21 warns about dynamically loaded agents. Configure Mockito as a `-javaagent` in the Maven or Gradle test setup.
+---
+Q: When should you not mock?
+L: Mid
+H: Value objects, types you do not own, and when SQL or serialisation matters.
+A:
+## Short answer
+Don't mock things that are cheap and deterministic to use for real, such as value objects and pure domain logic, and never mock the class under test. Avoid mocking APIs you don't own, or behaviour that lives in SQL, serialisation or framework wiring, because the mock only repeats your assumptions. Mock at boundaries you control, mainly slow, non-deterministic or side-effecting collaborators.
+
+## How it works
+- **Value objects and data classes:** records, DTOs, `BigDecimal` and collections are trivial to create. Stubbing their getters adds noise and can produce states the real type would reject.
+- **Types you don't own:** a mock of a JDBC or HTTP client encodes your guess about how the library behaves. Wrap it in your own interface and mock that, then test the adapter against the real protocol with Testcontainers or WireMock.
+- **SQL and persistence:** a mocked repository cannot catch a bad query, a constraint violation, a mapping error or wrong transaction behaviour. Use the real database engine. H2 can behave differently from your production database.
+- **Serialisation and wiring:** JSON mapping, validation, security and configuration need the real framework, for example `@JsonTest`, `@WebMvcTest` or `@DataJpaTest` in Spring Boot 3.
+- **The class under test:** partial mocking with `spy` can replace the very logic you meant to verify. Needing it often means the class should be split.
+- **Too many collaborators:** if a test needs ten mocks, the class probably does too much.
+- **Fakes as an alternative:** for stateful collaborators, an in-memory implementation is often clearer than a long list of stubs.
+
+## Example
+```java
+record Money(BigDecimal amount) {
+    Money {
+        if (amount.signum() < 0) throw new IllegalArgumentException("negative");
+    }
+}
+
+interface PaymentGateway { void charge(Money total); }   // our own boundary
+
+class Checkout {
+    private final PaymentGateway gateway;
+    Checkout(PaymentGateway gateway) { this.gateway = gateway; }
+    void pay(Money total) { gateway.charge(total); }
+}
+
+@Test
+void chargesTheTotal() {
+    PaymentGateway gateway = mock(PaymentGateway.class);
+    Money total = new Money(new BigDecimal("25.00"));    // real, not mocked
+
+    new Checkout(gateway).pay(total);
+
+    verify(gateway).charge(total);
+}
+```
+Only the external side effect is mocked. `verify` is justified here because the call itself is the observable outcome.
+
+## Common mistakes
+- **"A unit test must mock every dependency":** a unit can be several real classes working together.
+- **Over-specified `verify` calls:** checking every internal interaction couples tests to implementation, so harmless refactoring breaks them.
+- **Trusting green mock tests as integration proof:** the stub can return data the real system never would.
+- **Reaching for static mocking:** it often points to a hidden dependency that should be injected. Mockito 5 can mock final classes by default, but being able to is not a reason to.
+
+## Say it in an interview
+> I mock to isolate my code from things that are slow, unpredictable or have side effects, like a payment gateway or an email sender. I don't mock value objects or simple domain logic, because the real thing is just as easy and more trustworthy. I also avoid mocking libraries I don't own. I wrap them behind my own interface, then test that adapter with Testcontainers or WireMock. Anything that depends on SQL or serialisation gets a real test, since a mocked repository will happily pass with a broken query. And I never mock the class I'm testing. If I need that, or ten mocks, I take it as a design smell. The trade-off is that integration tests are slower, so I keep most logic in fast tests and add focused integration tests at the boundaries.
+F: How do you test code that depends on the current time? Inject a `java.time.Clock` and call `Instant.now(clock)`; in tests pass `Clock.fixed(...)` so the result is deterministic, with no static mocking.
+F: What does Mockito's strict stubbing catch? Unused stubs raise `UnnecessaryStubbingException`, and calling a stubbed method with different arguments raises `PotentialStubbingProblem`. Strict stubs are the default with `MockitoExtension` for JUnit 5.
+F: What is the difference between a mock and a fake? A mock is programmed with stubbed answers and can verify interactions, while a fake is a lightweight working implementation, such as an in-memory repository, that you usually check through its state.
+---
+Q: What is Testcontainers and why use it?
+L: Senior
+H: Disposable real databases and brokers in tests, unlike H2 substitutes.
+A:
+## Short answer
+Testcontainers is a Java library (also available for other languages) that starts real dependencies such as PostgreSQL, Kafka or Redis in throwaway Docker containers from your test code. You use it so integration tests run against the same engine as production instead of an in-memory substitute or a mock, and each environment is reproducible on a laptop and in CI.
+
+## How it works
+- **Container lifecycle**: with the JUnit 5 extension (`@Testcontainers` + `@Container`), a `static` field is started once per test class and stopped after it. An instance field is restarted for every test method.
+- **Dynamic ports**: Docker maps container ports to random host ports, which avoids clashes, so tests must read the URL and port from the container object.
+- **Spring Boot wiring**: from Boot 3.1, `@ServiceConnection` supplies connection details automatically for supported services. Earlier 3.x versions use `@DynamicPropertySource`.
+- **Readiness**: wait strategies (port, log message, health check) hold the test until the service is usable, so you don't need fragile `sleep` calls.
+- **Production fidelity**: you get the real SQL dialect, types, locking, constraints and Flyway or Liquibase migrations. H2, even in compatibility mode, can pass queries that fail on PostgreSQL, or reject valid ones.
+- **Cleanup**: a companion container called Ryuk normally removes containers and networks, even if the test JVM crashes.
+- **Speed**: share one container across classes (singleton pattern, or a Spring bean in a `@TestConfiguration`). Opt-in reuse (`withReuse(true)` plus `testcontainers.reuse.enable=true`) keeps it between local runs, started manually with `start()`. Reuse is experimental and not meant for CI.
+- **Trade-off**: it needs a Docker-compatible runtime and is slower than unit tests. Keep pure business logic in unit tests. Modules also cover Kafka, LocalStack (AWS emulation) and more.
+
+## Example
+```java
+@Testcontainers
+@SpringBootTest
+class OrderRepositoryIT {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer<?> db =
+            new PostgreSQLContainer<>("postgres:16");
+
+    @Autowired
+    OrderRepository orders;
+
+    @Test
+    void startsWithEmptyTable() {
+        assertEquals(0, orders.count());
+    }
+}
+```
+This uses the Testcontainers 1.x API and needs `spring-boot-testcontainers` plus the Testcontainers JUnit and PostgreSQL modules. Notice there is no hard-coded JDBC URL. The assertion assumes your migrations create the table without seeding rows.
+
+## Common mistakes
+- **Using `latest` image tags**: builds change unexpectedly. Pin a version that matches production.
+- **Assuming a shared database is clean**: data leaks between tests. Roll back or truncate, and make each test create its own data.
+- **Relying on `@Transactional` rollback everywhere**: it can hide flush or commit-time failures, and does not undo work committed by other threads or by HTTP requests to a running server.
+- **Hard-coding `localhost:5432`**: the mapped port is random and the host may not be localhost.
+- **Treating emulators as identical to the cloud**: LocalStack approximates AWS, so behaviour such as IAM enforcement can differ.
+
+## Say it in an interview
+> Testcontainers lets my tests start real dependencies in disposable Docker containers. The main reason is fidelity. If production runs PostgreSQL 16, I test against PostgreSQL 16, with the same SQL dialect, constraints and Flyway migrations, instead of H2, which can give false confidence. It's also reproducible: developers and CI only need a Docker-compatible runtime, not a shared test database. In Spring Boot 3.1 or later, I declare the container and add `@ServiceConnection`, and the datasource is configured automatically. The trade-off is startup time, so I share containers across test classes and keep most business logic in fast unit tests. I also pin image versions and isolate test data, so results stay deterministic.
+F: How is `@ServiceConnection` different from `@DynamicPropertySource`? `@ServiceConnection` (Boot 3.1+) creates connection details automatically for supported containers. `@DynamicPropertySource` registers properties by hand, which works for any container or custom property.
+F: How do you keep a suite with many integration test classes fast? Share singleton containers and keep test configuration consistent so Spring can cache and reuse the application context. Avoid unnecessary `@DirtiesContext`.
+F: Can Testcontainers run in CI? Yes, if the job has access to a Docker-compatible runtime, such as a local daemon, a remote daemon or Testcontainers Cloud. Restricted runners may need extra configuration.
+---
+Q: What causes flaky tests and how do you fix them?
+L: Senior
+H: Sleeps, shared state, time, randomness, external services and concurrency.
+A:
+## Short answer
+A flaky test passes and fails on the same code because its result depends on something it doesn't control: timing, shared state, the clock, randomness, thread scheduling, the network or the CI machine. The fix is to find that hidden input and either control it or wait for it explicitly. Retries only hide the problem.
+
+## How it works
+- **Timing:** `Thread.sleep` guesses how long async work takes, so a slow runner breaks it. Poll for the condition with Awaitility and a timeout.
+- **Shared state and order:** leftover rows, static fields, caches or a reused Spring context leak between tests. Each test should create and clean its own data, using unique IDs or rollback.
+- **Rollback limits:** `@Transactional` on a test doesn't roll back work committed by another thread, including requests served under `RANDOM_PORT`, or by `REQUIRES_NEW`.
+- **Time and randomness:** midnight, time zones and unseeded random values change the input. Inject a `Clock` and fixed seeds. Also don't assume `HashSet` order or SQL row order without `ORDER BY`.
+- **External services:** real third parties can be slow, rate limited or changed. Stub them with WireMock or MockServer.
+- **Concurrency:** races appear only under some schedules. Coordinate threads with latches and use deterministic executors in unit tests.
+- **CI resources:** fixed ports collide and small runners expose tight timeouts and memory limits. Use random ports and isolated dependencies, for example with Testcontainers.
+
+## Example
+```java
+@Test
+void expiresAfterOneHour() {
+    var issued = Instant.parse("2026-01-01T00:00:00Z");
+    var clock = Clock.fixed(issued.plusSeconds(3601), ZoneOffset.UTC);
+
+    assertTrue(new Token(issued).isExpired(clock));
+}
+
+@Test
+void orderIsEventuallyShipped() {
+    var id = service.placeAsync();
+
+    await().atMost(Duration.ofSeconds(5))
+           .untilAsserted(() ->
+               assertEquals(Status.SHIPPED, service.status(id)));
+}
+```
+The first test never reads the real time. The second returns as soon as the condition holds and waits the full 5 seconds only when it is failing.
+
+## Common mistakes
+- **Adding retries and moving on:** the build turns green, but a real race in production code may stay hidden.
+- **Increasing sleep times:** the suite gets slower and can still fail on a busier machine.
+- **Using `@DirtiesContext` everywhere:** it discards the cached Spring context, which slows the suite and doesn't clean an external database.
+- **Fixing order dependence with `@Order`:** this preserves the hidden coupling instead of removing it.
+- **Ignoring or disabling the test indefinitely:** coverage is silently lost. If you quarantine it, give it an owner and a deadline.
+
+## Say it in an interview
+> A flaky test gives different results on the same code, usually because it depends on something it doesn't control. The usual causes are timing, shared data, test order, the system clock, randomness, concurrency, external services and limited CI resources. First I reproduce it by running it repeatedly, in random order or under load, and I check the CI logs. Then I fix the root cause. For async code I replace sleeps with Awaitility. For time I inject a `Clock`. For data, each test creates its own records. Third parties get stubbed with WireMock. If I can't fix it immediately, I quarantine it with an owner and a deadline. I avoid blind retries, because an intermittent failure can be a real race condition in production code.
+F: How do you reproduce a test that only fails on CI? Run it repeatedly with CPU and memory limits similar to CI, using the same parallelism, time zone and test order. Capture logs, random seeds and thread dumps on failure.
+F: How can you detect order-dependent tests in JUnit 5? Run with `MethodOrderer.Random` for methods and `ClassOrderer.Random` for classes (JUnit 5.8+). Record the seed so a failing order can be replayed.
+F: Are automatic retries ever acceptable? They can be a temporary measure to keep a pipeline usable, provided every retried pass is reported and tracked. They are not a fix.
+---
+Q: How do you manage flaky tests as a team?
+L: Senior
+H: Quarantine and fix quickly, track failure rates, keep the suite fast.
+A:
+## Short answer
+I treat a flaky test (one that passes and fails on the same code) as a defect with an owner, because it erodes trust in CI. The team detects it from CI history, quarantines it quickly so it stops blocking merges, and fixes the root cause by a deadline. Retries can help with detection, but they are not the fix.
+
+## How it works
+- **Detect:** Track pass/fail results per test in CI. A failure followed by a pass on the same commit is a strong flakiness signal. Surefire's `rerunFailingTestsCount` reports such tests as flaky.
+- **Quarantine:** Tag the test (e.g. `@Tag("flaky")`), exclude it from the merge gate and run it in a separate non-blocking job. It still produces data without training people to ignore red builds.
+- **Own and time-box:** Each quarantined test gets a ticket, an owner and an expiry date. Then fix, rewrite or delete it, since quarantine otherwise becomes silent loss of coverage.
+- **Fix the cause:** Typical sources are timing (`Thread.sleep`), shared state, order dependence, the real clock, randomness, network calls and real concurrency bugs in production code.
+- **Expose order dependence:** Periodically run classes and methods in random order (JUnit 5 `ClassOrderer$Random`, `MethodOrderer$Random`) and record the seed to reproduce failures.
+- **Isolate parallel tests:** Parallelism keeps the suite fast, but parallel classes must not share mutable database rows, static fields or ports. Use a schema per worker or unique test data.
+- **Prevent:** Keep a good layer split: many unit tests, fewer integration and end-to-end tests. This gives faster feedback and fewer places for timing and infrastructure failures.
+
+## Example
+An asynchronous assertion using Awaitility:
+
+```java
+// Flaky: assumes processing always finishes within 500 ms
+publisher.publish(order);
+Thread.sleep(500);
+assertEquals(Status.PAID, repository.statusOf(order.id()));
+
+// Better: poll until the condition holds, with an upper bound
+publisher.publish(order);
+await().atMost(Duration.ofSeconds(5))
+       .untilAsserted(() ->
+           assertEquals(Status.PAID, repository.statusOf(order.id())));
+```
+
+The second version returns soon after the work completes and tolerates a slow CI machine. For time-dependent logic, inject a `Clock` and use `Clock.fixed(...)` in tests.
+
+## Common mistakes
+- **Retry until green:** This hides real race conditions that can also happen in production.
+- **Longer sleeps:** The suite gets slower and can still fail under load.
+- **Relying on execution order:** A test passes only because another one left data behind, then fails when run alone or in parallel.
+- **Sharing one mutable database across parallel classes:** Tests overwrite or delete each other's data.
+- **Disabling and forgetting:** A bare `@Disabled` with no ticket or owner removes coverage indefinitely.
+
+## Say it in an interview
+> A flaky test is one that gives different results on the same code. I treat it as a real defect, because once people start re-running builds, they stop trusting failures. First, we track results in CI so we know which tests are flaky and how often. Second, we quarantine the bad ones from the merge gate, but keep running them separately, each with an owner and a deadline. Third, we fix the root cause, usually timing, shared data, test order or the system clock. For example, I replace `Thread.sleep` with Awaitility, which waits for the actual condition. To prevent new ones, we isolate test data, run in random order periodically and keep most tests at the unit level. I avoid blanket retries, since they can hide a genuine race condition.
+F: Why is an in-memory H2 database a risky substitute for PostgreSQL? Its SQL dialect, types, locking and transaction behaviour differ, even in PostgreSQL compatibility mode, so tests can pass on H2 and fail in production; Testcontainers lets you test against real PostgreSQL.
+F: How would you test a Kafka consumer? Unit test the handling logic directly, then integration test with Testcontainers or `@EmbeddedKafka`, publishing a record and using Awaitility to assert the effect, including duplicate delivery and error or dead-letter handling.
+F: Is automatically retrying failed tests ever acceptable? Yes, as a temporary, visible measure or to detect flakiness, provided every pass-on-retry is recorded and followed up rather than reported as a clean success.

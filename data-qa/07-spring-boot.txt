@@ -1,0 +1,495 @@
+Q: How does Spring Boot auto-configuration work?
+L: Mid
+H: Starters add libraries; conditional configuration classes register default beans if you have none.
+A:
+## Short answer
+Spring Boot auto-configuration is a set of ordinary `@Configuration`-style classes, shipped in jars, that are applied only when their conditions match. Boot checks the classpath, properties, application type and existing beans, then registers sensible defaults. Many of those defaults back off when you define your own bean.
+
+## How it works
+- **Trigger:** `@SpringBootApplication` includes `@EnableAutoConfiguration`, which imports `AutoConfigurationImportSelector`.
+- **Discovery:** candidates are listed in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` inside jars. This file arrived in Boot 2.7, and Boot 3.0 stopped reading auto-configurations from `spring.factories`. Component scanning is not how they are found.
+- **Conditions:** `@ConditionalOnClass` checks for a library, `@ConditionalOnProperty` for a setting, `@ConditionalOnWebApplication` for the application type, and `@ConditionalOnMissingBean` for the absence of your bean.
+- **Ordering:** the selector is a `DeferredImportSelector`, so your configuration is processed first and `@ConditionalOnMissingBean` can see your beans. Between auto-configurations, order is controlled with `before`, `after` or `@AutoConfigureOrder`. This affects bean definition order, not necessarily instantiation order.
+- **Configuration:** `@ConfigurationProperties` lets you tune a default (such as `server.port`) without replacing the bean.
+- **Starters:** a starter mainly brings in dependencies. Those classes on the classpath then make conditions match.
+- **Control and diagnosis:** exclude a class with `@SpringBootApplication(exclude = ...)` or `spring.autoconfigure.exclude`. Run with `--debug` for the condition evaluation report, or use Actuator's `/actuator/conditions`.
+
+## Example
+```java
+// Library types: GreetingClient (has a String constructor)
+@AutoConfiguration
+@ConditionalOnClass(GreetingClient.class)
+public class GreetingAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(name = "greeting.enabled", 
+                           havingValue = "true", matchIfMissing = true)
+    GreetingClient greetingClient() {
+        return new GreetingClient("Hello");
+    }
+}
+// Register the class's fully qualified name in:
+// META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+```
+The bean is created by default. It is skipped if `greeting.enabled=false` or if your application already defines a `GreetingClient`.
+
+## Common mistakes
+- **"Your bean always replaces the default."** It does only if the auto-configuration backs off, often by type or name. Otherwise you may get two beans or a name clash.
+- **Component-scanning an auto-configuration class.** It can then be processed too early, making bean conditions unreliable.
+- **"Adding a JDBC driver is enough for any database."** With JDBC support present, Boot can configure an embedded database such as H2 without a URL. For PostgreSQL you normally supply `spring.datasource.url`, or startup fails. Service connections such as Docker Compose support can also provide the details.
+- **Assuming a starter contains all the logic.** The conditional classes usually live in auto-configuration modules, not in the starter itself.
+
+## Say it in an interview
+> Auto-configuration is how Spring Boot gives me working defaults without much setup. `@SpringBootApplication` enables it, and Boot reads a list of candidate classes from an imports file inside the jars. Each candidate is guarded by conditions. It might require a certain class on the classpath, a property value, a web application, or that I haven't already defined a bean. My own configuration is processed first, so the defaults can back off. For example, if I add the web starter, Boot sets up an embedded Tomcat and Spring MVC. I can change the port with a property, or supply my own component where the default allows it. The trade-off is that things can feel like magic, so when something unexpected happens, I run with `--debug` and read the condition evaluation report.
+F: How do you find out why a particular auto-configuration did not apply? Start with `--debug` or `/actuator/conditions` and look at the negative matches, which show the condition that failed. The Actuator endpoint has to be exposed over HTTP first.
+F: Why is `@ConditionalOnMissingBean` recommended mainly inside auto-configuration classes? It only sees bean definitions registered so far, and auto-configurations are processed after user-defined beans. In ordinary configuration, the result can depend on processing order.
+F: How would you write your own starter? Put the conditional beans and properties in an autoconfigure module, list the classes in the `AutoConfiguration.imports` file, and provide a starter that depends on that module and the required libraries. Small libraries can combine both in one module.
+---
+Q: How do you customise or exclude auto-configuration?
+L: Mid
+H: Use properties, define your own bean, or exclude a class; write a starter for reuse.
+A:
+## Short answer
+Start with the least invasive option: set configuration properties, then register a customizer bean, then define your own bean so the default backs off. To switch a whole auto-configuration off, use `@SpringBootApplication(exclude = ...)` or the `spring.autoconfigure.exclude` property. To provide auto-configuration to other applications, you write your own starter.
+
+## How it works
+- **Properties**: values such as `server.port` or `spring.datasource.url` are bound to `@ConfigurationProperties` objects that auto-configuration reads, so you change behaviour without replacing beans.
+- **Customizer beans**: hooks such as `Jackson2ObjectMapperBuilderCustomizer` (Boot 3) or `WebServerFactoryCustomizer` adjust the default while keeping the rest of Boot's setup.
+- **Back-off**: auto-configurations are processed after your own configuration. A default guarded by `@ConditionalOnMissingBean` is therefore skipped when you have already defined a matching bean. This applies only where that condition is declared.
+- **Exclusion**: `exclude` takes classes, `excludeName` takes fully qualified names, and `spring.autoconfigure.exclude` allows exclusion per profile or environment.
+- **Diagnosis**: run with `--debug` for the condition evaluation report, or expose `/actuator/conditions`, to see what matched and why.
+- **Own starter**: an `@AutoConfiguration` class with conditions, optional `@ConfigurationProperties`, and its class name listed in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. Boot 3.0 removed `spring.factories` registration for auto-configurations.
+
+## Example
+```java
+// Excluding, in an application
+@SpringBootApplication(exclude = DataSourceAutoConfiguration.class)
+public class App { }
+
+// GreetingAutoConfiguration.java, in a starter
+@AutoConfiguration
+@ConditionalOnClass(GreetingClient.class)
+@EnableConfigurationProperties(GreetingProperties.class)
+public class GreetingAutoConfiguration {
+    @Bean
+    @ConditionalOnMissingBean
+    GreetingClient greetingClient(GreetingProperties props) {
+        return new GreetingClient(props.url());
+    }
+}
+
+// GreetingProperties.java
+@ConfigurationProperties("acme.greeting")
+public record GreetingProperties(String url) { }
+```
+The starter's `.imports` file contains the fully qualified name of `GreetingAutoConfiguration`. An application can replace the client simply by declaring its own `GreetingClient` bean.
+
+## Common mistakes
+- **Excluding when a property or bean would do**: you lose everything that auto-configuration provided, and dependent features such as JPA repositories may then fail at startup.
+- **Expecting `spring.datasource.*` to configure your own `DataSource`**: a hand-built bean does not receive those values unless you bind them, for example through `DataSourceProperties`.
+- **Component-scanning auto-configuration classes**: this bypasses the intended ordering and can make `@ConditionalOnMissingBean` unreliable. Register them in the `.imports` file.
+- **Using `exclude` on an ordinary `@Configuration` class**: it is meant for auto-configuration classes, and Boot rejects other classes it can load.
+
+## Say it in an interview
+> Auto-configuration is just conditional configuration, so I customise it in steps. First I check whether a property does the job, like the server port or datasource URL. If not, I look for a customizer bean, which tweaks the default without replacing it. If I need full control, I define my own bean, and Boot's version backs off where it uses `ConditionalOnMissingBean`. If I don't want that feature at all, I exclude the class on `SpringBootApplication` or through `spring.autoconfigure.exclude`. When I'm unsure what's active, I run with `--debug` and read the condition report. For shared libraries, I write a starter with an auto-configuration class, typed properties, and an entry in the imports file, keeping every default easy to override.
+F: How do you control the order between auto-configurations? Use `before` or `after` on `@AutoConfiguration`, or `@AutoConfigureBefore` and `@AutoConfigureAfter`. This affects the order in which bean definitions are processed, not the order in which beans are instantiated.
+F: How would you test a custom auto-configuration? Use `ApplicationContextRunner` with `AutoConfigurations.of(...)`, then vary properties and user beans to assert that beans are created or back off. `FilteredClassLoader` simulates a missing class.
+F: What is the difference between a starter and an auto-configuration module? The auto-configuration module holds the conditional code, while the starter mainly aggregates the dependencies needed to use it. A small library may combine both in one module.
+---
+Q: How do you debug auto-configuration?
+L: Mid
+H: Run with --debug to see the conditions report.
+A:
+## Short answer
+Start the app with `--debug` (or set `debug=true`) to print the **conditions evaluation report**, which shows which auto-configurations matched, which did not, and why. On a running app, Actuator's `/actuator/conditions` gives the same information. Then check your classpath, properties and own beans against the condition that decided the outcome.
+
+## How it works
+- **Candidate list:** Boot 3 loads auto-configuration class names from `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` in the jars. If your own class isn't listed there (or imported explicitly), it may never be evaluated and won't appear in the report.
+- **Conditions decide:** `@ConditionalOnClass`, `@ConditionalOnProperty`, `@ConditionalOnBean` and others gate classes and `@Bean` methods, so a missing dependency or property silently skips them.
+- **Back-off:** Auto-configuration is processed after your configuration. With `@ConditionalOnMissingBean`, your bean makes Boot's default step aside, often explaining why a `spring.*` setting has no effect.
+- **Report sections:** Positive matches, negative matches, exclusions and unconditional classes. Search it for the class or bean you expected.
+- **Actuator:** `conditions` shows decisions and `beans` shows what actually exists. Over HTTP, both must be explicitly exposed and should be secured.
+- **Isolation:** Exclude a suspect with `@SpringBootApplication(exclude = ...)` or `spring.autoconfigure.exclude`. For custom auto-configuration, `ApplicationContextRunner` tests conditions without starting the whole app.
+
+## Example
+```bash
+java -jar app.jar --debug
+java -jar app.jar --management.endpoints.web.exposure.include=conditions,beans
+```
+
+```text
+RabbitAutoConfiguration:
+   Did not match:
+      - @ConditionalOnClass did not find required class
+        'com.rabbitmq.client.Channel' (OnClassCondition)
+```
+
+The excerpt is abridged. It points to a missing dependency, so changing `spring.rabbitmq.*` properties would not help. Adding `spring-boot-starter-amqp` supplies the class.
+
+## Common mistakes
+- **Thinking `--debug` sets all logging to DEBUG:** it enables the report and more output from selected core loggers. Your application's log levels stay the same.
+- **Relying on Actuator for startup failures:** the endpoint isn't available if the context fails. Read the failure analysis and rerun with `--debug`.
+- **Assuming Boot always backs off:** it depends on the condition. Two beans of the same type can cause `NoUniqueBeanDefinitionException` at a single-value injection point; use `@Primary` or `@Qualifier`.
+- **Adding starters "just in case":** extra classpath entries can activate unwanted auto-configuration, slow startup and enlarge the image.
+
+## Say it in an interview
+> Auto-configuration is just configuration classes guarded by conditions, so I debug it by finding which condition passed or failed. I start the app with `--debug` to get the conditions evaluation report, or use Actuator's conditions endpoint if it's already running. I search for the auto-configuration I care about and read the reason: usually a missing class, a property that isn't set, or a bean of my own that made Boot back off. I check the beans endpoint to see what was really created. For example, if there's no RabbitTemplate, the report may show the Rabbit client isn't on the classpath. If I suspect one auto-configuration is causing trouble, I exclude it to confirm. For my own starters, I test the conditions with `ApplicationContextRunner`.
+F: How would you create a custom Spring Boot starter? Put conditional `@AutoConfiguration` classes in an autoconfigure module, list them in the `AutoConfiguration.imports` file, and provide a starter module that pulls in that module and the required dependencies.
+F: How do you find out why a bean was or was not created? Check the conditions report for the class or `@Bean` method, and the `beans` endpoint for what exists. For your own components, also check component scanning, active profiles and conditions.
+F: How do you override an auto-configured bean? Define your own bean of the type or name that the `@ConditionalOnMissingBean` condition checks. If there is no such condition, use the supported properties or customizers, or exclude the auto-configuration.
+---
+Q: How is Spring Boot configuration sourced and prioritised?
+L: Mid
+H: Command line beats environment variables beats profile files beats the packaged file.
+A:
+## Short answer
+Spring Boot merges many property sources into one `Environment`, and when the same key appears in several, the higher-priority source wins. From high to low, the common ones are command-line arguments, Java system properties, OS environment variables, config files outside the jar, config files inside the jar, and defaults. This lets you build one artifact and change only its configuration per environment.
+
+## How it works
+| Priority (highest first, simplified) | Typical use |
+|---|---|
+| 1. Test overrides (`@TestPropertySource`, `@SpringBootTest(properties=...)`) | Tests |
+| 2. Command-line args (`--server.port=9000`) | One-off override |
+| 3. `SPRING_APPLICATION_JSON` | Several values as JSON |
+| 4. Java system properties (`-Dserver.port=9000`) | JVM launch scripts |
+| 5. OS environment variables | Containers, CI |
+| 6. `application-{profile}` outside the jar | Per-environment file |
+| 7. `application` outside the jar | Deployment defaults |
+| 8. `application-{profile}` inside the jar | Packaged profile settings |
+| 9. `application` inside the jar | Base settings |
+| 10. `@PropertySource`, then `setDefaultProperties` | Fallbacks |
+
+- **Per-key override:** a higher source replaces only the keys it defines, so other values still come from lower sources. Lists are replaced as a whole, not merged.
+- **File locations:** by default Boot searches the classpath root and `/config`, then the current directory, `./config/` and its immediate subdirectories. Later locations in that order win.
+- **Profiles:** `spring.profiles.active` selects the extra files. With several active profiles, the last one wins within the same location group.
+- **Relaxed binding:** `SPRING_DATASOURCE_URL` maps to `spring.datasource.url`. Replace dots with underscores, remove dashes and uppercase.
+- **Imports:** `spring.config.import` (Boot 2.4+) pulls in other files, mounted secrets (`configtree:`) or a config server. Imported values override the file that imports them.
+- **Consumption:** prefer `@ConfigurationProperties` for related settings because it is type-safe and can be validated at startup with `@Validated`. Use `@Value` for isolated values.
+
+## Example
+```bash
+# application.yml in the jar:       server.port: 8080
+# application-prod.yml in the jar:  server.port: 8081
+export SPRING_PROFILES_ACTIVE=prod
+export SERVER_PORT=8082
+java -jar app.jar --server.port=8083
+```
+The app listens on 8083. Without the argument it uses 8082, and without the environment variable too it uses 8081.
+
+## Common mistakes
+- **"The profile file always wins":** an `application.yml` outside the jar beats an `application-prod.yml` inside it.
+- **Misplacing JVM options:** in `java -jar app.jar -Dserver.port=9000`, the `-D` is just a program argument and does not set the port. Put it before `-jar`.
+- **Mixing formats:** if `.properties` and `.yml` exist in the same location, `.properties` takes precedence.
+- **Secrets in the jar:** they end up in the artifact and often in Git. Supply them from a secret store, mounted files or injected environment variables.
+- **`@PropertySource` with YAML:** it does not load YAML by default, and it is processed too late for settings such as `logging.*`.
+
+## Say it in an interview
+> Spring Boot collects configuration from several property sources into a single Environment, and for each key the highest-priority source wins. Command-line arguments are near the top, then Java system properties, then environment variables, then config files. Among files, external ones beat those packaged in the jar, and at the same level a profile-specific file beats the general one. The point is that I build one artifact and promote it unchanged from test to production. I keep sensible defaults in application.yml, override environment differences with environment variables, and take secrets from a secret store. In code I group settings with ConfigurationProperties and validate them, so a missing or invalid value fails at startup instead of on the first request.
+F: How would you find out where a property's value actually came from? Use Actuator's `/actuator/env/{name}`, which shows the property sources containing the key; values are masked by default in Boot 3, and the endpoint must be exposed and secured.
+F: Does changing `application.yml` take effect in a running application? Not by default, since a restart is needed. Spring Cloud's refresh mechanism can rebind `@ConfigurationProperties` beans and recreate `@RefreshScope` beans.
+F: How do you set a list element such as `my.servers[0].host` through an environment variable? Use `MY_SERVERS_0_HOST`, where the index is surrounded by underscores.
+---
+Q: How do Spring profiles work?
+L: Mid
+H: Activate application-{profile}.yml with SPRING_PROFILES_ACTIVE and use @Profile for beans.
+A:
+## Short answer
+A Spring profile is a named switch that controls which beans are registered and which configuration is loaded in a given environment. You mark beans with `@Profile`, put overrides in `application-{profile}.yml` (Spring Boot), and activate profiles from outside the code, for example with `SPRING_PROFILES_ACTIVE=prod`. This lets the same build artifact run in dev, test and production.
+
+## How it works
+- **Activation:** set `spring.profiles.active` through a command-line argument, JVM system property, environment variable or config file. Normal property precedence applies, so a command-line value replaces one from `application.yml`. Tests typically use `@ActiveProfiles`.
+- **Bean filtering:** `@Profile` works on `@Component`, `@Configuration` classes and `@Bean` methods. If it does not match, the bean definition is never registered, so injecting it fails unless another candidate exists or the dependency is optional.
+- **Expressions:** `!prod`, `prod & eu` and `dev | test` are supported. Use parentheses when mixing `&` and `|`.
+- **Config layering:** Boot loads `application.yml`, then applies profile-specific files over it, so you only declare the differences. With several active profiles, the later one generally wins for files in the same location.
+- **Precedence still matters:** environment variables and command-line arguments override values in profile files.
+- **Default profile:** when nothing is active, the `default` profile applies, including `@Profile("default")` beans and `application-default.yml`.
+- **Multi-document files and groups:** since Boot 2.4, a section can be conditional with `spring.config.activate.on-profile`, and `spring.profiles.group.*` lets one name such as `prod` activate several profiles.
+
+## Example
+Settings in `application-prod.yml`:
+
+```yaml
+spring:
+  datasource:
+    url: jdbc:postgresql://db:5432/app
+```
+
+Different beans per environment:
+
+```java
+public interface MailSender { void send(String message); }
+
+@Component
+@Profile("prod")
+class SmtpMailSender implements MailSender {
+    public void send(String message) { /* real SMTP call */ }
+}
+
+@Component
+@Profile("!prod")
+class LoggingMailSender implements MailSender {
+    public void send(String message) { System.out.println(message); }
+}
+```
+
+```bash
+SPRING_PROFILES_ACTIVE=prod java -jar app.jar
+```
+
+With `prod` active, only `SmtpMailSender` is registered. Without it, you get the logging version.
+
+## Common mistakes
+- **Assuming a profile file replaces `application.yml`:** it overlays it. Unchanged keys remain, maps are merged, but lists are replaced as a whole.
+- **Setting `spring.profiles.active` inside a profile-specific file or `on-profile` document:** Boot 2.4+ rejects this as invalid configuration.
+- **Relying on `!prod` for dangerous stubs:** if production starts without the `prod` profile, the stub is silently used.
+- **Committing secrets in `application-prod.yml`:** supply them through environment variables or a secrets manager.
+- **Using profiles as feature flags:** profiles are evaluated at startup, so changing them normally requires a restart.
+
+## Say it in an interview
+> Spring profiles let me vary an application by environment without rebuilding it. There are two main parts. First, beans: I can put `@Profile` on a component or bean method, and Spring only registers it when the expression matches. Second, configuration: Spring Boot loads `application.yml` and then overlays `application-prod.yml`, or whichever profile is active. I usually activate it with the `SPRING_PROFILES_ACTIVE` environment variable in the deployment. For example, production gets a real SMTP sender and local development gets one that just logs. The trade-off is that too many profiles create combinations that are hard to test, so I keep them few, use properties for simple value differences, and keep secrets outside the packaged files.
+F: What happens if two profiles define the same property? For profile-specific files in the same location, the last profile listed in `spring.profiles.active` generally wins. Higher-precedence sources such as command-line arguments or environment variables still override both.
+F: What is the difference between `spring.profiles.active` and `spring.profiles.include`? `active` selects the profiles and is replaced by a higher-precedence value, while `include` adds profiles on top of the active ones. Since Boot 2.4, neither can be declared in a profile-specific document.
+F: When would you use `@ConditionalOnProperty` instead of `@Profile`? Use it in Spring Boot when a single feature should be switched by a property, independent of the environment name. `@Profile` is better for coarse environment-level differences.
+---
+Q: What is @ConfigurationProperties?
+L: Mid
+H: Typed, validated configuration bound to a class or record.
+A:
+## Short answer
+`@ConfigurationProperties` is a Spring Boot annotation that binds a group of external properties sharing a prefix (from YAML, properties files, environment variables, command-line arguments and so on) to a typed Java object. You get type conversion, nested structures and optional startup validation in one place, instead of `@Value` strings scattered across the code.
+
+## How it works
+- **Binding by prefix**: with `prefix = "payment"`, the key `payment.base-url` maps to `baseUrl`. Values are converted to types such as `URI`, `Duration`, enums, lists, maps and nested objects.
+- **Registration**: the annotation alone does not create a bean. Use `@ConfigurationPropertiesScan` or `@EnableConfigurationProperties(PaymentProps.class)`. It can also go on a `@Bean` method to configure a third-party class through its setters.
+- **Constructor or setter binding**: records give immutable constructor binding. In Boot 3, `@ConstructorBinding` is unnecessary with a single parameterized constructor. Constructor binding requires scanning or enabling, not `@Component`.
+- **Relaxed binding**: `payment.base-url` can be supplied as the environment variable `PAYMENT_BASEURL`, so one class works locally and in containers.
+- **Validation**: add `@Validated`, Bean Validation constraints and a provider (for example `spring-boot-starter-validation`). Invalid values stop startup rather than failing on the first request. Nested objects need `@Valid`.
+- **Versus `@Value`**: `@ConfigurationProperties` suits related settings and supports IDE metadata through `spring-boot-configuration-processor`. `@Value` suits a one-off value and supports SpEL, which property binding does not evaluate.
+
+## Example
+```java
+@ConfigurationProperties(prefix = "payment")
+@Validated
+public record PaymentProps(
+        @NotNull URI baseUrl,
+        @DefaultValue("2s") Duration timeout) {}
+
+@SpringBootApplication
+@ConfigurationPropertiesScan
+public class App {
+    public static void main(String[] args) {
+        SpringApplication.run(App.class, args);
+    }
+}
+```
+```yaml
+payment:
+  base-url: https://api.example.com
+  timeout: 5s
+```
+Inject `PaymentProps` through a constructor like any bean. If `base-url` is missing, startup fails; if `timeout` is missing, it is 2 seconds.
+
+## Common mistakes
+- **Forgetting registration**: injection fails because no `PaymentProps` bean exists.
+- **Expecting validation without `@Validated` or a provider**: constraints alone do not give you the intended startup check.
+- **Assuming a missing key is an error**: without constraints or defaults, an object field is typically `null` and a primitive gets its default.
+- **Omitting duration units**: `timeout: 5` means 5 milliseconds unless `@DurationUnit` says otherwise.
+- **Expecting live reload**: values are bound at startup. Changing a file does not update the object by itself.
+
+## Say it in an interview
+> `@ConfigurationProperties` is how Spring Boot maps a group of configuration keys with a common prefix onto a typed object. For a payment client, I'd create a record with a base URL and a timeout, using the prefix `payment`, and register it with `@ConfigurationPropertiesScan`. Spring converts the strings into a `URI` and a `Duration`, and relaxed binding lets me override them with environment variables in production. I also add `@Validated` with constraints like `@NotNull`, so a bad configuration stops the application at startup instead of breaking the first payment. Compared with `@Value`, it keeps related settings together and is easier to test and refactor. I'd still use `@Value` for a single isolated value or when I need a SpEL expression.
+F: How does `@ConfigurationProperties` differ from `@Value`? It binds a whole prefix to a typed object with full relaxed binding and metadata support. `@Value` injects individual values, supports SpEL and has more limited relaxed binding.
+F: How do you validate a nested property object? Put `@Validated` on the top-level properties class, `@Valid` on the nested field or record component, and constraints inside the nested type. A Bean Validation provider must be on the classpath.
+F: How would you test the binding without starting the whole application? Use `ApplicationContextRunner` with a small configuration that has `@EnableConfigurationProperties`, set values with `withPropertyValues`, and assert on the bound bean or the startup failure.
+---
+Q: How do you handle secrets in Spring Boot?
+L: Mid
+H: Inject from Vault or a secret store, never commit them, and mask them in logs.
+A:
+## Short answer
+I keep secrets out of the code, the Git repository and the built artifact, and supply them at runtime from a secret store such as HashiCorp Vault, AWS Secrets Manager or Kubernetes Secrets, delivered as mounted files, environment variables or through a Spring integration. I also restrict who can read them, keep them out of logs and Actuator output, and make sure they can be rotated.
+
+## How it works
+- **Never commit or bake in**: a password in `application.yml`, a Dockerfile or an image layer is readable by anyone with access to it. Git history keeps it after you delete the line, so a leaked secret must be rotated.
+- **Externalised configuration**: Spring Boot resolves properties from many sources, so the same artifact gets different secrets in each environment. `SPRING_DATASOURCE_PASSWORD` binds to `spring.datasource.password`.
+- **Mounted files**: `configtree:` (Boot 2.4+) turns each filename into a property name and the file content into its value. Files are often preferable to environment variables, which can leak through process inspection or diagnostic dumps.
+- **Secret managers**: Spring Cloud Vault or Spring Cloud AWS can load secrets through `spring.config.import`. You gain central access control and auditing. Vault can also issue short-lived, dynamic database credentials.
+- **Kubernetes Secrets**: base64 is encoding, not encryption. Enable encryption at rest and limit access with RBAC, or sync from an external manager.
+- **Exposure control**: Boot 3 masks all values in `/actuator/env` and `/actuator/configprops` by default (`show-values: never`). Still expose only the endpoints you need and secure them. Your own log statements are not automatically masked.
+- **Rotation**: updating the store does not update a running bean. You need a restart, a rolling deployment or explicit refresh logic.
+
+## Example
+```yaml
+spring:
+  config:
+    # Kubernetes mounts the Secret as files in this directory
+    import: "configtree:/run/secrets/app/"
+  datasource:
+    url: jdbc:postgresql://db:5432/orders
+    # username and password come from files named
+    # spring.datasource.username and spring.datasource.password
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+```
+No secret appears in the repository. Because the import is not marked `optional:`, startup fails if the directory is missing.
+
+## Common mistakes
+- **"It's in a private repo, so it's fine."** Clones, CI logs and former team members widen access.
+- **"Kubernetes Secrets are encrypted."** By default they are stored unencrypted in etcd.
+- **Defaults such as `${DB_PASSWORD:admin}`**: a missing secret silently becomes a weak password instead of a startup error.
+- **Expecting `@RefreshScope` to rotate everything**: it is a Spring Cloud feature, and `HikariDataSource` is excluded from refresh by default. Environment variables also don't change in a running process.
+- **Logging whole configuration objects**: a record's generated `toString()` prints every component, including passwords.
+
+## Say it in an interview
+> My rule is that secrets never go into Git or the container image. The application is built once, and each environment supplies its secrets at runtime. Usually they live in a manager like Vault or AWS Secrets Manager, and reach Spring Boot either through `spring.config.import` or as files mounted by Kubernetes and read with `configtree`. I prefer that to hardcoded values because I get access control, auditing and one place to rotate. I also lock down Actuator and avoid logging configuration objects. The part people forget is rotation: changing the stored password doesn't update a running connection pool. So I either do a rolling restart with overlapping credentials, or use dynamic credentials with refresh logic. If a secret is ever committed, I treat it as compromised and rotate it.
+F: How do you reload configuration without redeploying? With Spring Cloud, call `/actuator/refresh` or use Spring Cloud Bus to rebind `@ConfigurationProperties` and recreate `@RefreshScope` beans after the source changes. Some resources, such as connection pools, need special handling or a rolling restart.
+F: How would you rotate a database password with zero downtime? Use two database users: enable the idle one with a new password, switch the application to it by rolling restart, then revoke the old one once its connections have drained. This keeps both credentials valid during the changeover.
+F: What do you do if a secret was pushed to Git? Revoke or rotate it immediately and check audit logs for misuse. Then clean the history and add secret scanning, but remember that rewriting history does not remove copies others already have.
+---
+Q: What does production-ready mean for a Spring Boot service?
+L: Senior
+H: You can observe it, restart it safely, and trust it under failure.
+A:
+## Short answer
+A production-ready Spring Boot service can be observed, deployed and restarted safely, and trusted to behave predictably when things fail. In practice that means health probes, metrics, logs and traces, graceful shutdown, timeouts, secured configuration and a tested way to release and roll back. It is a property of the whole operation, so adding Actuator alone is not enough.
+
+## How it works
+- **Health probes:** Liveness asks "should I be restarted?" and readiness asks "should I get traffic?". Keep external dependencies out of liveness, or a database outage can cause a restart loop.
+- **Observability:** Actuator with Micrometer exposes metrics such as latency, error rate and pool usage. Structured logs (built in since Boot 3.4) and trace IDs (Micrometer Tracing) let you follow one failing request. Alerts should track user-visible symptoms.
+- **Graceful shutdown:** The server stops taking new requests and gives in-flight ones time to finish, so deployments drop less work. It is the default since Boot 3.4; earlier 3.x needs `server.shutdown=graceful`.
+- **Failure handling:** Set timeouts on every remote call and pool, so a slow dependency cannot tie up all resources. Retry only idempotent operations, with a limit and backoff; use circuit breakers or bulkheads where justified.
+- **Security and configuration:** Externalise config, keep secrets out of Git and images, authenticate APIs, expose only the Actuator endpoints you need, and patch dependencies.
+- **Data and release safety:** Version schema changes with Flyway or Liquibase, keep them backward compatible during rolling deployments, and have backups and a rollback plan.
+- **Proof:** Automated tests, load tests against agreed targets (SLOs), resource limits, a runbook and a named owner show that the claims hold.
+
+## Example
+```yaml
+server:
+  shutdown: graceful
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    hikari:
+      connection-timeout: 2000   # ms; default is 30000
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+```
+The probes are at `/actuator/health/liveness` and `/actuator/health/readiness`. The `prometheus` endpoint also needs `micrometer-registry-prometheus` on the classpath, and should not be publicly reachable.
+
+## Common mistakes
+- **"Actuator makes it production-ready."** It supplies signals; you still need dashboards, alerts and someone to respond.
+- **Putting the database check in liveness.** Restarting healthy instances does not repair the database.
+- **Adding every dependency to readiness.** If a shared dependency fails, all instances can leave the load balancer at once, even for requests that did not need it.
+- **Retrying everything.** Retries multiply load during an outage and can duplicate writes such as payments.
+- **Ignoring the platform's deadline.** If Kubernetes kills the pod before shutdown finishes, in-flight requests are still lost.
+
+## Say it in an interview
+> For me, production-ready means I can see what the service is doing, restart or deploy it safely, and trust it when something fails. First, observability: health probes, metrics, structured logs, tracing and alerts. Second, lifecycle: readiness controls traffic, liveness detects a broken process, and graceful shutdown lets in-flight requests finish. Third, resilience: timeouts everywhere, limited retries only where the operation is idempotent, and bounded pools. Then security, externalised secrets, safe database migrations and a rollback plan. For example, if a payment provider slows down, I want a short timeout and an alert, not every request thread stuck waiting. The trade-off is effort, so I match the depth to how critical the service is.
+F: Why should liveness not check the database? A failed liveness probe restarts the container, which cannot fix a database outage and can add restart and reconnection load. Liveness should reflect only whether the application itself is broken beyond recovery.
+F: How do you deploy a column rename without downtime? Use expand and contract: add the new column, write to both while backfilling, switch reads, and drop the old column only after no running version uses it.
+F: What would you alert on first? Symptoms that users feel, such as error rate and high-percentile latency against the SLO, then saturation signals such as connection pool exhaustion to catch trouble early.
+---
+Q: What is on a production-readiness checklist?
+L: Senior
+H: Probes, graceful shutdown, metrics, tracing, timeouts, security and tests.
+A:
+## Short answer
+A production-ready service can be deployed, observed, secured and recovered safely. I check six areas: operations, observability, reliability, security, data and quality. The test for each is whether we will notice a failure, limit its damage and recover quickly.
+
+## How it works
+- **Operations:** Actuator liveness and readiness probes tell Kubernetes when to restart a pod or stop sending it traffic. Graceful shutdown lets in-flight requests finish during a rollout (default since Spring Boot 3.4; earlier set `server.shutdown=graceful`). Set container resource limits and tune `-XX:MaxRAMPercentage` (default 25), leaving room for non-heap memory.
+- **Observability:** Use structured JSON logs with trace or correlation ids, Micrometer metrics for RED (rate, errors, duration) plus JVM and pool metrics, and OpenTelemetry tracing. Add alerts on user-facing symptoms, with an owner and a runbook, because dashboards alone wake nobody.
+- **Reliability:** Put timeouts on every outbound call so a slow dependency cannot hold resources indefinitely. Retry only idempotent operations, with a limit, backoff and jitter. Use circuit breakers (Resilience4j), size HikariCP deliberately, and make retried endpoints and message handlers idempotent.
+- **Security:** Use HTTPS, least-privilege IAM, dependency scanning, and a secrets manager, with no secrets in code or committed config. Expose only the Actuator endpoints you need and protect sensitive ones. Validate input and return consistent errors (`ProblemDetail`) without stack traces.
+- **Data:** Version schema changes with Flyway or Liquibase, keep them backward compatible during rolling deployments, and test that backups actually restore.
+- **Quality and delivery:** Run unit and integration tests (Testcontainers), load test the expected peak, and use CI/CD with a rehearsed rollback.
+
+## Example
+```yaml
+server:
+  shutdown: graceful
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+```
+Probes are at `/actuator/health/liveness` and `/actuator/health/readiness`. The Prometheus endpoint also needs `micrometer-registry-prometheus`. The 20s timeout fits inside Kubernetes' default 30s termination grace period, which also covers any `preStop` hook.
+
+## Common mistakes
+- **Checking the database in liveness:** a database outage then restarts healthy pods, which does not fix the database.
+- **Retrying everything:** retries at several layers multiply load, and retrying a non-idempotent payment can charge twice.
+- **Making the connection pool huge:** every instance adds connections, which can overload or exhaust the database.
+- **Assuming rollback is just redeploying:** old code may fail against a changed schema.
+
+## Say it in an interview
+> Production readiness means I can deploy the service, see what it's doing, and recover when something breaks. First, operations: liveness and readiness probes, graceful shutdown and resource limits. Second, observability: structured logs, metrics for rate, errors and duration, tracing, and alerts with runbooks. Third, reliability: timeouts on every outbound call, limited retries for idempotent operations, circuit breakers and a sensibly sized connection pool. Then security: HTTPS, managed secrets, least privilege, input validation and dependency scanning. Finally, versioned database migrations, tested backups, integration and load tests, and a rehearsed rollback. I'd prioritise by risk. A payment service, for example, needs idempotency and auditing before anything cosmetic.
+F: What is the difference between liveness and readiness? A failed liveness probe makes Kubernetes restart the container, while a failed readiness probe removes the pod from Service traffic without restarting it.
+F: How do you make a POST endpoint safe to retry? Have the client send an idempotency key, store it under a unique constraint along with the result, and return that result for repeat requests.
+F: How do you rename a database column without downtime? Use expand and contract: add the new column, write to both, backfill, switch reads, and drop the old column only after no running or rollback version uses it.
+---
+Q: Which probe mistakes cause outages?
+L: Senior
+H: Readiness checking every dependency can cascade; keep liveness trivial.
+A:
+## Short answer
+The worst one is a liveness probe that checks dependencies such as the database: one outage there makes Kubernetes restart every pod, even though restarting fixes nothing. A readiness probe that checks shared dependencies can also cause an outage, not by restarting pods but by removing all of them from the Service at once. The other classic mistakes are tight timeouts and no startup probe for a slow-starting app.
+
+## How it works
+- **Different actions**: a failed liveness probe **restarts the container**. A failed readiness probe only **stops Service traffic** to the pod. A startup probe holds off both until it succeeds.
+- **Dependencies in liveness**: a database blip fails all replicas together. They restart, lose warm caches, reconnect at once and can keep the database overloaded. Repeated restarts lead to `CrashLoopBackOff`, which delays recovery.
+- **Shared dependencies in readiness**: every pod becomes unready, leaving no endpoints. Even requests that don't need that dependency now fail. Include it only if the pod is useless without it, or one pod can lose it while others don't.
+- **Tight timing**: defaults are `timeoutSeconds: 1`, `periodSeconds: 10`, `failureThreshold: 3`. A long GC pause, CPU throttling or a saturated request thread pool can fail the probe under load. Each restart pushes more traffic onto the remaining pods.
+- **No startup probe**: if startup takes 60 s and liveness gives up after about 30 s, the container is killed before it ever starts.
+- **Probing the wrong thing**: with a separate management port, the probe can pass while the main server cannot serve requests. An always-OK readiness check also sends traffic before the app is ready.
+- **Spring Boot 3 defaults**: use `/actuator/health/liveness` and `/actuator/health/readiness`, not the aggregate `/actuator/health`, which includes dependency checks. The two probe groups exclude external checks unless you add them.
+
+## Example
+```yaml
+startupProbe:            # up to 30 x 5s = 150s to start
+  httpGet: { path: /actuator/health/liveness, port: 8080 }
+  periodSeconds: 5
+  failureThreshold: 30
+livenessProbe:           # is the process broken beyond recovery?
+  httpGet: { path: /actuator/health/liveness, port: 8080 }
+  periodSeconds: 10
+  timeoutSeconds: 2
+  failureThreshold: 3
+readinessProbe:          # should this pod get traffic now?
+  httpGet: { path: /actuator/health/readiness, port: 8080 }
+  periodSeconds: 5
+  timeoutSeconds: 2
+  failureThreshold: 3
+```
+Startup gets a generous budget without slowing detection of a hung app later. The numbers are starting points; tune them from measured startup time and latency under load.
+
+## Common mistakes
+- **"Readiness failures restart pods."** They don't; they remove the pod from Service endpoints.
+- **"A large `initialDelaySeconds` is enough."** It is a fixed guess. A startup probe adapts to fast and slow starts.
+- **Pointing liveness at `/actuator/health`.** A failing database indicator then restarts healthy JVMs.
+- **Expecting readiness to replace timeouts and circuit breakers.** Handle dependency failures in the request path, with fast errors or fallbacks.
+
+## Say it in an interview
+> The key is that liveness and readiness trigger different actions. Liveness restarts the container, while readiness only takes the pod out of traffic. The most dangerous mistake is checking the database in liveness. If the database has a short outage, every pod restarts, and the reconnect storm can make things worse. So I keep liveness trivial: is this process stuck beyond recovery? I'm also careful with readiness, because if all pods check the same shared dependency, they all drop out together and the whole service disappears. Then there's timing. The default timeout is one second, so GC pauses or CPU throttling under load can cause false failures. For slow-starting Java apps, I add a startup probe, so liveness doesn't kill them during boot.
+F: What is the difference between liveness and readiness probes? Liveness decides whether the container should be restarted. Readiness decides whether the pod should receive Service traffic, and failing it does not restart anything.
+F: How do you add a dependency check to readiness in Spring Boot 3? Set `management.endpoint.health.group.readiness.include=readinessState,db`. Do this only when removing the pod is the right response to that dependency failing.
+F: Why can requests still fail during a rolling update even with a readiness probe? Endpoint removal and `SIGTERM` happen concurrently, so a terminating pod may still receive requests. Use graceful shutdown (`server.shutdown=graceful`, the default since Spring Boot 3.4) and often a short `preStop` delay.

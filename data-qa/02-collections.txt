@@ -1,0 +1,479 @@
+Q: ArrayList vs LinkedList: how do they compare?
+L: Junior
+H: ArrayList wins on access and memory; LinkedList only wins on front inserts and rarely in practice.
+A:
+## Short answer
+Default to `ArrayList`: it is backed by an array, so indexed reads are O(1), iteration is fast and memory overhead is low. `LinkedList` is a doubly linked list that is cheap to change at the ends, but `ArrayDeque` is usually the better choice for queues and stacks. `LinkedList` is seldom the right choice.
+
+## How it works
+
+| Operation | ArrayList | LinkedList | ArrayDeque |
+|---|---|---|---|
+| `get(i)` | O(1) | O(n) | not indexed |
+| Add at end | O(1) amortised | O(1) | O(1) amortised |
+| Add or remove at front | O(n) | O(1) | O(1) amortised |
+| Insert in middle | O(n) | O(n) to find, then O(1) to link | no positional insert |
+| Storage | array | node per element | circular array |
+
+- **Array growth:** when an `ArrayList` is full, it copies into a larger array (about 1.5x in OpenJDK). The occasional O(n) copy averages out to O(1) per append.
+- **Traversal cost:** `LinkedList.get(i)` walks node by node from the nearer end, because it cannot calculate an element's address.
+- **Cache locality:** array references sit next to each other, which suits CPU caching. Linked nodes can be scattered across the heap, so following them tends to cause more cache misses. The referenced objects may be scattered in both cases.
+- **Memory:** each `LinkedList` element needs a node holding item, next and previous references, typically 24 bytes on 64-bit HotSpot with compressed references. `ArrayList` uses one reference slot per element, plus any spare capacity.
+- **Middle changes:** `ArrayList` must shift elements, but the bulk array copy is highly optimised. `LinkedList` wins when you already hold a `ListIterator` at the position and make repeated changes there.
+- **Java 21:** both lists implement `SequencedCollection`, so both have `getFirst()`, `addFirst()` and `removeLast()`. Having the method does not make it cheap: `ArrayList.addFirst()` is still O(n).
+
+## Example
+```java
+List<Integer> list = new LinkedList<>();
+for (int i = 0; i < 100_000; i++) list.add(i);
+
+long sum = 0;
+for (int i = 0; i < list.size(); i++) sum += list.get(i); // O(n²)
+for (int x : list) sum += x;                              // O(n)
+
+Deque<String> queue = new ArrayDeque<>();
+queue.offer("a");
+queue.offer("b");
+String first = queue.poll(); // "a"
+```
+The indexed loop makes about 2.5 billion node hops in total. The for-each loop visits each node once. The queue needs no `LinkedList`.
+
+## Common mistakes
+- **"`LinkedList` inserts in the middle in O(1)."** Only once you are at the position. `add(index, value)` must first walk there, so it is O(n).
+- **"`LinkedList` is best for queues."** It works, but allocates a node per element. `ArrayDeque` is generally faster, though it rejects `null`.
+- **Removing many items one at a time.** Repeated `ArrayList.remove(i)` can become O(n²). Use `removeIf`, which is O(n) for `ArrayList`.
+- **Assuming either list is thread-safe.** Neither is. Their fail-fast iterators detect concurrent modification only on a best-effort basis.
+
+## Say it in an interview
+> Both implement `List`, but they store data differently. `ArrayList` uses a resizable array, so reading by index is constant time and appending is amortised constant time. Inserting or removing near the front means shifting elements. `LinkedList` is a doubly linked list, so changes at either end are constant time, but reaching an index means walking the nodes. It also uses more memory and has poorer cache locality. So even for middle inserts, it often doesn't win, because finding the position is already linear. My default is `ArrayList`. If I need a queue or a stack, I use `ArrayDeque`. I'd consider `LinkedList` only for something specific, like many edits through an iterator, and I'd benchmark it first.
+F: How would you avoid repeated resizing in an `ArrayList`? Pass the expected size to the constructor, as in `new ArrayList<>(10_000)`, or call `ensureCapacity`. This sets capacity, not size, so `get(0)` on the new empty list still throws.
+F: Does an `ArrayList` shrink when you remove elements? No, removing elements or calling `clear()` keeps the backing array's capacity. Call `trimToSize()` if you need to release the unused slots.
+F: What is the `RandomAccess` interface for? It is a marker interface saying indexed access is fast, usually constant time. `ArrayList` implements it and `LinkedList` does not, so generic algorithms can choose between indexing and iterating.
+---
+Q: Why does LinkedList often disappoint in practice?
+L: Junior
+H: Extra node objects, poor cache locality, and finding the position is already O(n).
+A:
+## Short answer
+`LinkedList` looks good on paper because inserting or removing at a known node is O(1), but you usually have to walk to that node first, which is O(n). It also allocates a node object per element and follows pointers around the heap, so it is often slower and heavier than `ArrayList` or `ArrayDeque`.
+
+## How it works
+- **Doubly linked nodes:** Java's `LinkedList` stores each element in a separate node holding `item`, `next` and `prev` references. It implements both `List` and `Deque`.
+- **Memory overhead:** On a typical 64-bit HotSpot JVM with compressed references, a node takes about 24 bytes, excluding the element. An `ArrayList` slot takes about 4 bytes, although its array may have unused capacity.
+- **Poor cache locality:** An array keeps references side by side, so the CPU can prefetch them. A list must load one node to learn where the next is, and nodes may be scattered. The element objects themselves can be scattered in either structure.
+- **GC pressure:** More objects mean more allocation, and more for the garbage collector to trace and copy.
+- **Positional access is O(n):** `get(i)`, `set(i, x)` and `add(i, x)` walk from whichever end is nearer, so the middle is the worst case.
+- **O(1) has a condition:** It applies at the ends, or at a position already held by an `Iterator` or `ListIterator`. Methods such as `remove(Object)` must search first.
+- **Arrays shift cheaply:** `ArrayList` insertion in the middle is also O(n), but it moves a contiguous block with an optimised array copy, which is usually much faster than chasing the same number of pointers.
+
+## Example
+```java
+List<Integer> list = new LinkedList<>();
+for (int i = 0; i < 100_000; i++) list.add(i);
+
+long sum = 0;
+for (int i = 0; i < list.size(); i++) sum += list.get(i); // O(n²)
+for (int x : list) sum += x;                              // O(n)
+
+var queue = new ArrayDeque<Integer>(); // usual choice for a queue or stack
+queue.addLast(1);
+int head = queue.removeFirst();
+```
+The indexed loop takes about 2.5 billion node hops for 100,000 elements. The for-each loop takes 100,000 steps because its iterator remembers the current node.
+
+## Common mistakes
+- **"Middle insertion is O(1)":** Only the relinking is. `add(size / 2, x)` still traverses about half the list.
+- **"Use it for queues":** `ArrayDeque` is normally faster and allocates less. Note that it rejects `null` elements.
+- **"Use it for heavy removal":** For filtering, `ArrayList.removeIf` is O(n) overall. Calling `remove(i)` repeatedly on either list can become O(n²).
+- **"Big-O decides speed":** It hides constant costs such as cache misses and allocation. Benchmark with JMH using a realistic workload.
+
+## Say it in an interview
+> "`LinkedList` in Java is a doubly linked list, so in theory insertions and removals are constant time. The catch is that this only holds once you're already at the position. Getting to an index in the middle is linear. It also creates a node object for every element, with two extra links, which costs memory and adds garbage collection work. And traversal means pointer chasing, which uses the CPU cache badly compared with an array. So my default is `ArrayList` for lists and `ArrayDeque` for queues and stacks. I'd consider `LinkedList` if I really needed to insert or remove repeatedly through a `ListIterator`, or needed a `List` and `Deque` in one, and even then I'd measure it first."
+F: When can `LinkedList` actually beat `ArrayList`? When a long list has many insertions or removals at positions an iterator has already reached, since relinking avoids shifting elements. It should still be confirmed with a benchmark.
+F: Why is `ArrayDeque` better for a queue? It uses a circular array, giving amortized O(1) operations at both ends with good locality and no node allocation per element.
+F: What is the cost of `ArrayList.add` at the end? It is amortized O(1); an individual call is O(n) when the backing array is full and must be copied into a larger one.
+---
+Q: Which list or queue should you choose, by rule of thumb?
+L: Junior
+H: ArrayList by default, ArrayDeque for queues and stacks, concurrent queues for threads.
+A:
+## Short answer
+Default to `ArrayList` for a list and `ArrayDeque` for a single-threaded stack, FIFO queue or double-ended queue. Use `PriorityQueue` when elements must come out in priority order. Between threads, use a `BlockingQueue` (preferably bounded) if threads should wait, or `ConcurrentLinkedQueue` if they must never block.
+
+## How it works
+
+| Need | Choose | Why |
+|---|---|---|
+| Random access, heavy iteration | `ArrayList` | O(1) `get(i)`, contiguous references are cache friendly, amortised O(1) append |
+| FIFO, stack, sliding window | `ArrayDeque` | Circular array, amortised O(1) at both ends, no node per element |
+| Smallest or highest priority first | `PriorityQueue` | Binary heap: O(log n) `offer`/`poll`, O(1) `peek` |
+| Producer and consumer with waiting | `ArrayBlockingQueue`, `LinkedBlockingQueue` | `put`/`take` wait; a capacity limit gives backpressure |
+| Non-blocking concurrent queue | `ConcurrentLinkedQueue` | Lock-free and unbounded; `size()` is O(n) |
+| Concurrent list, reads far outnumber writes | `CopyOnWriteArrayList` | Lock-free reads, but every write copies the array |
+
+- **Sizing**: if you know the final size, `new ArrayList<>(n)` avoids repeated reallocation and copying.
+- **`LinkedList`**: rarely the best choice. Reaching an index is O(n), and each element needs its own node. Insertion is O(1) only once you are at the position, for example through a `ListIterator`.
+
+## Example
+```java
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+class SlidingWindowLimiter {          // single-threaded
+    private final Deque<Long> hits = new ArrayDeque<>();
+
+    boolean allow(long nowMillis) {
+        while (!hits.isEmpty() && nowMillis - hits.peekFirst() >= 1_000) {
+            hits.pollFirst();         // drop expired hits
+        }
+        if (hits.size() >= 100) return false;
+        hits.addLast(nowMillis);
+        return true;
+    }
+}
+```
+Old entries leave from the head and new ones join at the tail, both cheaply. Sharing this limiter across request threads requires synchronisation, because the check and the add must be atomic.
+
+## Common mistakes
+- **"`LinkedList` is faster for inserts."** Inserting in the middle by index still traverses the list first.
+- **Storing `null` in `ArrayDeque`.** It throws `NullPointerException`, since `null` from `poll` means empty.
+- **Using an unbounded queue for producer and consumer.** `new LinkedBlockingQueue<>()` has capacity `Integer.MAX_VALUE`, so a slow consumer can cause an `OutOfMemoryError`.
+- **Iterating a `PriorityQueue` and expecting sorted order.** Only repeated `poll` guarantees priority order.
+- **Assuming thread-safe means atomic.** A separate `isEmpty()` check followed by `remove()` can still race; use the result of `poll()`.
+
+## Say it in an interview
+> My default list is `ArrayList`, because it gives constant-time index access and iterates quickly thanks to its backing array. If I know the size up front, I presize it. For a stack, a FIFO queue or a sliding window in one thread, I use `ArrayDeque`, which is efficient at both ends and avoids allocating a node per element. I rarely pick `LinkedList`. If order depends on priority, I use `PriorityQueue`, which is a heap. Across threads, the question is whether callers should wait. For producer and consumer, I use a bounded `BlockingQueue`, so a fast producer is slowed down instead of filling the heap. If nobody should block, `ConcurrentLinkedQueue` works, with the trade-off that it is unbounded.
+F: Why is ArrayDeque faster than Stack? `Stack` extends `Vector`, whose methods are synchronized, so it carries locking overhead that single-threaded code does not need, although the JVM can sometimes reduce it. `ArrayDeque` is unsynchronized and is the recommended stack implementation.
+F: What does ArrayList do when it runs out of capacity? It allocates a larger array, typically about 1.5 times the old size in OpenJDK, and copies the elements across. That single append is O(n), but appends remain amortised O(1).
+F: What is the difference between ArrayBlockingQueue and LinkedBlockingQueue? `ArrayBlockingQueue` is always bounded, preallocates its array and uses one lock. `LinkedBlockingQueue` is optionally bounded, allocates nodes and uses separate put and take locks, which often improves throughput under contention.
+---
+Q: How does HashMap store entries?
+L: Mid
+H: An array of buckets indexed by hash; collisions chain and become trees at 8 entries.
+A:
+## Short answer
+`HashMap` stores entries in an array of buckets (`Node<K,V>[] table`), and each node holds the hash, key, value and a `next` reference. The key's hash picks the bucket and `equals` finds the exact key inside it. Colliding entries form a linked list, which can become a red-black tree if it grows long.
+
+## How it works
+- **Hash spreading:** `h = key.hashCode(); hash = h ^ (h >>> 16)`. Small tables use only the low bits for indexing, so this mixes the high bits into them. A `null` key gets hash 0 and lands in bucket 0.
+- **Index calculation:** `index = hash & (capacity - 1)`. Capacity is always a power of two, so this cheap bit mask works like a non-negative modulo.
+- **Insertion:** An empty bucket takes the new node. Otherwise the map compares the stored hash, then `==` or `equals`. A matching key has its value replaced; if none matches, a node is added.
+- **Treeification:** When an insert makes a chain longer than 8 and capacity is at least 64, the bin becomes a red-black tree. With a smaller table, it resizes instead, since spreading entries out is the better fix.
+- **Tree lookup:** Trees order by hash, then by `compareTo` for suitable `Comparable` keys of the same class. This gives O(log n) search. Equal-hash, non-comparable keys may require searching both subtrees, which can be O(n).
+- **Resizing:** The default capacity is 16 and load factor 0.75, so inserting the 13th entry doubles the table. The table is allocated lazily on first insertion.
+- **Redistribution:** Each entry either stays at index `i` or moves to `i + oldCapacity`, decided by `hash & oldCapacity`. `hashCode()` is not called again. Small tree bins produced by a split (6 or fewer) revert to lists.
+- **Complexity:** `get` and `put` are O(1) on average with well-distributed hashes. An individual resize is O(n).
+
+## Example
+```java
+import java.util.HashMap;
+import java.util.Map;
+
+class Demo {
+    public static void main(String[] args) {
+        Map<String, Integer> map = new HashMap<>();
+        map.put("Aa", 1);
+        map.put("BB", 2);  // same hashCode (2112), different key
+        map.put("Aa", 3);  // equal key: value replaced
+
+        System.out.println(map.size());    // 2
+        System.out.println(map.get("Aa")); // 3
+        System.out.println(map.get("BB")); // 2
+    }
+}
+```
+A collision does not overwrite anything. Only an equal key replaces a value.
+
+## Common mistakes
+- **"Same hash means same key":** Different keys can collide. `equals` decides identity, and equal objects must return equal hash codes.
+- **Mutating a key:** If a field used by `hashCode` or `equals` changes after insertion, lookup can fail although the entry is still in the map.
+- **"Eight collisions always create a tree":** The table must also have at least 64 buckets.
+- **Sharing across threads:** `HashMap` is not thread-safe. Use `ConcurrentHashMap` for concurrent updates.
+- **Treating capacity as entry count:** `new HashMap<>(100)` resizes before holding 100 entries. Since Java 19, use `HashMap.newHashMap(100)`.
+
+## Say it in an interview
+> A HashMap is an array of buckets, where each entry is a node holding the hash, key, value and next pointer. On a put, it takes the key's hashCode, mixes the high bits into the low bits, and masks it with capacity minus one to choose a bucket. If the bucket is empty, the node goes straight in. If not, it looks for an equal key and replaces the value, or adds a new node. Long chains, more than eight nodes with at least 64 buckets, become red-black trees to limit the cost of bad collisions. Once size exceeds the load factor threshold, 75 percent by default, the table doubles. So lookups are constant time on average, but that depends on good hashCode and equals implementations, and ideally immutable keys.
+F: Why must the capacity be a power of two? It lets `hash & (capacity - 1)` select a valid index cheaply, and on resize each entry either keeps its index or moves by the old capacity.
+F: What happens if every key returns the same `hashCode`? All entries share one bucket, which eventually becomes a tree. Lookup is O(log n) with suitably `Comparable` keys, but can remain O(n) without a useful ordering.
+F: How does `HashSet` store its elements? It is backed by a `HashMap`, with each element as a key and a shared dummy object as the value.
+---
+Q: What is the time complexity of HashMap operations?
+L: Mid
+H: O(1) average, O(log n) worst case; resizing is amortised.
+A:
+## Short answer
+`get`, `put`, `remove` and `containsKey` are O(1) on average, assuming keys are well distributed across buckets. With heavy collisions, Java 8+ can turn a bucket into a red-black tree, giving O(log n) for suitable keys (typically `Comparable` ones), though this is not guaranteed for every key type. A resize is O(n), but insertion remains amortised O(1) with good hashing.
+
+## How it works
+- **Direct bucket access:** HashMap computes `hashCode()`, mixes the high bits into the low ones (`h ^ (h >>> 16)`), then picks a slot with `(capacity - 1) & hash`. Finding the slot takes constant time, and short buckets keep the `equals()` checks few.
+- **Collisions:** Keys in the same bucket start as a linked list, so a lookup is O(k) for k entries. If most keys collide, k approaches n.
+- **Treeification:** When a chain grows past the threshold of 8 and the table has at least 64 slots, the bin becomes a red-black tree. In a smaller table, HashMap resizes instead. A tree split during resize reverts to a list at 6 or fewer nodes.
+- **Why `Comparable` matters:** The tree orders by hash, then by `compareTo` for comparable keys of the same class. If hashes are equal and keys cannot be compared, a lookup may have to search both subtrees, which is O(n).
+- **Resizing:** With the default load factor of 0.75, the table doubles once size exceeds 75% of capacity (the default capacity is 16). That one `put` costs O(n), but doubling makes resizes rare enough to average out.
+- **Other operations:**
+
+| Operation | Cost |
+|---|---|
+| `containsValue` | O(capacity + n) |
+| Full iteration | O(capacity + n) |
+| `size`, `isEmpty` | O(1) |
+
+## Example
+```java
+// Every instance collides. Without Comparable, lookups can degrade to O(n).
+record BadKey(int id) {
+    @Override public int hashCode() { return 42; }
+}
+
+// Still collides, but the tree can order keys: O(log n).
+record OrderedKey(int id) implements Comparable<OrderedKey> {
+    @Override public int hashCode() { return 42; }
+    @Override public int compareTo(OrderedKey o) { return Integer.compare(id, o.id); }
+}
+```
+With 10,000 colliding entries, a balanced tree search takes roughly tens of steps at most, while a linear search may inspect thousands of entries. For known sizes, `HashMap.newHashMap(10_000)` (Java 19+) avoids resizes while adding that many mappings.
+
+## Common mistakes
+- **"HashMap is always O(1)":** This is an average that depends on the quality of `hashCode()`.
+- **"Worst case is always O(log n) since Java 8":** Small tables use lists, and non-comparable keys with identical hashes can still cost O(n).
+- **"`new HashMap<>(1000)` holds 1,000 entries without resizing":** The argument is capacity, not expected mappings. It rounds to 1,024, and the resize threshold is 768.
+- **Mutating a key after insertion:** If its hash changes, `get` usually fails to find the entry, even though it is still in the map.
+- **Ignoring key costs:** O(1) is relative to map size. Hashing and `equals()` on a long string or large list still take time proportional to its length.
+
+## Say it in an interview
+> HashMap gives constant time get, put and remove on average. It uses the key's hash to jump straight to a bucket, so as long as keys are spread well, each bucket holds very few entries. When keys collide, the bucket is a linked list, which is linear in its length. Since Java 8, a long chain in a large enough table becomes a red-black tree, so lookup improves to logarithmic, especially when keys are Comparable. I wouldn't promise that for every key type, though. The other cost is resizing. When the map passes its load factor threshold, it doubles the table, which is linear for that one insert but amortised constant overall. If I know the expected size, I presize the map. And I use immutable keys with consistent equals and hashCode.
+F: Why is the table capacity always a power of two? It lets HashMap compute the index with a fast bit mask, and during a doubling each entry either stays at its index or moves by the old capacity.
+F: Is HashMap safe for concurrent writes? No, unsynchronised concurrent modification can lose updates or corrupt its state, so use `ConcurrentHashMap` or external synchronisation.
+F: How does TreeMap compare? `TreeMap` guarantees O(log n) for `get`, `put` and `remove` and keeps keys sorted, so choose it when you need ordering or range queries.
+---
+Q: What practical HashMap tips matter?
+L: Mid
+H: Presize it, know it allows one null key, and use LinkedHashMap or TreeMap for order.
+A:
+## Short answer
+Use immutable keys with consistent `equals` and `hashCode`, and presize the map when you know the entry count, ideally with `HashMap.newHashMap(n)` (Java 19+). Prefer atomic-style helpers such as `merge` and `computeIfAbsent` over get-then-put. `HashMap` is not thread-safe and guarantees no iteration order, so choose another `Map` when you need either.
+
+## How it works
+- **Presizing:** The default capacity is 16 and the load factor 0.75, so the table doubles once the size exceeds 12. `HashMap.newHashMap(1000)` sizes for 1000 mappings. `new HashMap<>(1000)` sets capacity, rounded to 1024, and resizes after 768. Before Java 19, use `new HashMap<>((int) (n / 0.75f) + 1)`.
+- **Key contract:** `hashCode` selects the bucket and `equals` finds the key within it. Equal objects must have equal hash codes, or lookups can miss. Records suit keys well if their components are immutable.
+- **Stable keys:** If a field used in `hashCode` changes after insertion, the entry stays filed under the old hash, so `get` or `remove` can fail.
+- **Collisions:** Since Java 8, a bucket with many collisions can become a red-black tree (around 8 entries, with table capacity at least 64). This limits the damage, typically to O(log n), but does not excuse a poor hash.
+- **Nulls:** One `null` key and many `null` values are allowed. A `null` from `get` can mean "absent" or "mapped to null", so use `containsKey` to distinguish them.
+- **Concurrency:** Unsynchronized concurrent writes can lose updates or corrupt state. Use `ConcurrentHashMap`, which rejects `null` keys and values.
+- **Order:** Use `LinkedHashMap` for insertion order (or access order, useful for an LRU cache), `TreeMap` for sorted keys with O(log n) operations, and `EnumMap` for enum keys.
+
+## Example
+```java
+var words = List.of("a", "b", "a");
+
+Map<String, Integer> counts = HashMap.newHashMap(words.size());
+for (String w : words) {
+    counts.merge(w, 1, Integer::sum);
+}
+
+Map<Integer, List<String>> byLength = new HashMap<>();
+for (String w : words) {
+    byLength.computeIfAbsent(w.length(), k -> new ArrayList<>()).add(w);
+}
+```
+`merge` handles both the first and later occurrences. `computeIfAbsent` creates the list only when needed.
+
+## Common mistakes
+- **Treating the constructor argument as the entry count:** it is the capacity, so a resize can still happen.
+- **Removing during a for-each loop:** this usually throws `ConcurrentModificationException`. Use `entrySet().removeIf(...)` or an iterator's `remove`.
+- **Relying on observed order:** it may look sorted for small integers, but that is not guaranteed.
+- **Using `putIfAbsent` with an expensive value:** the argument is built even if the key exists. Use `computeIfAbsent`.
+- **Modifying the same map inside `computeIfAbsent`:** `HashMap` may throw `ConcurrentModificationException`.
+
+## Say it in an interview
+> The first thing I check with a HashMap is the key. It should be immutable, with `equals` and `hashCode` that agree, because the hash picks the bucket. If a key changes after insertion, I may never find it again. Second, if I know I'll store about a thousand entries, I use `HashMap.newHashMap(1000)` to avoid repeated resizing. The plain constructor takes capacity, which is a common trap. For counting or grouping, I use `merge` and `computeIfAbsent` because they're shorter and avoid separate lookup logic. I also remember that HashMap isn't thread-safe and has no guaranteed order. For shared access I use `ConcurrentHashMap`, for insertion order `LinkedHashMap`, and for sorted keys `TreeMap`.
+F: Why is HashMap's table size a power of two? The index can be computed with `(n - 1) & hash` instead of a remainder, and resizing keeps each entry at its old index or moves it by the old capacity. HashMap also mixes high hash bits into low bits to reduce collisions.
+F: Is `Collections.synchronizedMap` the same as `ConcurrentHashMap`? No. The wrapper locks one monitor for each operation and needs manual synchronization during iteration, while `ConcurrentHashMap` allows much more concurrency and has weakly consistent iterators.
+F: How would you build a small LRU cache? Extend `LinkedHashMap` with `accessOrder` set to `true` and override `removeEldestEntry`. It still needs external synchronization if threads share it, because even `get` changes the order.
+---
+Q: What can go wrong with HashMap?
+L: Mid
+H: Bad hashCode causes long chains; concurrent modification can corrupt it.
+A:
+## Short answer
+The main risks are broken keys (a poor `hashCode`, an inconsistent `equals`, or mutation after insertion) and unsynchronized concurrent use. Bad hashing makes lookups slow, broken keys make entries seem to vanish, and concurrency can silently lose updates or corrupt the map. `ConcurrentModificationException` can also happen with a single thread.
+
+## How it works
+- **Poor `hashCode`:** many keys land in one bucket, so a long chain turns O(1) lookup into O(n). Since Java 8, a chain that grows past 8 nodes becomes a red-black tree if the table has at least 64 slots (otherwise the table resizes). This gives O(log n) for well-behaved `Comparable` keys, but identical hashes on non-comparable keys can still degrade towards O(n).
+- **`equals`/`hashCode` mismatch:** equal objects must have equal hash codes. If you override only `equals`, a logically equal key usually isn't found and you get duplicates.
+- **Mutable keys:** the entry stores the hash computed at insertion and isn't moved when the key changes, so later lookups can miss it.
+- **Concurrent writes:** `HashMap` isn't thread-safe. You can get lost entries, a wrong `size` or stale reads. In Java 7 and earlier, concurrent resizing could also create a cycle and an infinite loop. Java 8 changed resizing, but did **not** make the map safe.
+- **Fail-fast iterators:** a structural change during iteration, other than through the iterator, typically throws `ConcurrentModificationException`. Detection is best-effort, not a guarantee.
+- **Resizing and memory:** exceeding capacity × load factor (0.75 by default) doubles the table, an O(n) step. The table doesn't shrink after removals, and an unbounded map used as a cache can exhaust the heap.
+- **False assumptions:** iteration order is unspecified. `get` returning `null` can mean "absent" or "mapped to null".
+
+## Example
+```java
+var key = new ArrayList<>(List.of("a"));
+var map = new HashMap<List<String>, Integer>();
+map.put(key, 1);
+key.add("b");                  // mutates a key already in the map
+
+map.get(key);                  // null: hash has changed
+map.get(List.of("a"));         // null: old hash, but equals fails
+map.size();                    // 1: the entry is still there
+```
+The entry is still reachable by iteration, but neither lookup finds it. Prefer immutable keys such as `String` or records with immutable components.
+
+## Common mistakes
+- **"A record is always a safe key."** Its fields are final, but a `List` component can still be mutated.
+- **"`Collections.synchronizedMap` makes everything safe."** Iteration and check-then-act sequences still need external synchronization. `ConcurrentHashMap` offers atomic `compute` and `merge`.
+- **"`new HashMap<>(1000)` holds 1000 entries without resizing."** The argument is capacity, not expected size. Since Java 19, use `HashMap.newHashMap(1000)`.
+- **Removing inside a for-each loop.** Use `map.entrySet().removeIf(...)` or `Iterator.remove()`.
+
+## Say it in an interview
+> I group HashMap problems into keys, concurrency and capacity. With keys, a weak hashCode puts many entries in one bucket and slows lookups. Java 8 can turn long chains into trees, which helps, but doesn't fix a bad hash. If equals and hashCode disagree, or a key is mutated after insertion, the entry can appear to disappear. For concurrency, HashMap isn't thread-safe, so parallel writes can lose data. I'd use ConcurrentHashMap and its atomic methods like merge. ConcurrentModificationException is a separate point: you can trigger it in one thread by removing during a for-each loop. Finally, resizing costs time, so I presize large maps, and I never use an unbounded HashMap as a cache.
+F: Why must capacity be a power of two? It lets `HashMap` compute the index cheaply as `(n - 1) & hash`, with high hash bits mixed in by `h ^ (h >>> 16)`. On resize, each entry either stays at its index or moves by the old capacity.
+F: What happens if two keys have the same hashCode but are not equal? They share a bucket and both are stored, with `equals` telling them apart. A long collision chain may be treeified.
+F: Does ConcurrentHashMap make a get followed by a put atomic? No, another thread can act between the two calls. Use `putIfAbsent`, `computeIfAbsent`, `compute` or `merge`.
+---
+Q: Hashtable vs synchronizedMap vs ConcurrentHashMap?
+L: Mid
+H: The first two lock the whole map; ConcurrentHashMap uses CAS and per-bucket locks.
+A:
+## Short answer
+All three are thread-safe for individual operations. `Hashtable` and `Collections.synchronizedMap` guard the whole map with a single lock, while `ConcurrentHashMap` allows non-blocking reads and locks only the affected bucket for most contended writes, so it scales far better. For new concurrent code I default to `ConcurrentHashMap`.
+
+## How it works
+
+| | `Hashtable` | `synchronizedMap` | `ConcurrentHashMap` |
+|---|---|---|---|
+| Locking | `synchronized` methods, one lock | One mutex around any map | CAS and per-bucket locks |
+| Reads | Block each other | Block each other | Generally do not block |
+| Nulls | No null key or value | Depends on wrapped map | No null key or value |
+| Iteration | Collection views fail-fast; `Enumeration` is not | Must lock manually | Weakly consistent |
+
+- **Single lock:** every `get` and `put` competes for the same monitor, so adding threads adds waiting, even when they use unrelated keys.
+- **CHM writes (Java 8+):** an empty bucket is filled with CAS. Otherwise the thread synchronizes on the bucket's first node, so writes to different buckets can proceed in parallel. Java 7 used lock segments instead.
+- **CHM reads:** volatile reads make published updates visible without normally taking a lock.
+- **Iteration:** CHM iterators never throw `ConcurrentModificationException`, but may or may not show changes made after their creation. A synchronized wrapper requires you to hold the map's lock for the whole traversal.
+- **Why CHM rejects nulls:** `get` returning `null` must mean "absent". With concurrent updates, a follow-up `containsKey` cannot reliably resolve the ambiguity.
+- **Choosing:** `Hashtable` is legacy. `synchronizedMap` is useful when you need the wrapped map's behaviour, such as `LinkedHashMap` ordering or `TreeMap` sorting. For concurrent sorted access, consider `ConcurrentSkipListMap`.
+
+## Example
+```java
+Map<String, Integer> hits = new ConcurrentHashMap<>();
+
+// Race: two threads can read the same old value
+hits.put("home", hits.getOrDefault("home", 0) + 1);
+
+// Atomic read-modify-write
+hits.merge("home", 1, Integer::sum);
+
+Map<String, Integer> sync =
+        Collections.synchronizedMap(new LinkedHashMap<>());
+synchronized (sync) { // required while iterating
+    for (var entry : sync.entrySet()) {
+        System.out.println(entry);
+    }
+}
+```
+Thread-safe methods do not make a sequence of calls atomic. Use `merge`, `compute`, `computeIfAbsent` or `putIfAbsent`.
+
+## Common mistakes
+- **"Thread-safe means no races":** `get` followed by `put` can still lose updates in all three.
+- **Locking the view:** for a synchronized map, lock on the map itself, not on `entrySet()` or `keySet()`.
+- **Treating `size()` as exact:** in CHM it is only a transient estimate while other threads are updating. `mappingCount()` returns a `long`, but is also an estimate.
+- **Heavy work in `computeIfAbsent`:** in CHM it can block other updates. The mapping function must not modify the same map.
+- **"CHM locks the whole map or 16 segments":** neither describes its Java 8+ write path.
+
+## Say it in an interview
+> All three give thread-safe individual operations, but they differ in how they lock. Hashtable is a legacy class with synchronized methods, so the whole table shares one lock. Collections.synchronizedMap does much the same as a wrapper around any map, and I have to synchronize on it while iterating. ConcurrentHashMap is built for concurrency: reads generally don't block, and writes use CAS for empty buckets or lock just that bucket. Its iterators are weakly consistent, and it doesn't allow null keys or values. I'd normally choose ConcurrentHashMap, and use merge or computeIfAbsent for compound updates, because a separate get and put is still a race. I'd consider synchronizedMap if I needed something like LinkedHashMap ordering and contention was low.
+F: Are `synchronizedMap`'s `computeIfAbsent` and `merge` atomic? Yes, on Java 8+ the wrapper overrides them to run under its mutex, although that blocks all other access through the wrapper meanwhile.
+F: What does "weakly consistent" mean? The iterator tolerates concurrent modification and returns each element at most once, but it is not guaranteed to reflect changes made after it was created.
+F: When does a `ConcurrentHashMap` bucket become a tree? When a bin reaches the treeify threshold of 8 and the table has at least 64 slots; with a smaller table, it resizes instead.
+---
+Q: How do you update a ConcurrentHashMap atomically?
+L: Mid
+H: Use compute, computeIfAbsent and merge; containsKey then put is not atomic.
+A:
+## Short answer
+Use the map's single-call atomic methods (`compute`, `computeIfAbsent`, `computeIfPresent`, `merge`, `putIfAbsent`, and conditional `replace`/`remove`) instead of a separate read followed by a write. `ConcurrentHashMap` makes each call thread-safe, but not a sequence of calls, so `containsKey` then `put` is still a race.
+
+## How it works
+- **Check-then-act race**: two threads can both see a key as missing, or both read the same count, and one then overwrites the other's update.
+- **Per-key atomicity**: the `compute` family and `merge` run the read, your function and the write as one step. Other updates to that key wait.
+- **Fine-grained locking**: since Java 8, an empty bin is typically filled with CAS, and updates to an occupied bin synchronize on its first node. Reads such as `get` generally don't block.
+- **Choosing a method**: use `computeIfAbsent` for lazy initialisation, `merge` for counters and accumulation, `compute` when the new value depends on the key and old value (which may be `null`), and `computeIfPresent` to change only existing entries.
+- **Compare-and-set**: `replace(key, oldValue, newValue)` succeeds only if the current value equals `oldValue`, so retry in a loop if it fails. `remove(key, value)` is the conditional delete.
+- **Null means absent**: keys and values cannot be `null`. Returning `null` from `compute`, `computeIfPresent` or `merge` removes the entry; from `computeIfAbsent` it records nothing.
+- **Short functions**: other updates, even to different keys in the same bin, may block while your function runs. Avoid slow I/O, and never modify the same map inside it (this can throw `IllegalStateException: Recursive update` or hang).
+
+## Example
+```java
+var counts = new ConcurrentHashMap<String, Integer>();
+counts.merge("java", 1, Integer::sum);          // atomic counter
+
+var groups = new ConcurrentHashMap<String, List<String>>();
+groups.compute("team", (key, list) -> {         // create and mutate atomically
+    if (list == null) list = new ArrayList<>();
+    list.add("Ann");
+    return list;
+});
+
+var hits = new ConcurrentHashMap<String, LongAdder>();
+hits.computeIfAbsent("/home", k -> new LongAdder()).increment(); // hot counter
+```
+The `ArrayList` is mutated inside `compute`, but reading it elsewhere without coordination is still unsafe. `LongAdder.increment()` runs outside the map's lock and is safe because `LongAdder` is itself thread-safe.
+
+## Common mistakes
+- **`get` then `put`**: each call is safe on its own, but concurrent increments can be lost.
+- **`computeIfAbsent(k, ...).add(x)` on an `ArrayList`**: only the creation is atomic. The `add` is not protected.
+- **Slow loading inside `computeIfAbsent`**: it can stall unrelated keys. One alternative is to cache a `CompletableFuture` and do the work asynchronously, removing it if it fails.
+- **Expecting multi-key atomicity**: updating two entries is not a transaction. You need external coordination used by all relevant accesses.
+
+## Say it in an interview
+> A ConcurrentHashMap is thread-safe per operation, but that doesn't make my sequence of operations atomic. If I call get, add one, and then put, two threads can read the same value and one increment gets lost. So I express the whole update as a single call. For counters I use merge with Integer::sum. For lazy initialisation I use computeIfAbsent, and when the new value depends on the old one I use compute. There are also putIfAbsent and the three-argument replace, which works like compare-and-set. I keep the functions short, because they can block other writers, and I don't touch the same map inside them. I also remember that atomicity covers one key only. If two keys must change together, I need extra coordination, or I redesign so they live in one value.
+F: Is the function passed to `computeIfAbsent` ever run more than once for the same key? In `ConcurrentHashMap`, concurrent callers won't run it again once one has stored a non-null value. It can run again if it returned `null` or threw, or if the entry was later removed.
+F: When would you use `LongAdder` instead of `merge` for counting? Use it for heavily contended counters, because it spreads updates across cells, at the cost of more memory. Its `sum()` is not an atomic snapshot while updates are in progress.
+F: Can you safely iterate the map while other threads update it? Yes, its iterators are weakly consistent and don't throw `ConcurrentModificationException`. They may or may not reflect changes made after the iterator was created.
+---
+Q: What are the ConcurrentHashMap pitfalls?
+L: Mid
+H: size() is an estimate and compute lambdas must be fast.
+A:
+## Short answer
+`ConcurrentHashMap` makes individual operations thread-safe, but not a sequence of calls such as `get` then `put`; use `merge` or `compute*` for that. Its other main traps are slow or recursive work inside those lambdas, treating `size()` as exact during updates, and assuming stored values are thread-safe too.
+
+## How it works
+- **Check-then-act races:** each call is safe on its own, but another thread can run between two calls. `putIfAbsent`, `computeIfAbsent`, `compute` and `merge` perform the step atomically for one key.
+- **Locking inside `compute*` and `merge`:** the function can run while the map holds the lock on a hash bin. Updates to other keys in that bin, and a resize reaching it, may wait, so keep the function short and free of I/O.
+- **Recursive updates:** the function must not modify the same map. Doing so can throw `IllegalStateException("Recursive update")` or, in some cases, hang. This includes recursive memoisation with `computeIfAbsent`.
+- **Virtual threads:** bins are locked with `synchronized`. In Java 21, blocking inside the lambda pins the virtual thread to its carrier. JDK 24 (JEP 491) removes that form of pinning, but the lock contention remains.
+- **Aggregate methods:** `size()`, `isEmpty()` and `containsValue()` reflect transient state during concurrent updates. They are fine for monitoring, not for control decisions such as enforcing a maximum size. `mappingCount()` returns a `long`, but is also an estimate under updates.
+- **Weakly consistent iteration:** iterators do not throw `ConcurrentModificationException`, but they are not a snapshot and may or may not show changes made after they were created.
+- **Limited scope of atomicity:** there is no atomic update across several keys. A mutable value, such as an `ArrayList`, still needs its own protection if changed outside the map's atomic methods.
+- **No nulls:** neither keys nor values may be `null`.
+
+## Example
+```java
+var hits = new ConcurrentHashMap<String, Integer>();
+
+// Broken: two threads can read the same old value
+hits.put("home", hits.getOrDefault("home", 0) + 1);
+
+// Correct: atomic read-modify-write
+hits.merge("home", 1, Integer::sum);
+
+// Alternative for heavily contended counters
+var counters = new ConcurrentHashMap<String, LongAdder>();
+counters.computeIfAbsent("home", k -> new LongAdder()).increment();
+```
+With the broken line, two concurrent requests can both read 5 and both write 6, losing one hit. `LongAdder` spreads contention across internal cells, at the cost of more memory.
+
+## Common mistakes
+- **"The map is thread-safe, so my code is."** Compound logic can still lose updates.
+- **Calling a remote service in `computeIfAbsent`.** A slow call can stall unrelated keys that share the bin.
+- **Using `size()` to cap a cache.** Several threads can pass the check and overshoot the limit. Use a cache library such as Caffeine for bounded caches.
+- **Returning `null` from `compute` by accident.** It removes the mapping, or leaves the key absent.
+
+## Say it in an interview
+> The main pitfall is thinking that a thread-safe map makes all my logic thread-safe. A `get` followed by a `put` is still a race, so I use `merge`, `compute` or `computeIfAbsent`, which are atomic for that key. Those functions can hold a bin lock, so I keep them short, avoid I/O, and never update the same map from inside them. I also don't rely on `size()` for decisions, because it's only an estimate while other threads are writing. Iterators are weakly consistent, not snapshots. And if the value is a mutable object like an `ArrayList`, the map doesn't protect its contents. For a per-key counter, I'd use `merge`, or a `LongAdder` per key if contention is high.
+F: Why does ConcurrentHashMap forbid null values? A `null` from `get` would be ambiguous between "no mapping" and "mapped to null", and a follow-up `containsKey` cannot reliably resolve it because another thread may change the map in between. Null keys are also rejected.
+F: How would you build a thread-safe counter per key? Use `map.merge(key, 1L, Long::sum)` on a `ConcurrentHashMap<K, Long>`. For hot keys, use `map.computeIfAbsent(key, k -> new LongAdder()).increment()`.
+F: How can you lazily load an expensive value once per key without doing I/O under the bin lock? Store a `CompletableFuture` with `putIfAbsent`, let only the thread that inserted it run the load, and have others wait on that future. Remove the entry if the load fails so it can be retried.
