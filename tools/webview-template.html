@@ -202,7 +202,7 @@ function home(){
     <button class="mode" onclick="start('marked')" ${s.mark.length?"":"disabled"}><span class="ic">⭐</span><b>Bookmarks (${s.mark.length})</b><span class="mute">Questions you saved for later.</span></button>
     <button class="mode" onclick="qaStart('revisit')" ${qaStats().rev?"":"disabled"}><span class="ic">🔂</span><b>Q&amp;A to revisit (${qaStats().rev})</b><span class="mute">Interview answers you marked for another pass.</span></button>
     <button class="mode" onclick="browse()"><span class="ic">🔎</span><b>Browse &amp; search</b><span class="mute">Read every question with its answer.</span></button></div>
-   <p class="mute" style="margin-top:18px">Open source · MIT · <a href="https://github.com/ChathurangaVKD/java-interview-question-bank">Contribute or report a wrong answer</a> · <button class="btn ghost" style="padding:2px 10px" onclick="if(okay('Clear all saved progress?')){const t=store.get().theme;store.set(t?{theme:t}:{});home()}">Reset progress</button></p>
+   <p class="mute" style="margin-top:18px">Open source · MIT · <a href="https://github.com/ChathurangaVKD/software-engineer-interview-preparation">Contribute or report a wrong answer</a> · <button class="btn ghost" style="padding:2px 10px" onclick="if(okay('Clear all saved progress?')){const t=store.get().theme;store.set(t?{theme:t}:{});home()}">Reset progress</button></p>
   </main></div>`;
   if(f){ const t=$("#tf"); t.focus(); t.setSelectionRange(t.value.length,t.value.length); }
 }

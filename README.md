@@ -1,7 +1,7 @@
 # ☕ Java Interview Bank (VS Code extension)
 
 ![License](https://img.shields.io/badge/license-MIT-green)
-[![CI](https://github.com/ChathurangaVKD/java-interview-question-bank/actions/workflows/ci.yml/badge.svg)](https://github.com/ChathurangaVKD/java-interview-question-bank/actions/workflows/ci.yml)
+[![CI](https://github.com/ChathurangaVKD/software-engineer-interview-preparation/actions/workflows/ci.yml/badge.svg)](https://github.com/ChathurangaVKD/software-engineer-interview-preparation/actions/workflows/ci.yml)
 
 Prepare for Java and backend interviews inside VS Code. It is a VS Code extension only; there is no website.
 
@@ -18,7 +18,7 @@ Prepare for Java and backend interviews inside VS Code. It is a VS Code extensio
 
 ## Install
 
-1. Download `java-interview-bank-<version>.vsix` from the [latest release](https://github.com/ChathurangaVKD/java-interview-question-bank/releases/latest).
+1. Download `java-interview-bank-<version>.vsix` from the [latest release](https://github.com/ChathurangaVKD/software-engineer-interview-preparation/releases/latest).
 2. In VS Code open the Command Palette and run **Extensions: Install from VSIX…**, then pick the file. Or run `code --install-extension java-interview-bank-<version>.vsix`.
 3. Click the book icon in the activity bar, or run **Java Interview Bank: Open**.
 
@@ -34,7 +34,7 @@ node extension/test/extension.test.js
 python3 tools/package_vsix.py   # writes dist/java-interview-bank-<version>.vsix
 ```
 
-> Status: early release (0.x). The logic is covered by tests against a mocked `vscode` API, and the webview was checked in headless Chrome. Voice dictation has not been verified on every platform. Please [open an issue](https://github.com/ChathurangaVKD/java-interview-question-bank/issues) if something breaks.
+> Status: early release (0.x). The logic is covered by tests against a mocked `vscode` API, and the webview was checked in headless Chrome. Voice dictation has not been verified on every platform. Please [open an issue](https://github.com/ChathurangaVKD/software-engineer-interview-preparation/issues) if something breaks.
 
 ## Claude and privacy
 

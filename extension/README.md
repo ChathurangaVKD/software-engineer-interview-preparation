@@ -31,4 +31,4 @@ The Claude coach runs through the **Claude Code extension** (`anthropic.claude-c
 
 ## Source
 
-https://github.com/ChathurangaVKD/java-interview-question-bank (MIT)
+https://github.com/ChathurangaVKD/software-engineer-interview-preparation (MIT)
