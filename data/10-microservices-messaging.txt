@@ -1,0 +1,514 @@
+# Microservice architecture
+
+Q: What is a microservice?
+= A small, independently deployable service built around a business capability
+- A function with fewer than 10 lines
+- A shared library
+- A database table
+? Each service owns its data and can be deployed on its own.
+
+Q: What is a main drawback of microservices compared to a monolith?
+= Distributed system complexity: network failures, consistency, observability and operational overhead
+- They cannot scale
+- They cannot use databases
+- They require one language
+? Start with a modular monolith unless the team size and scaling needs justify the split.
+
+Q: What is a modular monolith?
+= A single deployable with strict internal module boundaries
+- A monolith with no structure
+- A set of microservices
+- A serverless app
+? It keeps simple deployment while preparing for a later split.
+
+Q: What is Domain-Driven Design's bounded context?
+= A boundary within which a domain model and its language are consistent
+- A database boundary
+- A network zone
+- A thread boundary
+? Microservice boundaries often align with bounded contexts.
+
+Q: What is the database-per-service pattern?
+= Each service owns its data store and exposes it only through its API
+- All services share one schema
+- One database per developer
+- A service per table
+? Shared databases couple services and block independent evolution.
+
+Q: What is an API gateway?
+= A single entry point routing, authenticating and rate limiting requests to services
+- A database proxy
+- A message queue
+- A service registry
+? Spring Cloud Gateway is a common Java option.
+
+Q: What is service discovery?
+= Locating service instances dynamically instead of hard-coded addresses
+- Finding bugs
+- Discovering APIs in docs
+- Scanning ports
+? Examples: Eureka, Consul, Kubernetes DNS.
+
+Q: What is client-side versus server-side load balancing?
+= Client-side: the caller picks an instance; server-side: a load balancer proxy chooses
+- Client side runs on servers
+- They are identical
+- Server side runs on browsers
+? Kubernetes Services provide server-side balancing.
+
+Q: What is the circuit breaker pattern?
+= Stop calling a failing dependency for a while to prevent cascading failures
+- Cutting power
+- Retrying forever
+- Caching responses
+? States: closed, open, half-open.
+
+Q: What happens in the half-open state of a circuit breaker?
+= A limited number of trial calls test whether the dependency recovered
+- All calls fail
+- All calls pass
+- The breaker is disabled
+? Success closes the circuit; failure reopens it.
+
+Q: Which library is the common Resilience4j feature set?
+= Circuit breaker, retry, rate limiter, bulkhead and time limiter
+- ORM and caching
+- Logging and tracing
+- Security and CORS
+? It replaced Netflix Hystrix.
+
+Q: What is the bulkhead pattern?
+= Isolating resources per dependency so one failure doesn't exhaust all capacity
+- A security wall
+- A cache layer
+- A retry policy
+? Thread pools or semaphores limit concurrency per downstream.
+
+Q: What is a retry with exponential backoff and jitter?
+= Increasing waits between retries with randomness to avoid synchronized storms
+- Retrying immediately
+- Retrying once
+- Retrying on a fixed interval
+? Jitter prevents thundering herds.
+
+Q: Why must retried operations be idempotent?
+= A retry may repeat an operation that already succeeded
+- To save memory
+- To avoid timeouts
+- To avoid logging
+? Use idempotency keys or natural idempotence.
+
+Q: What is a timeout's role in distributed calls?
+= Bounding how long to wait to avoid resource exhaustion
+- Speeding up calls
+- Encrypting calls
+- Retrying calls
+? Always set timeouts on remote calls.
+
+Q: What is the saga pattern?
+= A sequence of local transactions with compensating actions to maintain consistency across services
+- A two-phase commit
+- A caching strategy
+- A message format
+? It avoids distributed transactions.
+
+Q: What is the difference between choreography and orchestration in sagas?
+= Choreography uses events between services; orchestration uses a central coordinator
+- Orchestration uses no coordinator
+- Choreography uses a database
+- They are identical
+? Choreography is decentralized but harder to trace.
+
+Q: Why is two-phase commit (2PC) often avoided across microservices?
+= It blocks resources, reduces availability and couples services
+- It is too fast
+- It is not supported by SQL
+- It needs no coordinator
+? Eventual consistency with sagas is the usual alternative.
+
+Q: What is the CAP theorem?
+= In a network partition you must choose between consistency and availability
+- You can have all three always
+- Caches are always partitioned
+- Consistency equals availability
+? Partition tolerance is unavoidable in distributed systems.
+
+Q: What is eventual consistency?
+= Replicas converge to the same state if no new updates occur
+- Data is always consistent
+- Data never converges
+- Consistency is optional
+? It trades immediate consistency for availability and performance.
+
+Q: What is the transactional outbox pattern?
+= Write the business change and an outgoing event in one local transaction, then publish reliably
+- Sending mail from a database
+- Using a mailbox
+- Locking the broker
+? It avoids the dual-write problem.
+
+Q: What is the dual-write problem?
+= Updating a database and a broker separately can leave them inconsistent if one fails
+- Writing twice to the same table
+- Writing logs twice
+- Two threads writing
+? The outbox pattern and change data capture solve it.
+
+Q: What is Change Data Capture (CDC)?
+= Streaming database changes (from the log) to other systems, e.g. with Debezium
+- Changing data capture settings
+- Copying tables nightly
+- A backup method
+? It turns database changes into events.
+
+Q: What is CQRS?
+= Separating command (write) and query (read) models
+- Combining reads and writes
+- A cache protocol
+- A query language
+? It allows different scaling and storage for reads and writes.
+
+Q: What is event sourcing?
+= Storing state changes as an immutable sequence of events
+- Sourcing events from Kafka only
+- Logging events to files
+- Using a message queue
+? Current state is derived by replaying events.
+
+Q: What is the strangler fig pattern?
+= Gradually replacing parts of a legacy system with new services behind a facade
+- A deployment trick
+- A test technique
+- A caching trick
+? It enables incremental migration.
+
+Q: What is a sidecar?
+= A helper container deployed alongside a service providing cross-cutting features
+- A second database
+- A load balancer
+- A cron job
+? Service meshes use sidecar proxies for mTLS and routing.
+
+Q: What is a service mesh?
+= An infrastructure layer handling service-to-service communication, security and telemetry
+- A database cluster
+- A message broker
+- A build tool
+? Examples: Istio, Linkerd.
+
+Q: What is distributed tracing?
+= Following a request across services with correlated trace and span IDs
+- Tracing the network cable
+- Debugging only
+- Tracing SQL
+? Tools: OpenTelemetry, Zipkin, Jaeger.
+
+Q: What are the three pillars of observability?
+= Logs, metrics and traces
+- CPU, memory and disk
+- Alerts, dashboards and reports
+- Users, requests and errors
+? Together they help understand system behavior.
+
+Q: What are the RED metrics?
+= Rate, Errors and Duration
+- Read, Execute, Delete
+- Redis, Elastic, Dynamo
+- Run, End, Deploy
+? RED suits request-driven services; USE suits resources.
+
+Q: What is the difference between synchronous and asynchronous service communication?
+= Synchronous waits for a response; asynchronous communicates through messages without waiting
+- Asynchronous waits
+- They are the same
+- Synchronous uses queues
+? Async improves decoupling and resilience at the cost of complexity.
+
+Q: What are REST, gRPC and GraphQL?
+= Three API styles: resource-oriented HTTP, binary RPC over HTTP/2 and client-shaped queries
+- Three databases
+- Three queues
+- Three caches
+? gRPC is popular for internal services.
+
+Q: What is a consumer-driven contract test?
+= Tests verifying a provider meets the expectations of its consumers, e.g. Pact or Spring Cloud Contract
+- A legal test
+- A load test
+- A UI test
+? It catches breaking API changes early.
+
+Q: What is backward compatibility in APIs?
+= Old clients continue to work with the new API version
+- New clients work with old APIs
+- Nothing changes
+- The API uses old code
+? Add fields rather than removing or renaming them.
+
+Q: What is the twelve-factor app's stance on configuration?
+= Store config in the environment, not in code
+- Hard-code it
+- Store it in the database only
+- Use XML
+? It supports the same build across environments.
+
+Q: What is Spring Cloud Config?
+= A server providing centralized external configuration for services
+- A cloud provider
+- A deployment tool
+- A load balancer
+? Kubernetes ConfigMaps are a common alternative.
+
+# Messaging with Kafka, RabbitMQ and others
+
+Q: What is a message broker used for?
+= Decoupling producers and consumers through asynchronous messaging
+- Storing files
+- Compiling code
+- Rendering UIs
+? It buffers and routes messages.
+
+Q: What is the main difference between a queue and a topic (pub/sub)?
+= A queue delivers each message to one consumer; a topic delivers to all subscribers
+- Queues deliver to all
+- Topics deliver to one
+- No difference
+? Kafka consumer groups combine both semantics.
+
+Q: What is Apache Kafka?
+= A distributed, partitioned, replicated commit log for streaming events
+- A relational database
+- A cache
+- A web server
+? It stores messages durably and supports replays.
+
+Q: What is a Kafka partition?
+= An ordered, append-only log segment of a topic enabling parallelism
+- A disk partition
+- A consumer
+- A broker
+? Ordering is guaranteed within a partition only.
+
+Q: How does Kafka guarantee ordering?
+= Per partition, so related messages should share a key
+- Across the whole topic
+- Across all topics
+- It does not guarantee anything
+? The key determines the partition.
+
+Q: What is a Kafka consumer group?
+= A set of consumers sharing the partitions of a topic so each partition is read by one member
+- A group of brokers
+- A set of topics
+- A set of producers
+? More consumers than partitions leaves some idle.
+
+Q: What is a Kafka offset?
+= The position of a record within a partition
+- A time zone
+- A disk location
+- A key
+? Consumers commit offsets to track progress.
+
+Q: What happens when you commit offsets before processing a message and the consumer crashes?
+= The message may be lost (at-most-once)
+- It is processed twice
+- It is processed exactly once
+- Nothing changes
+? Commit after processing for at-least-once delivery.
+
+Q: What are the delivery semantics in messaging?
+= At-most-once, at-least-once and exactly-once
+- Once, twice, thrice
+- Fast, medium, slow
+- Push, pull, poll
+? Most systems provide at-least-once and require idempotent consumers.
+
+Q: How can a consumer be made idempotent?
+= Track processed message IDs or use naturally idempotent operations like upserts
+- Ignore duplicates by crashing
+- Use bigger queues
+- Disable retries
+? Deduplication tables are common.
+
+Q: What does the Kafka producer setting `acks=all` provide?
+= The leader waits for all in-sync replicas to acknowledge, maximizing durability
+- Fastest delivery with no guarantees
+- Acks from one replica
+- Acks from the consumer
+? Combine with min.insync.replicas for strong durability.
+
+Q: What does `enable.idempotence=true` do for a Kafka producer?
+= Prevents duplicate writes caused by producer retries within a partition
+- Makes consumers idempotent
+- Disables retries
+- Encrypts messages
+? It enables exactly-once semantics when combined with transactions.
+
+Q: What is log compaction in Kafka?
+= Keeping only the latest record per key
+- Compressing data with gzip
+- Deleting old topics
+- Merging partitions
+? Useful for changelog or state topics.
+
+Q: What is retention in Kafka?
+= How long or how much data a topic keeps before deletion
+- How long consumers live
+- A cache time
+- A replication factor
+? Retention allows replay of past data.
+
+Q: What is consumer lag?
+= The difference between the latest offset and the consumer's committed offset
+- Network latency
+- Slow disk
+- A GC pause
+? Growing lag signals consumers cannot keep up.
+
+Q: What is a rebalance in a Kafka consumer group?
+= Reassigning partitions among consumers when membership changes
+- Balancing the disk
+- Rebalancing brokers only
+- A restart of Kafka
+? Frequent rebalances stall processing.
+
+Q: What is a dead letter queue (DLQ)?
+= A queue where messages that repeatedly fail processing are sent for inspection
+- A queue for deleted users
+- A temporary queue
+- A priority queue
+? It prevents poison messages from blocking progress.
+
+Q: What is a poison message?
+= A message that always fails processing and can block a consumer
+- A secure message
+- A large message
+- An encrypted message
+? Use retry limits and DLQs.
+
+Q: What is the role of ZooKeeper vs KRaft in Kafka?
+= KRaft replaces ZooKeeper for metadata management in newer Kafka versions
+- ZooKeeper is the only option
+- KRaft is a client
+- They store messages
+? ZooKeeper was removed in Kafka 4.0.
+
+Q: What is the replication factor?
+= The number of copies of each partition across brokers
+- The number of consumers
+- The number of topics
+- The number of keys
+? A factor of 3 is common in production.
+
+Q: What is an in-sync replica (ISR)?
+= A replica caught up with the leader
+- A backup in another region
+- A consumer replica
+- A mirrored topic
+? Only ISR members can become leaders without data loss.
+
+Q: What are exchanges in RabbitMQ?
+= Components routing messages to queues based on bindings and types
+- Currency tools
+- Queues
+- Consumers
+? Types: direct, topic, fanout, headers.
+
+Q: What is the difference between Kafka and RabbitMQ in general?
+= Kafka is a log with replay and high throughput; RabbitMQ is a flexible broker with rich routing and per-message acks
+- RabbitMQ is a log
+- Kafka has exchanges
+- They are the same
+? Choose by use case: streaming and replay vs task queues and routing.
+
+Q: How does Spring support Kafka?
+= Via spring-kafka with KafkaTemplate and @KafkaListener
+- Via JdbcTemplate
+- Via RestTemplate
+- Via JMS only
+? Spring Cloud Stream provides a binder abstraction.
+
+Q: What does `@KafkaListener` do?
+= Subscribes a method to topics and invokes it per record or batch
+- Sends messages
+- Creates topics
+- Deletes records
+? Concurrency is configurable.
+
+Q: What does ack mode MANUAL mean in spring-kafka?
+= The listener commits offsets explicitly after processing
+- Offsets are never committed
+- Offsets are committed before processing
+- Messages are manually written
+? It gives precise control over delivery semantics.
+
+Q: What is back pressure in messaging?
+= Slowing or buffering producers when consumers cannot keep up
+- Pressure on disks
+- A memory leak
+- A retry policy
+? Queues bound memory, and consumers pull at their own pace.
+
+Q: What is the competing consumers pattern?
+= Multiple consumers read from the same queue to scale processing
+- Consumers compete for CPU only
+- Consumers sharing offsets
+- Multiple queues
+? Each message is processed by one consumer.
+
+Q: What is a message envelope or schema registry's role?
+= Defining and versioning message formats like Avro or Protobuf so producers and consumers stay compatible
+- Encrypting messages
+- Storing messages
+- Routing messages
+? Compatibility rules prevent breaking consumers.
+
+Q: Which serialization format is compact and supports schema evolution?
+= Avro or Protobuf
+- Plain text
+- XML only
+- CSV
+? JSON is human-readable but larger and loosely typed.
+
+Q: What is the benefit of event-driven architecture?
+= Loose coupling and scalability, at the cost of harder tracing and eventual consistency
+- Always simpler debugging
+- Stronger consistency
+- No need for monitoring
+? Design events as facts about what happened.
+
+Q: What is an event versus a command?
+= An event states something that happened; a command requests that something happen
+- They are identical
+- Commands are in the past tense
+- Events are requests
+? Events are named in the past tense, such as OrderPlaced.
+
+Q: What does "exactly-once" in Kafka Streams or transactions mean in practice?
+= Effects within Kafka are atomic across read, process and write; external side effects still need idempotency
+- Magic across all systems
+- No duplicates anywhere
+- Only one broker
+? It is limited to Kafka-to-Kafka processing.
+
+Q: What is a webhook?
+= An HTTP callback sent by a service when an event occurs
+- A web page
+- A hook for browsers
+- A database trigger
+? Receivers should verify signatures and handle retries idempotently.
+
+Q: What is long polling?
+= The client holds a request open until data is available or a timeout occurs
+- Polling every hour
+- Polling with large payloads
+- A WebSocket feature
+? It reduces empty responses compared to short polling.
+
+Q: What are WebSockets and Server-Sent Events used for?
+= Real-time push from server to client; WebSockets are bidirectional, SSE is one-way
+- Batch jobs
+- Database replication
+- File transfer only
+? SSE is simpler for one-way streams.

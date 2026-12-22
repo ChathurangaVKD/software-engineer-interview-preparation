@@ -1,0 +1,486 @@
+# Fundamentals
+
+Q: What is the difference between vertical and horizontal scaling?
+= Vertical adds resources to one machine; horizontal adds more machines
+- Vertical adds machines
+- Horizontal upgrades the CPU
+- They are identical
+? Horizontal scaling needs stateless services or partitioned state.
+
+Q: What is the difference between latency and throughput?
+= Latency is time per request; throughput is requests handled per unit time
+- They are the same
+- Throughput is time per request
+- Latency is bandwidth
+? Optimizing one can hurt the other.
+
+Q: What does p99 latency mean?
+= 99% of requests are faster than this value
+- The average latency
+- The fastest 1%
+- 99 requests
+? Tail latency often matters more than average.
+
+Q: What is availability and how is it measured?
+= The fraction of time a system is operational, such as 99.9% uptime
+- The speed of a system
+- The number of servers
+- The size of storage
+? Three nines allow about 8.8 hours of downtime per year.
+
+Q: How much downtime per year does 99.99% availability allow?
+= About 52 minutes
+- About 8.8 hours
+- About 5 minutes
+- About 3.65 days
+? Each added nine is roughly ten times stricter.
+
+Q: What is a single point of failure (SPOF)?
+= A component whose failure takes down the whole system
+- A single database
+- A point in the code
+- A server with one core
+? Remove with redundancy and failover.
+
+Q: What is a load balancer?
+= A component distributing requests across multiple servers
+- A database
+- A cache
+- A queue
+? It improves availability and capacity.
+
+Q: What are common load balancing algorithms?
+= Round robin, least connections, weighted and consistent hashing
+- Sort, merge, quick
+- Read, write, delete
+- Breadth, depth, best
+? Hash-based routing supports session affinity.
+
+Q: What is the difference between L4 and L7 load balancing?
+= L4 routes by IP and port; L7 routes by HTTP content such as path or headers
+- L7 uses only IPs
+- L4 reads HTTP headers
+- They are the same
+? L7 enables path-based routing and TLS termination.
+
+Q: What is a stateless service and why is it easier to scale?
+= It keeps no client state between requests, so any instance can handle any request
+- It has no database
+- It has no logs
+- It is a read-only service
+? Store session state externally, for example in Redis or tokens.
+
+Q: What is sticky session (session affinity)?
+= Routing a user's requests to the same server
+- A sticky note
+- A cache
+- A cookie policy
+? It complicates scaling and failover.
+
+Q: What is a reverse proxy?
+= A server that forwards client requests to backends, providing TLS, caching and routing
+- A proxy for outbound requests
+- A VPN
+- A DNS server
+? Nginx and Envoy are examples.
+
+Q: What is the role of DNS in system design?
+= Translating domain names to IP addresses, also enabling geo or weighted routing
+- Encrypting traffic
+- Balancing CPU
+- Caching images
+? TTL affects failover speed.
+
+Q: What is a CDN?
+= A network of edge servers caching content near users
+- A code delivery network
+- A database cluster
+- A VPN
+? Good for static assets and cacheable APIs.
+
+Q: What is a rate limiter's position in architecture?
+= At the gateway or service edge, protecting backends
+- In the database
+- In the browser
+- In the compiler
+? Limits can be per user, IP or API key.
+
+Q: What is back-of-the-envelope estimation used for?
+= Quick capacity estimates such as QPS, storage and bandwidth
+- Drawing diagrams
+- Writing code
+- Testing
+? Interviews expect order-of-magnitude reasoning.
+
+Q: If a service gets 100 million requests per day, roughly what is the average QPS?
+= About 1,200
+- About 100
+- About 12,000
+- About 120,000
+? 100M / 86,400 seconds is about 1,157 per second.
+
+Q: Why plan for peak QPS rather than average?
+= Traffic is bursty and capacity must handle peaks, often 2-10x average
+- Peaks never happen
+- Averages are costly
+- Peak equals average
+? Provision with headroom and autoscaling.
+
+Q: What is the difference between SQL and NoSQL for scaling reads and writes?
+= SQL scales reads with replicas and writes with sharding; many NoSQL systems partition by design
+- NoSQL cannot scale
+- SQL cannot replicate
+- They scale identically
+? The right choice depends on access patterns.
+
+Q: What is a read replica used for?
+= Offloading read traffic from the primary
+- Backing up writes
+- Speeding up writes
+- Encrypting data
+? Be aware of replica lag.
+
+Q: What is the difference between synchronous and asynchronous replication?
+= Synchronous waits for replicas to confirm; asynchronous does not and can lose recent writes on failover
+- Asynchronous waits
+- They are identical
+- Synchronous is faster
+? It is a durability versus latency tradeoff.
+
+Q: What is leader-follower versus multi-leader versus leaderless replication?
+= One writable node, several writable nodes, or any node accepts writes with quorums
+- One reader, many writers
+- Only follower nodes
+- No replication
+? Conflict resolution increases with more writers.
+
+Q: What is a conflict resolution strategy in multi-leader systems?
+= Last-write-wins, vector clocks or CRDTs
+- Locking only
+- Dropping data
+- Ignoring writes
+? LWW can silently lose updates.
+
+Q: What is a CRDT?
+= A data type that merges concurrent updates without conflicts
+- A cache type
+- A circuit breaker
+- A database index
+? Used in collaborative and eventually consistent systems.
+
+Q: What are idempotency keys used for in APIs?
+= Making retries safe by recognizing repeated requests
+- Encrypting requests
+- Caching responses
+- Authenticating users
+? The server stores the result keyed by the idempotency key.
+
+Q: What is the purpose of pagination cursors?
+= Stable, efficient traversal of large result sets
+- Encrypting results
+- Reducing latency to zero
+- Sorting
+? Cursors avoid skipped or duplicated rows from concurrent inserts.
+
+Q: What is graceful degradation?
+= Keeping core functionality available when parts of the system fail
+- Slowing the system on purpose
+- Shutting down at night
+- Hiding errors
+? For example, serving cached content if recommendations are down.
+
+Q: What is a health check used for in load balancing?
+= Removing unhealthy instances from rotation
+- Checking staff health
+- Compressing data
+- Rotating logs
+? Liveness and readiness are different checks.
+
+# Classic design problems
+
+Q: In a URL shortener, how can you generate short unique codes?
+= Base62-encode a unique ID from a counter or distributed ID generator
+- Use the full URL as the code
+- Hash the URL with MD5 and use the full hash
+- Use the user's name
+? Collisions must be handled if hashing and truncating.
+
+Q: In a URL shortener, which status code is appropriate for a redirect that should not be cached long-term by clients?
+= 302
+- 200
+- 404
+- 301 always
+? 301 is cached by browsers, which hampers analytics and updates.
+
+Q: What data store fits a URL shortener's key to URL lookup at scale?
+= A key-value store, with caching
+- A graph database
+- A data warehouse
+- A search engine
+? Access is simple key lookups with high read ratio.
+
+Q: How do you generate unique IDs across multiple servers without coordination?
+= Snowflake-style IDs combining timestamp, machine ID and sequence
+- Auto-increment on each server
+- Random 4-digit numbers
+- Using only timestamps
+? Roughly sortable and unique.
+
+Q: In designing a rate limiter, which algorithm allows controlled bursts?
+= Token bucket
+- Fixed window only
+- Random drop
+- FIFO
+? Sliding window counters give smoother accuracy.
+
+Q: What is a problem with the fixed window rate limiting algorithm?
+= Bursts at window boundaries can allow double the limit
+- It is too accurate
+- It requires sorting
+- It uses too little memory
+? Sliding windows fix this.
+
+Q: How do you share rate limiter counters across many API servers?
+= Store counters in a shared fast store such as Redis with atomic operations
+- Keep them in local memory
+- Write to disk
+- Use cookies
+? Lua scripts or INCR with expiry ensure atomicity.
+
+Q: In designing a news feed, what is fan-out on write?
+= Pushing a new post into followers' precomputed feeds when posted
+- Fetching posts at read time
+- Deleting posts
+- Writing to many databases for backup
+? It makes reads fast but is costly for users with many followers.
+
+Q: What is the hybrid approach to feeds for celebrities?
+= Fan-out on write for normal users and fan-out on read for high-follower accounts
+- Fan-out on write for everyone
+- No feeds
+- Delay posts
+? It balances write amplification and read latency.
+
+Q: In a chat system, which protocol is common for real-time delivery?
+= WebSocket
+- FTP
+- SMTP
+- Plain polling only
+? Long polling or SSE are fallbacks.
+
+Q: How do you ensure message ordering in a chat conversation?
+= Assign per-conversation sequence numbers or partition by conversation ID
+- Sort by random ID
+- Rely on client clocks
+- Use no ordering
+? Client clocks are unreliable.
+
+Q: How do you handle presence (online status) at scale?
+= Heartbeats stored with TTL in a fast store such as Redis
+- Polling the database every second per user
+- Storing in files
+- Email
+? Expiry marks users offline.
+
+Q: In designing a notification system, why use a message queue between producers and delivery workers?
+= To buffer spikes, decouple components and retry failures
+- To encrypt messages
+- To reduce storage
+- To avoid using workers
+? Separate queues per channel isolate failures.
+
+Q: In a video streaming design, what is adaptive bitrate streaming?
+= Serving different quality segments depending on the viewer's bandwidth
+- Compressing video once
+- Streaming only HD
+- Downloading before play
+? HLS and DASH implement it.
+
+Q: How are large file uploads best handled?
+= Chunked or multipart uploads directly to object storage using pre-signed URLs
+- Streaming through the app server always
+- Uploading as a single JSON field
+- Email attachments
+? This keeps app servers out of the data path.
+
+Q: What storage type is appropriate for images and videos?
+= Object storage like S3
+- A relational table column
+- A cache
+- A message queue
+? Store metadata in a database and bytes in object storage.
+
+Q: In a search autocomplete system, which data structure helps?
+= Trie, often with precomputed top suggestions
+- Stack
+- Queue
+- Linked list
+? Cache popular prefixes.
+
+Q: In a web crawler design, what avoids crawling the same URL repeatedly?
+= A visited set, often a Bloom filter plus URL normalization
+- Random sampling
+- Sorting
+- Recursion
+? Politeness policies limit request rates per host.
+
+Q: How do you design a distributed unique counter like page views with high write volume?
+= Batch or shard counters and aggregate asynchronously
+- Single row update per view
+- Lock a global variable
+- Use random numbers
+? Approximate counts such as HyperLogLog also help for unique counts.
+
+Q: What is HyperLogLog?
+= A probabilistic algorithm estimating the number of distinct elements with small memory
+- A logging format
+- A hash table
+- A log level
+? Redis exposes it as PFADD/PFCOUNT.
+
+Q: In ticket booking or inventory systems, how do you avoid double booking?
+= Use transactions with row locks, optimistic locking or atomic conditional updates
+- Check in application memory only
+- Rely on the UI
+- Use caching only
+? The database must enforce the invariant.
+
+Q: What is the purpose of a reservation hold with expiry in checkout flows?
+= Temporarily reserving inventory while payment completes
+- Charging early
+- Caching products
+- Deleting orders
+? Expired holds release stock automatically.
+
+Q: In a ride-sharing system, which technique finds nearby drivers efficiently?
+= Geospatial indexing such as geohash, quadtrees or S2 cells
+- Scanning all drivers
+- Sorting by name
+- Using DNS
+? They allow range queries over locations.
+
+Q: How can you design a distributed job scheduler?
+= A persistent job store, leader election or partitioned workers and heartbeats with retries
+- A single cron on one server
+- Threads in the app only
+- Random timers
+? Ensure at-least-once execution and idempotent jobs.
+
+Q: What is leader election?
+= Choosing one node to coordinate work among a group
+- Picking a manager
+- Voting for DNS
+- Encrypting nodes
+? Tools: ZooKeeper, etcd, Raft-based systems.
+
+Q: What is the Raft consensus algorithm for?
+= Agreeing on a replicated log among nodes despite failures
+- Encrypting traffic
+- Load balancing
+- Caching
+? It is used by etcd and Consul.
+
+Q: What is the difference between Paxos and Raft in practice?
+= Raft is designed to be easier to understand and implement
+- Paxos is newer
+- Raft has no leader
+- They are unrelated
+? Both achieve consensus.
+
+Q: What is a gossip protocol?
+= Nodes periodically exchange state with random peers to spread information
+- A chat protocol
+- A DNS feature
+- A logging format
+? Used for membership and failure detection in Cassandra.
+
+Q: What is a distributed lock's main danger?
+= Lock expiry during a pause causing two holders; use fencing tokens
+- Locks are too fast
+- Locks consume disk
+- Locks are insecure
+? Prefer idempotent operations where possible.
+
+Q: Why is the clock time unreliable across servers?
+= Clock drift and skew make wall-clock ordering unreliable; use logical clocks or sequence numbers
+- Clocks are exact
+- Time is shared
+- NTP is perfect
+? Lamport and vector clocks capture causality.
+
+Q: What does a design that handles 'exactly-once' payments typically combine?
+= Idempotency keys, deduplication and a transactional ledger
+- Retries without checks
+- A single try
+- Optimistic timestamps only
+? Exactly-once is built from at-least-once plus idempotency.
+
+Q: What is the first step in a system design interview?
+= Clarify requirements and scope, functional and non-functional
+- Draw the database schema
+- Choose the technology
+- Start coding
+? Then estimate scale, define APIs and design the high-level architecture.
+
+Q: What is a good way to handle hot data in a leaderboard at scale?
+= Use sorted sets in Redis and periodically persist snapshots
+- Sort a SQL table on each request
+- Compute client side
+- Sort by timestamp only
+? Partition by game or region for scaling.
+
+Q: What is the difference between a monolithic and a serverless architecture?
+= Serverless runs functions managed by a provider that scale on demand and bill by usage
+- Monolith scales automatically
+- Serverless has no code
+- They are identical
+? Cold starts and vendor lock-in are tradeoffs.
+
+Q: What is multi-tenancy?
+= Serving multiple customers from one deployment with data isolation
+- Many databases
+- Many servers
+- Many UIs
+? Models: shared schema, schema per tenant, database per tenant.
+
+Q: What is a blue-green deployment?
+= Running two identical environments and switching traffic from old to new
+- A color theme
+- A scaling plan
+- A database copy
+? It allows instant rollback.
+
+Q: What is a canary release?
+= Rolling out to a small subset of users before everyone
+- A bird monitoring service
+- A rollback
+- A migration
+? It limits blast radius.
+
+Q: What are feature flags used for?
+= Enabling or disabling features at runtime without deploying
+- Marking bugs
+- Tagging builds
+- Setting log levels
+? They support gradual rollouts and kill switches.
+
+Q: What is the difference between data consistency models: strong, causal and eventual?
+= Strong shows the latest write everywhere; causal preserves cause-effect order; eventual converges later
+- They are identical
+- Eventual is strongest
+- Strong means slow only
+? Choose the weakest model that meets requirements.
+
+Q: What is a quorum read in Dynamo-style systems?
+= Reading from several replicas and using the latest version among them
+- Reading from one replica
+- Reading with a vote of users
+- Reading only the leader
+? It improves consistency at the cost of latency.
+
+Q: What is a bottleneck analysis in system design?
+= Identifying the component limiting overall capacity and addressing it
+- Listing bottles
+- Reducing code
+- Choosing a language
+? Examples: database writes, a single queue, a single region.

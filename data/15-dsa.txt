@@ -1,0 +1,435 @@
+# Complexity and basics
+
+Q: What is the time complexity of binary search on a sorted array?
+= O(log n)
+- O(n)
+- O(1)
+- O(n log n)
+? Each step halves the search range.
+
+Q: What is the time complexity of accessing an array element by index?
+= O(1)
+- O(log n)
+- O(n)
+- O(n^2)
+? Arrays provide constant-time random access.
+
+Q: What is the complexity of inserting at the beginning of an array-based list?
+= O(n)
+- O(1)
+- O(log n)
+- O(n^2)
+? All elements must shift.
+
+Q: What is the average time complexity of quicksort?
+= O(n log n)
+- O(n)
+- O(n^2)
+- O(log n)
+? The worst case is O(n^2) with bad pivots.
+
+Q: What is the worst-case time complexity of merge sort?
+= O(n log n)
+- O(n^2)
+- O(n)
+- O(log n)
+? It needs O(n) extra space.
+
+Q: Which sort is stable and used for objects in Java?
+= TimSort
+- Quicksort
+- Heapsort
+- Selection sort
+? Stability preserves the relative order of equal elements.
+
+Q: What is the time complexity of building a heap from n elements?
+= O(n)
+- O(n log n)
+- O(log n)
+- O(n^2)
+? Bottom-up heapify is linear.
+
+Q: What does Big-O notation describe?
+= An upper bound on growth rate as input size grows
+- Exact runtime
+- Memory address
+- Lower bound only
+? It ignores constants and lower-order terms.
+
+Q: What is the space complexity of recursion depth n without extra structures?
+= O(n) due to the call stack
+- O(1)
+- O(log n)
+- O(n^2)
+? Deep recursion can overflow the stack.
+
+Q: What is amortized analysis?
+= Averaging cost over a sequence of operations
+- Counting cost only in the worst case
+- Estimating memory
+- Ignoring costs
+? Dynamic array append is amortized O(1).
+
+Q: What is the time complexity of nested loops each running n times?
+= O(n^2)
+- O(n)
+- O(2n)
+- O(log n)
+? Multiply the iterations.
+
+Q: What is the complexity of a loop that doubles its counter each iteration up to n?
+= O(log n)
+- O(n)
+- O(n^2)
+- O(1)
+? The number of doublings to reach n is log2 n.
+
+Q: What is a hash table's worst-case lookup?
+= O(n) with many collisions
+- O(1) always
+- O(log n)
+- O(n log n)
+? Good hash functions and resizing keep average cost O(1).
+
+Q: What is the difference between a stack and a queue?
+= Stack is LIFO; queue is FIFO
+- Stack is FIFO
+- Queue is LIFO
+- No difference
+? Stacks support undo and DFS; queues support BFS and scheduling.
+
+Q: What data structure is used for BFS?
+= Queue
+- Stack
+- Heap
+- Trie
+? DFS uses a stack or recursion.
+
+Q: What data structure is used for DFS iteratively?
+= Stack
+- Queue
+- Heap
+- Set only
+? Recursion uses the call stack implicitly.
+
+Q: What is a balanced binary search tree's search complexity?
+= O(log n)
+- O(n)
+- O(1)
+- O(n log n)
+? Examples: AVL and red-black trees.
+
+Q: What happens to a plain BST if elements are inserted in sorted order?
+= It degenerates into a linked list with O(n) operations
+- It stays balanced
+- It becomes a heap
+- It becomes a hash
+? Self-balancing trees prevent this.
+
+Q: What are the three common DFS traversal orders of a binary tree?
+= Preorder, inorder and postorder
+- Level, row, column
+- Up, down, left
+- Pre, mid, end
+? Inorder traversal of a BST yields sorted keys.
+
+Q: What is a trie best suited for?
+= Prefix-based lookups like autocomplete
+- Sorting numbers
+- Graph shortest paths
+- Hashing
+? Each node represents a character.
+
+Q: What is a min-heap?
+= A complete binary tree where each parent is no larger than its children
+- A sorted array
+- A binary search tree
+- A hash map
+? The minimum is at the root.
+
+Q: What does a priority queue typically use internally?
+= A binary heap
+- A linked list
+- A hash map
+- A trie
+? Insert and remove are O(log n).
+
+Q: What is a graph's adjacency list versus matrix tradeoff?
+= List uses O(V+E) space and is good for sparse graphs; matrix uses O(V^2) with O(1) edge checks
+- Matrix is smaller for sparse graphs
+- They are identical
+- List supports no traversal
+? Choose based on density.
+
+Q: What algorithm finds the shortest path in an unweighted graph?
+= BFS
+- DFS
+- Dijkstra with negatives
+- Kruskal
+? BFS explores by increasing distance.
+
+Q: What algorithm finds shortest paths with non-negative weights?
+= Dijkstra
+- BFS
+- Bellman-Ford only
+- Prim
+? It uses a priority queue.
+
+Q: When is Bellman-Ford needed?
+= When edges may have negative weights
+- Always
+- For unweighted graphs
+- For trees only
+? It also detects negative cycles.
+
+Q: What is topological sorting used for?
+= Ordering nodes of a directed acyclic graph by dependencies
+- Sorting numbers
+- Finding cycles in undirected graphs
+- Shortest path
+? Build systems and task schedulers use it.
+
+Q: How can you detect a cycle in a directed graph?
+= DFS with a recursion-stack (visiting) state, or Kahn's algorithm leaving nodes unprocessed
+- BFS with a counter
+- Sorting edges
+- Counting nodes
+? A back edge indicates a cycle.
+
+Q: What is union-find (disjoint set) used for?
+= Tracking connected components and detecting cycles in undirected graphs
+- Sorting
+- Searching strings
+- Hashing
+? With path compression and union by rank, operations are nearly O(1).
+
+Q: What is dynamic programming?
+= Solving problems by combining solutions to overlapping subproblems with memoization or tabulation
+- Writing dynamic code
+- Using dynamic typing
+- Running on dynamic memory
+? It applies when subproblems overlap and optimal substructure holds.
+
+Q: What is the time complexity of the naive recursive Fibonacci?
+= O(2^n)
+- O(n)
+- O(log n)
+- O(n^2)
+? Memoization reduces it to O(n).
+
+Q: What is memoization?
+= Caching results of function calls by input to avoid recomputation
+- Memorizing code
+- Writing memos
+- Garbage collection
+? It's top-down DP.
+
+Q: What is the greedy approach?
+= Making the locally optimal choice at each step hoping for a global optimum
+- Trying all possibilities
+- Dividing the problem
+- Randomly choosing
+? It works only when the problem has the greedy-choice property.
+
+Q: What is backtracking?
+= Exploring choices recursively and undoing them when they lead nowhere
+- Going back in time
+- A sorting method
+- A caching method
+? Used for permutations, N-Queens and sudoku.
+
+Q: What is the sliding window technique?
+= Maintaining a window over a sequence to compute results in linear time
+- A UI technique
+- A tree traversal
+- A hashing technique
+? It suits subarray and substring problems.
+
+Q: What is the two pointers technique?
+= Using two indexes moving through data, often on sorted arrays
+- Using pointers in C
+- Two threads
+- Two arrays
+? It solves pair-sum and partition problems in O(n).
+
+Q: How do you detect a cycle in a linked list in O(1) space?
+= Floyd's tortoise and hare with slow and fast pointers
+- A HashSet of nodes
+- Sorting nodes
+- Reversing the list
+? The pointers meet if there is a cycle.
+
+Q: How do you reverse a singly linked list iteratively?
+= Track previous, current and next pointers, redirecting each node's next
+- Swap values with indexes
+- Use a hash map
+- Sort the list
+? It takes O(n) time and O(1) space.
+
+Q: What is the time complexity of finding the middle of a linked list using two pointers?
+= O(n)
+- O(1)
+- O(log n)
+- O(n^2)
+? The fast pointer reaches the end as the slow pointer reaches the middle.
+
+Q: What data structure is best for checking balanced parentheses?
+= Stack
+- Queue
+- Heap
+- Trie
+? Push opens and match with closes.
+
+Q: How do you find the k largest elements efficiently?
+= Use a min-heap of size k
+- Sort the whole array always
+- Use a stack
+- Use a trie
+? It runs in O(n log k).
+
+Q: What is the Two Sum problem's optimal approach for an unsorted array?
+= Use a hash map of seen values for O(n)
+- Nested loops
+- Sort and binary search every element
+- Recursion
+? Check whether target minus current is already seen.
+
+Q: What is an LRU cache's required operations complexity?
+= O(1) get and put using a hash map plus doubly linked list
+- O(n)
+- O(log n)
+- O(n log n)
+? LinkedHashMap provides this in Java.
+
+Q: What is the complexity of checking if a string is a palindrome with two pointers?
+= O(n) time and O(1) space
+- O(n^2)
+- O(n) space
+- O(log n)
+? Compare from both ends toward the middle.
+
+Q: How do you check if two strings are anagrams efficiently?
+= Compare character frequency counts
+- Compare lengths only
+- Compare first characters
+- Compare hash of the first char
+? O(n) time with a fixed-size count array.
+
+Q: What is the time complexity of string concatenation in a loop with +=?
+= O(n^2) overall due to repeated copying
+- O(n)
+- O(1)
+- O(log n)
+? Use StringBuilder for O(n).
+
+Q: What is a bit manipulation trick to check if n is a power of two?
+= n > 0 && (n & (n - 1)) == 0
+- n % 3 == 0
+- n >> 1 == 0
+- n | 1 == n
+? Powers of two have exactly one set bit.
+
+Q: What does XOR of a number with itself yield?
+= 0
+- The number
+- 1
+- -1
+? This enables the 'find the single non-duplicated element' trick.
+
+Q: What is a monotonic stack used for?
+= Finding next greater or smaller elements in linear time
+- Sorting
+- Hashing
+- Tree balancing
+? It maintains elements in increasing or decreasing order.
+
+Q: What is the difference between a subarray and a subsequence?
+= A subarray is contiguous; a subsequence maintains order but need not be contiguous
+- They are identical
+- A subsequence is contiguous
+- A subarray reorders
+? Longest increasing subsequence is a classic DP problem.
+
+Q: What is the Kadane's algorithm for?
+= Maximum subarray sum in O(n)
+- Shortest path
+- Sorting
+- String matching
+? Track current and best sums.
+
+Q: What is the complexity of the knapsack DP with n items and capacity W?
+= O(n * W)
+- O(n)
+- O(W)
+- O(2^n)
+? It's pseudo-polynomial.
+
+Q: What is a segment tree used for?
+= Range queries and updates in O(log n)
+- Sorting
+- String search
+- Cycle detection
+? Fenwick trees are a lighter alternative for prefix sums.
+
+Q: What is the KMP algorithm for?
+= Substring search in O(n + m) by avoiding re-examining characters
+- Key management
+- Sorting
+- Graph traversal
+? It precomputes a failure function.
+
+Q: What is the difference between a tree and a graph?
+= A tree is a connected acyclic graph
+- A tree has cycles
+- A graph is always a tree
+- No difference
+? A tree with n nodes has n-1 edges.
+
+Q: What is the height of a balanced binary tree with n nodes?
+= O(log n)
+- O(n)
+- O(1)
+- O(n log n)
+? Balance keeps operations logarithmic.
+
+Q: What is the lowest common ancestor (LCA)?
+= The deepest node that has two given nodes as descendants
+- The root
+- The parent only
+- The leaf
+? In a BST, compare values to descend.
+
+Q: What is a self-balancing tree used in Java's TreeMap?
+= Red-black tree
+- AVL tree
+- B-tree
+- Splay tree
+? Red-black trees guarantee O(log n) operations.
+
+Q: What does it mean for an algorithm to be in-place?
+= It uses O(1) extra space beyond the input
+- It runs on one machine
+- It does not use loops
+- It does not use recursion
+? Quicksort is in-place on average; merge sort is not.
+
+Q: What is the difference between P and NP problems informally?
+= P can be solved quickly; NP solutions can be verified quickly
+- P is harder
+- NP is solved quickly
+- They are the same
+? Whether P equals NP is an open problem.
+
+Q: Which technique is typically used for permutations of a list?
+= Backtracking
+- Binary search
+- Sliding window
+- Union-find
+? There are n! permutations, so complexity is factorial.
+
+Q: What is a reasonable approach to solve a problem you haven't seen in an interview?
+= Clarify, work through examples, propose brute force, then optimize and test edge cases while communicating
+- Start coding silently
+- Memorize solutions
+- Skip examples
+? Interviewers evaluate reasoning as much as the final code.

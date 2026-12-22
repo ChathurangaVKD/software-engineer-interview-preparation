@@ -1,0 +1,516 @@
+# OOP basics
+
+Q: Which OOP principle lets a subclass provide its own implementation of a method declared in its superclass?
+= Polymorphism through method overriding
+- Encapsulation through private fields
+- Abstraction through interfaces only
+- Inheritance through method overloading
+? Overriding gives a subclass its own behavior, and the JVM picks the implementation at runtime from the object's actual type.
+
+Q: What is the difference between method overloading and overriding?
+= Overloading uses the same name with different parameters in one class; overriding redefines an inherited method with the same signature
+- Overloading happens at runtime; overriding happens at compile time
+- Overloading needs inheritance; overriding does not
+- Overloading changes only the return type; overriding changes the parameters
+? Overloads are resolved at compile time by parameter types. Overrides are resolved at runtime by the object's class. Changing only the return type is not a valid overload.
+
+Q: Can a Java class extend more than one class?
+= No, Java allows single class inheritance but a class can implement many interfaces
+- Yes, using the extends keyword twice
+- Yes, but only if both classes are abstract
+- No, and a class also cannot implement more than one interface
+? Java avoids the diamond problem for state by allowing only one superclass. Multiple interfaces are allowed.
+
+Q: What does the `final` keyword do when applied to a class?
+= The class cannot be subclassed
+- The class cannot be instantiated
+- All its methods become static
+- All its fields become constants
+? `String` and the wrapper classes are final, which prevents subclasses from breaking their guarantees.
+
+Q: What happens when a method is declared `final`?
+= Subclasses cannot override it
+- It cannot be called from other classes
+- It cannot be overloaded
+- It runs only once
+? Final methods fix behavior. Overloading with different parameters is still allowed.
+
+Q: What is the main difference between an abstract class and an interface (Java 8+)?
+= An abstract class can hold instance state and constructors; an interface cannot hold instance fields
+- An abstract class cannot have concrete methods
+- An interface cannot have any method bodies
+- A class can extend many abstract classes but implement one interface
+? Interfaces may have default, static and private methods but only constants as fields. Abstract classes can have instance fields and constructors.
+
+Q: Which access modifier allows access from the same package and from subclasses in other packages?
+= protected
+- private
+- default (package-private)
+- public
+? protected includes package access plus subclass access through inheritance.
+
+Q: What is the default access level when no modifier is written on a class member?
+= Package-private
+- private
+- protected
+- public
+? Without a modifier the member is visible only to classes in the same package.
+
+Q: What does encapsulation mean?
+= Hiding internal state and exposing it only through controlled methods
+- Creating many objects from one class
+- Letting subclasses reuse parent code
+- Running methods on separate threads
+? Private fields plus getters and setters or intention-revealing methods protect invariants.
+
+Q: What is a constructor's return type?
+= It has none, not even void
+- void
+- The class type
+- Object
+? Constructors initialize a new object and are declared without a return type. A method with the class name and a return type is just a method.
+
+Q: What happens if a class defines no constructor?
+= The compiler adds a public no-argument default constructor
+- The class cannot be instantiated
+- A runtime exception is thrown on `new`
+- The JVM uses the parent's constructor directly
+? The default constructor is generated only when no constructor is declared. Once you declare any constructor it disappears.
+
+Q: Where must a call to `this(...)` or `super(...)` appear in a constructor in standard Java 17?
+= As the first statement
+- As the last statement
+- Inside a try block
+- After field initialization
+? Constructor chaining must come first so the parent part of the object is initialized before anything else runs.
+
+Q: What does `super.method()` do inside a subclass?
+= Calls the parent class's version of the method
+- Calls the same method on the child again
+- Creates a new parent object
+- Calls a static method on Object
+? `super` references the parent part of the current object, which is how an override can extend rather than replace behavior.
+
+Q: Which statement about static methods is correct?
+= They belong to the class and cannot be overridden, only hidden
+- They can use `this`
+- They are inherited as instance methods
+- They are always thread-safe
+? Static methods are bound at compile time to the class, so there is no runtime polymorphism.
+
+Q: How does `Object.equals` behave by default?
+= It compares references (identity)
+- It compares all fields
+- It compares hash codes
+- It compares class names
+? Without overriding, `equals` behaves like `==` on references.
+
+Q: If two objects are equal according to `equals`, what must be true about `hashCode`?
+= They must return the same hash code
+- They must return different hash codes
+- Hash codes are unrelated to equals
+- Only one of them may be overridden
+? The equals/hashCode contract is essential for HashMap and HashSet to find equal keys.
+
+Q: What happens if you override `equals` but not `hashCode` and use the object as a HashMap key?
+= Lookups can fail because equal objects may land in different buckets
+- The code does not compile
+- The map throws ClassCastException
+- The map uses only `equals` and works normally
+? HashMap first uses the hash to choose a bucket, so equal objects with different hashes are not found.
+
+Q: What is the purpose of the `toString` method?
+= Provide a readable text representation of the object
+- Convert an object to a primitive
+- Serialize the object to bytes
+- Compare two objects
+? The default form is the class name and an identity hash, which is rarely helpful.
+
+Q: What is an inner (non-static nested) class tied to?
+= An instance of the enclosing class
+- Only the enclosing class's static members
+- The package, not the class
+- The JVM's main thread
+? Inner classes hold an implicit reference to the outer instance, which can cause memory leaks if it is kept longer than needed.
+
+# Types and strings
+
+Q: Which of these is NOT a primitive type in Java?
+= String
+- boolean
+- char
+- double
+? String is a class. The eight primitives are byte, short, int, long, float, double, char and boolean.
+
+Q: What is the size and range of `int`?
+= 32 bits, from -2^31 to 2^31-1
+- 16 bits, from -32768 to 32767
+- 64 bits, from -2^63 to 2^63-1
+- 32 bits, from 0 to 2^32-1
+? Java ints are always 32-bit signed two's complement regardless of platform.
+
+Q: What does `Integer.MAX_VALUE + 1` evaluate to?
+= Integer.MIN_VALUE, due to overflow
+- An ArithmeticException
+- A long value
+- Infinity
+? Integer arithmetic silently wraps around. Use `Math.addExact` to throw on overflow.
+
+Q: What is `0.1 + 0.2 == 0.3` in Java for doubles?
+= false, because of binary floating-point rounding
+- true
+- A compile error
+- It throws ArithmeticException
+? Doubles cannot represent 0.1 exactly. Use BigDecimal for money or compare with a tolerance.
+
+Q: Which type should you use to represent currency amounts precisely?
+= BigDecimal
+- double
+- float
+- long with no scaling rule
+? BigDecimal stores exact decimal values. Long cents also works if scaling is handled consistently.
+
+Q: Why is String immutable in Java?
+= It enables safe sharing, caching of hash codes, string pooling and security
+- Because it is stored on the stack
+- Because it is a primitive
+- Because the JVM forbids new objects for text
+? Immutability makes strings thread-safe and safe as map keys and in class loading and security checks.
+
+Q: How many String objects does `new String("abc")` create at most when "abc" is not yet in the pool?
+= Two: one in the pool for the literal and one on the heap
+- One on the heap only
+- One in the pool only
+- Three
+? The literal goes to the string pool and `new` creates another heap object.
+
+Q: What does `"a" + "b" == "ab"` evaluate to?
+= true, because the compiler folds compile-time constants into one pooled literal
+- false, because + creates a new object
+- A compile error
+- It depends on the JVM vendor
+? Constant expressions are evaluated at compile time and interned.
+
+Q: Which class is best for building a string in a loop in single-threaded code?
+= StringBuilder
+- StringBuffer
+- String with +=
+- StringJoiner is the only option
+? StringBuilder avoids creating a new String per iteration. StringBuffer is synchronized and slower.
+
+Q: What is the difference between StringBuilder and StringBuffer?
+= StringBuffer is synchronized; StringBuilder is not
+- StringBuilder is immutable
+- StringBuffer is faster
+- They are identical except for the name
+? Synchronization in StringBuffer rarely helps in practice, so StringBuilder is the default choice.
+
+Q: What does `String.intern()` do?
+= Returns the canonical pooled instance of the string
+- Encrypts the string
+- Makes the string mutable
+- Splits it into characters
+? intern() looks the string up in the pool and returns the pooled reference, adding it if absent.
+
+Q: What does `==` compare for two String variables?
+= Whether they refer to the same object
+- Whether their text is equal
+- Their lengths
+- Their hash codes
+? Use `equals` for text equality.
+
+Q: What is autoboxing?
+= Automatic conversion between a primitive and its wrapper class
+- Converting a class to an interface
+- Boxing exceptions into errors
+- Packing multiple objects into an array
+? For example `int` to `Integer`. It can cause hidden allocations and NullPointerException on unboxing null.
+
+Q: What does `Integer a = 127, b = 127; a == b` return?
+= true, because small Integer values are cached
+- false always
+- A compile error
+- It depends on the CPU
+? Integer.valueOf caches -128 to 127. Outside that range `==` compares different objects.
+
+Q: What is the result of `10 / 4` in Java with ints?
+= 2
+- 2.5
+- 3
+- 2.0
+? Integer division truncates toward zero.
+
+Q: What does the `%` operator return for `-7 % 3`?
+= -1
+- 2
+- 1
+- -2
+? The remainder takes the sign of the dividend in Java.
+
+Q: What is the difference between `>>` and `>>>`?
+= `>>` keeps the sign bit; `>>>` fills with zeros
+- `>>` shifts left; `>>>` shifts right
+- They are identical for positive numbers only
+- `>>>` is for longs only
+? Unsigned right shift treats the value as unsigned bits.
+
+Q: What does a `char` hold in Java?
+= A 16-bit UTF-16 code unit
+- An 8-bit ASCII value
+- A 32-bit Unicode code point
+- A String of length one
+? Characters outside the BMP need two chars (a surrogate pair).
+
+Q: What is a `var` declaration in Java 10+?
+= Local variable type inference decided at compile time
+- A dynamically typed variable
+- A variable with type Object
+- A final field
+? `var` still gives a static type. It works only for locals with initializers.
+
+Q: Which is true about arrays in Java?
+= They are objects with a fixed length and a `length` field
+- They can grow automatically
+- They are primitives
+- They have a `length()` method
+? Arrays have fixed size. Use ArrayList for resizable lists.
+
+Q: What does `int[] a = new int[3];` contain initially?
+= Three zeros
+- Three nulls
+- Random values
+- Undefined values causing a compile error on read
+? Array elements receive default values: 0, false, or null.
+
+# Control flow, exceptions and I/O
+
+Q: Which exceptions must be declared or caught at compile time?
+= Checked exceptions (subclasses of Exception but not RuntimeException)
+- Only RuntimeException subclasses
+- Only Errors
+- All exceptions
+? The compiler enforces handling of checked exceptions like IOException.
+
+Q: Which of these is an unchecked exception?
+= NullPointerException
+- IOException
+- SQLException
+- InterruptedException
+? Unchecked exceptions extend RuntimeException and do not need declaring.
+
+Q: What is the difference between `throw` and `throws`?
+= `throw` raises an exception; `throws` declares what a method may raise
+- `throw` declares; `throws` raises
+- They are interchangeable
+- `throws` is only for runtime exceptions
+? `throw new X()` is a statement. `throws X` is part of a method signature.
+
+Q: When does the `finally` block run?
+= After try/catch, whether or not an exception occurred
+- Only when an exception occurs
+- Only when no exception occurs
+- Only if there is a return statement
+? It runs on normal completion, exception and return. It is skipped only if the JVM exits or the thread dies abruptly.
+
+Q: What is try-with-resources used for?
+= Automatically closing resources that implement AutoCloseable
+- Retrying failed operations
+- Running code in a new thread
+- Catching all exceptions
+? Resources are closed in reverse order when the block ends, even if an exception occurs.
+
+Q: What happens to an exception thrown inside `close()` during try-with-resources when the body also threw?
+= It is added as a suppressed exception to the primary one
+- It replaces the primary exception
+- It is ignored silently and lost
+- The JVM halts
+? Use `getSuppressed()` to inspect them.
+
+Q: Which is the best practice for catching exceptions?
+= Catch specific exceptions and avoid swallowing them silently
+- Catch Throwable everywhere
+- Always return null on failure
+- Use empty catch blocks to keep code short
+? Specific handling keeps errors visible. Empty catches hide real bugs.
+
+Q: What is the difference between Error and Exception?
+= Errors signal serious JVM-level problems that apps usually should not catch
+- Errors are checked and exceptions are not
+- Exceptions are only thrown by the JVM
+- There is no difference
+? OutOfMemoryError and StackOverflowError are Errors.
+
+Q: What causes a StackOverflowError?
+= Excessively deep or infinite recursion exhausting the thread stack
+- Too many objects on the heap
+- Running out of disk space
+- Using too many threads
+? Each call uses a stack frame. Unbounded recursion fills the stack.
+
+Q: Which exception is thrown when calling a method on a null reference?
+= NullPointerException
+- IllegalArgumentException
+- ClassCastException
+- IllegalStateException
+? Optional or explicit checks help avoid NPEs.
+
+Q: What does `Objects.requireNonNull(x)` do?
+= Throws NullPointerException if x is null, otherwise returns x
+- Returns an Optional
+- Replaces null with a default
+- Logs a warning only
+? It fails fast at the boundary instead of later.
+
+Q: Which interface do classes implement to be used in try-with-resources?
+= AutoCloseable
+- Closeable only, never AutoCloseable
+- Disposable
+- Runnable
+? Closeable extends AutoCloseable and is specific to I/O.
+
+Q: What is the purpose of `switch` expressions (Java 14+)?
+= Return a value and avoid fall-through using `->` arms
+- Replace if statements entirely
+- Run in parallel
+- Only match strings
+? Arrow arms do not fall through and the compiler checks exhaustiveness for enums and sealed types.
+
+Q: What is serialization in Java?
+= Converting an object's state into a byte stream
+- Running tasks one after another
+- Sorting a collection
+- Locking a method
+? The `Serializable` marker enables it. Many teams prefer JSON or Protobuf today.
+
+Q: What does the `transient` keyword do?
+= Excludes a field from default serialization
+- Makes a field thread-safe
+- Makes a field constant
+- Moves a field to static memory
+? Transient fields get default values after deserialization.
+
+Q: What is `serialVersionUID` for?
+= Versioning serialized classes so incompatible changes are detected
+- Generating unique IDs for database rows
+- Selecting the serialization library
+- Marking thread safety
+? A mismatch throws InvalidClassException on deserialization.
+
+Q: Which class is the standard modern way to read a whole small text file?
+= Files.readString(Path)
+- new FileReader(...).readAll()
+- System.in.read()
+- Scanner only
+? java.nio.file.Files offers concise methods like readString and readAllLines.
+
+Q: What does the `static` initializer block do?
+= Runs once when the class is initialized
+- Runs for every new object
+- Runs on each method call
+- Runs when the JVM exits
+? Static blocks run at class initialization, typically on first use.
+
+Q: What is the order of initialization for a new object?
+= Static init (once), then instance initializers and field initializers, then the constructor body
+- Constructor body, then fields
+- Fields, then static blocks
+- Only the constructor runs
+? Parent constructors run before the child's initializers and body.
+
+Q: What is a varargs parameter?
+= A parameter that accepts zero or more arguments of a type, written `Type...`
+- A parameter that accepts any type
+- An array that cannot be null
+- A parameter passed by reference
+? It is treated as an array inside the method and must be the last parameter.
+
+Q: Is Java pass-by-value or pass-by-reference?
+= Always pass-by-value; for objects, the reference is copied
+- Pass-by-reference for objects
+- Pass-by-reference for all types
+- Depends on the final keyword
+? A method can mutate the object a copied reference points to but cannot reassign the caller's variable.
+
+Q: What is the effect of the `instanceof` pattern matching `if (o instanceof String s)`?
+= Tests the type and binds a typed variable in one step
+- Casts without checking
+- Creates a new String
+- Throws if o is not a String
+? Java 16+ removes the explicit cast after the check.
+
+Q: What does `Object.getClass()` return?
+= The runtime class of the object
+- The declared type of the variable
+- The superclass
+- The package name
+? It reflects the actual object type, which may differ from the reference type.
+
+Q: What is the difference between `==` and `equals()` for objects?
+= `==` compares references; `equals()` compares logical equality as defined by the class
+- `==` compares values; `equals()` compares references
+- They always return the same result
+- `equals()` can only compare strings
+? Override equals when value-based equality is intended.
+
+Q: What does `System.exit(0)` do?
+= Terminates the JVM and signals normal termination
+- Throws an exception
+- Exits only the current method
+- Pauses the program
+? A non-zero status conventionally signals failure. Shutdown hooks still run.
+
+Q: What is a shutdown hook?
+= A thread run when the JVM begins shutting down
+- A method that blocks exit
+- A kind of exception handler
+- A daemon thread that never ends
+? `Runtime.addShutdownHook` lets you flush or release resources.
+
+Q: Which is true of the `main` method signature?
+= `public static void main(String[] args)` is the classic entry point
+- It must be an instance method
+- It must return int
+- It must be private
+? Newer Java versions preview more flexible entry points, but the classic form is universal.
+
+Q: What is reflection used for?
+= Inspecting and invoking classes, methods and fields at runtime
+- Mirroring a database
+- Duplicating threads
+- Compiling code faster
+? Frameworks like Spring and Jackson rely on it. It is slower and bypasses some compile-time safety.
+
+Q: What is an annotation in Java?
+= Metadata attached to code that tools or frameworks can process
+- A comment ignored by everything
+- A type of exception
+- A preprocessor macro
+? Retention policy decides whether it is available at source, class or runtime level.
+
+Q: What is the `@Override` annotation for?
+= Makes the compiler verify that a method really overrides a parent method
+- Forces a method to run first
+- Disables overloading
+- Marks a method as deprecated
+? It catches typos in method signatures.
+
+Q: What is an enum in Java?
+= A special class with a fixed set of named instances
+- A list of integers
+- An interface with only constants
+- A kind of annotation
+? Enums can have fields, constructors and methods, and work well with switch.
+
+Q: Can an enum extend another class?
+= No, but it can implement interfaces
+- Yes, any class
+- Only abstract classes
+- Only final classes
+? Enums implicitly extend java.lang.Enum, so they cannot extend another class.
+
+Q: What is the advantage of using `List<String>` as a variable type instead of `ArrayList<String>`?
+= Programming to an interface allows swapping implementations easily
+- It is faster at runtime
+- It uses less memory
+- It enables lazy loading
+? Depend on abstractions to keep code flexible and testable.

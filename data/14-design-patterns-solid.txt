@@ -1,0 +1,448 @@
+# SOLID and principles
+
+Q: What does the Single Responsibility Principle state?
+= A class should have only one reason to change
+- A class should have one method
+- A class should have one field
+- A class should be final
+? Group things that change together and separate things that change for different reasons.
+
+Q: What does the Open/Closed Principle state?
+= Software entities should be open for extension but closed for modification
+- Classes should be open to modification
+- Classes should be closed to use
+- Everything should be public
+? Add behavior through new code such as new implementations rather than editing tested code.
+
+Q: What does the Liskov Substitution Principle state?
+= Subtypes must be usable wherever their base type is expected without breaking correctness
+- Subclasses must add methods
+- Parents must be abstract
+- Interfaces must be small
+? A Square extending Rectangle that breaks width/height expectations is the classic violation.
+
+Q: What does the Interface Segregation Principle state?
+= Clients should not be forced to depend on methods they do not use
+- All interfaces should be large
+- Interfaces should have no methods
+- Classes should implement one interface
+? Prefer several small, focused interfaces.
+
+Q: What does the Dependency Inversion Principle state?
+= High-level modules should depend on abstractions, not on low-level details
+- Low-level modules should control high-level ones
+- Dependencies should be minimized to zero
+- Use inheritance everywhere
+? Dependency injection is a technique that supports it.
+
+Q: Which principle is violated when a subclass throws UnsupportedOperationException for an inherited method?
+= Liskov Substitution
+- Single Responsibility
+- Open/Closed
+- Dependency Inversion
+? Clients cannot safely use the subclass as the base type.
+
+Q: Which principle does a long if-else chain on type codes that must be edited for every new type violate?
+= Open/Closed
+- Interface Segregation
+- Liskov Substitution
+- Dependency Inversion
+? Replace with polymorphism or the strategy pattern.
+
+Q: What does DRY mean?
+= Don't Repeat Yourself: each piece of knowledge should have a single representation
+- Don't Reuse Yesterday's code
+- Dynamic Resource Yielding
+- Detect Redundant Yields
+? Duplicated logic means duplicated bugs, but premature abstraction has costs too.
+
+Q: What does KISS stand for?
+= Keep It Simple, Stupid (keep designs simple)
+- Keep Interfaces Small and Safe
+- Key Interaction Stateful Service
+- Knowledge Is Shared Software
+? Prefer the simplest design that works.
+
+Q: What does YAGNI mean?
+= You Aren't Gonna Need It: don't build features until needed
+- Yield And Go Next Iteration
+- Yet Another Good New Idea
+- You Always Get New Interfaces
+? Speculative generality adds cost and complexity.
+
+Q: What is the Law of Demeter?
+= An object should talk only to its immediate collaborators, avoiding long call chains
+- Objects should know everything
+- Use only static methods
+- Avoid interfaces
+? `a.getB().getC().doIt()` is a smell.
+
+Q: What is composition over inheritance?
+= Prefer building behavior by combining objects rather than extending classes
+- Always inherit
+- Avoid objects
+- Use only static classes
+? Composition is more flexible and avoids fragile base classes.
+
+Q: What is cohesion and coupling in good design?
+= High cohesion within modules and low coupling between them
+- Low cohesion and high coupling
+- High both
+- Low both
+? Cohesive modules do one thing well, and loosely coupled modules change independently.
+
+Q: What is the fragile base class problem?
+= Changes in a base class can unexpectedly break subclasses
+- A class that cannot be extended
+- A broken superclass compile
+- A thread issue
+? It is one reason to favor composition.
+
+Q: What does 'tell, don't ask' mean?
+= Tell objects what to do instead of querying their state and deciding externally
+- Ask for permission
+- Use getters everywhere
+- Avoid methods
+? It keeps behavior with the data.
+
+Q: What is an anemic domain model?
+= Entities with only data and no behavior, with logic in services
+- A small database
+- An immutable model
+- A cached model
+? It's often considered an anti-pattern in DDD.
+
+# Creational patterns
+
+Q: What is the Singleton pattern?
+= Ensures a class has only one instance with global access
+- Ensures one method
+- Creates many instances
+- Hides constructors always
+? In Spring, singleton scope manages a single instance per container without the classic static pattern.
+
+Q: What is the best Java singleton implementation for safety against reflection and serialization?
+= An enum with a single instance
+- A public static field
+- A lazily initialized static without sync
+- A cloneable class
+? Enums guarantee single instantiation by the JVM.
+
+Q: What is the Factory Method pattern?
+= Defines an interface for creating objects, letting subclasses decide the class to instantiate
+- A pattern for factories only
+- A way to copy objects
+- A way to store data
+? It decouples creation from use.
+
+Q: What is the Abstract Factory pattern?
+= Creates families of related objects without specifying concrete classes
+- Creates one object
+- Creates abstract classes
+- Creates factories of factories at random
+? Example: a UI toolkit producing matching buttons and menus per OS.
+
+Q: What is the Builder pattern good for?
+= Constructing complex objects step by step, avoiding telescoping constructors
+- Building JARs
+- Building databases
+- Creating threads
+? Lombok @Builder and Stream builders use it.
+
+Q: What is the Prototype pattern?
+= Creating new objects by cloning an existing instance
+- Writing a prototype
+- A test pattern
+- A caching pattern
+? In Java, copy constructors are often preferred to clone().
+
+Q: Which pattern does Spring's ApplicationContext `getBean` most resemble?
+= Factory
+- Decorator
+- Observer
+- Adapter
+? The container is effectively an object factory.
+
+Q: What is the Static Factory Method?
+= A static method returning an instance, like `List.of()` or `Integer.valueOf()`
+- A factory that never changes
+- A constructor in a static class
+- A static field
+? It can have descriptive names and cache instances.
+
+Q: What is dependency injection's relationship to the Factory pattern?
+= DI externalizes object creation and wiring to a container
+- DI replaces interfaces
+- DI creates only singletons
+- They are unrelated
+? Both centralize creation.
+
+Q: What is the Object Pool pattern used for?
+= Reusing expensive objects like connections or threads
+- Pooling memory for strings
+- Creating new objects always
+- Destroying objects
+? Connection pools and thread pools are examples.
+
+# Structural patterns
+
+Q: What is the Adapter pattern?
+= Converts one interface into another that clients expect
+- Adds functions to an object
+- Creates objects
+- Observes changes
+? Example: wrapping a legacy API to match a new interface.
+
+Q: What is the Decorator pattern?
+= Adds responsibilities to an object dynamically by wrapping it
+- Decorates UI
+- Changes inheritance
+- Creates a copy
+? Java I/O streams (BufferedInputStream wrapping FileInputStream) use it.
+
+Q: What is the Proxy pattern?
+= Provides a surrogate controlling access to another object
+- A server in the middle only
+- A copy of an object
+- A factory
+? Spring AOP, lazy loading and remote proxies use it.
+
+Q: What is the Facade pattern?
+= Provides a simplified interface to a complex subsystem
+- A UI layout
+- An object copy
+- A decorator
+? A service class orchestrating several components is often a facade.
+
+Q: What is the Composite pattern?
+= Treats individual objects and compositions of objects uniformly in a tree
+- Combines databases
+- Merges classes
+- A pool of objects
+? File system directories and files are the typical example.
+
+Q: What is the Bridge pattern?
+= Separates an abstraction from its implementation so both can vary independently
+- Connects two servers
+- Links two classes with inheritance
+- Joins tables
+? It avoids a class explosion from combining dimensions.
+
+Q: What is the Flyweight pattern?
+= Shares common state among many objects to save memory
+- Makes objects light
+- Uses weak references
+- Compresses memory
+? Integer caching and String interning are related ideas.
+
+Q: What is the difference between Decorator and Proxy?
+= Decorator adds behavior; Proxy controls access, often with the same interface
+- They are identical
+- Proxy adds features
+- Decorator hides objects
+? Their structures are similar but intents differ.
+
+# Behavioral patterns
+
+Q: What is the Strategy pattern?
+= Encapsulates interchangeable algorithms behind an interface selected at runtime
+- A military pattern
+- A caching approach
+- A threading model
+? Comparator is a strategy for ordering.
+
+Q: What is the Observer pattern?
+= Subjects notify registered observers of state changes
+- A debugging pattern
+- A logging approach
+- A pattern for monitoring threads
+? Spring events and listeners follow it.
+
+Q: What is the Template Method pattern?
+= Defines the skeleton of an algorithm in a base class, deferring steps to subclasses
+- A document template
+- A UI template
+- A bean template
+? JdbcTemplate uses the callback variation.
+
+Q: What is the Command pattern?
+= Encapsulates a request as an object enabling queues, undo and logging
+- A command line parser
+- A shell script
+- A thread
+? Runnable and Callable resemble commands.
+
+Q: What is the Chain of Responsibility pattern?
+= Passes a request along a chain of handlers until one handles it
+- A chain of servers
+- A blockchain
+- A thread chain
+? Servlet filters and Spring Security's filter chain use it.
+
+Q: What is the State pattern?
+= Lets an object change its behavior when its internal state changes
+- Stores state in a database
+- Makes objects stateless
+- Defines static state
+? Replace state-based conditionals with state objects.
+
+Q: What is the Iterator pattern?
+= Provides sequential access to elements without exposing the underlying structure
+- Loops in code
+- Repeats operations
+- Scans files
+? Java's Iterator and for-each rely on it.
+
+Q: What is the Visitor pattern?
+= Separates an algorithm from the object structure it operates on, adding operations without modifying classes
+- Counts visitors
+- Logs calls
+- Visits databases
+? It uses double dispatch.
+
+Q: What is the Mediator pattern?
+= Centralizes complex communication between objects to reduce direct coupling
+- Mediates database access
+- Mediates network
+- A cache
+? Chat room implementations are an example.
+
+Q: What is the Memento pattern?
+= Captures and restores an object's internal state without breaking encapsulation
+- A reminder note
+- A log
+- A caching technique
+? Used for undo functionality.
+
+Q: What is the Null Object pattern?
+= Uses an object with neutral behavior instead of null references
+- Sets everything to null
+- Removes objects
+- Creates null checks
+? It removes repetitive null checks, and Optional addresses a related problem.
+
+Q: What is the Specification pattern?
+= Encapsulates business rules as composable predicates
+- An API specification
+- A test spec
+- A security rule
+? Spring Data JPA Specifications are an example.
+
+Q: What is the Repository pattern?
+= Abstracts data access behind a collection-like interface
+- A Git repository
+- A cache
+- A file system
+? Spring Data repositories implement it.
+
+Q: What is the Unit of Work pattern?
+= Tracks changes during a business transaction and writes them together
+- A unit test
+- A thread unit
+- A task queue
+? JPA's persistence context is a unit of work.
+
+Q: What is the Data Transfer Object (DTO) pattern?
+= Carries data between layers or processes without behavior
+- Transfers databases
+- Transfers files
+- A network protocol
+? It decouples API contracts from domain models.
+
+Q: What is the difference between an Entity and a Value Object in DDD?
+= Entities have identity; value objects are defined by their attributes and are immutable
+- Value objects have identity
+- Entities are immutable
+- They are the same
+? Money and Address are typical value objects.
+
+Q: What is an Aggregate in DDD?
+= A cluster of objects treated as a unit with a root that enforces invariants
+- A group of tables
+- A type of query
+- A cache group
+? External code accesses the aggregate only through its root.
+
+Q: What is hexagonal (ports and adapters) architecture?
+= Domain logic at the core, with ports defining interfaces and adapters implementing external integrations
+- A six-layered architecture
+- A cloud design
+- A database layout
+? It keeps the domain independent from frameworks.
+
+Q: What is clean architecture's dependency rule?
+= Source code dependencies point inward toward higher-level policies
+- Dependencies point outward
+- Layers depend on each other equally
+- There are no rules
+? Frameworks and databases are outer details.
+
+Q: What is the typical layering of a Spring application?
+= Controller, service and repository layers
+- View, model, database
+- Client, proxy, server
+- Bean, factory, config
+? Each layer has a distinct responsibility.
+
+Q: What is MVC?
+= Model-View-Controller separating data, presentation and input handling
+- Multi-Version Control
+- Model-Vector-Control
+- Main Visual Component
+? Spring MVC implements it for web apps.
+
+Q: What is a code smell?
+= A surface indication of a deeper design problem
+- A compile error
+- A security bug
+- A formatting rule
+? Examples: long methods, large classes, duplicated code.
+
+Q: What is refactoring?
+= Improving internal structure without changing external behavior
+- Adding features
+- Fixing bugs
+- Rewriting from scratch
+? Tests make refactoring safe.
+
+Q: What is technical debt?
+= The future cost of shortcuts taken in design or code
+- A financial loan
+- Hardware cost
+- Unpaid licenses
+? Track it and pay it down deliberately.
+
+Q: What is cyclomatic complexity?
+= A measure of the number of independent paths through code
+- CPU cycles used
+- Lines of code
+- Class count
+? High complexity makes testing and understanding harder.
+
+Q: What is the anti-pattern known as 'God class'?
+= A class that knows or does too much
+- A class that cannot be changed
+- A class from a framework
+- An abstract class
+? Split it by responsibilities.
+
+Q: What is the anti-pattern 'Spaghetti code'?
+= Tangled, hard-to-follow control flow with poor structure
+- Code about food
+- Code with many comments
+- Code with no tests
+? Modularization and refactoring reduce it.
+
+Q: What is premature optimization?
+= Optimizing before measuring or knowing it is needed
+- Optimizing too late
+- Never optimizing
+- Optimizing databases
+? Measure first, then optimize the bottleneck.
+
+Q: What is the golden rule of exceptions in API design?
+= Throw exceptions that are meaningful at the abstraction level and don't leak implementation details
+- Throw Exception always
+- Return null on errors
+- Log and rethrow everywhere
+? Translate low-level exceptions into domain exceptions.

@@ -1,0 +1,486 @@
+# Authentication and authorization
+
+Q: What is the difference between authentication and authorization?
+= Authentication verifies who you are; authorization decides what you can do
+- Authorization verifies identity
+- They are the same
+- Authentication is for APIs only
+? Authenticate first, then authorize.
+
+Q: What is the central component of Spring Security's web support?
+= A chain of servlet filters (SecurityFilterChain)
+- A single servlet
+- An aspect
+- A database
+? Requests pass through filters for authentication, CSRF, headers and authorization.
+
+Q: How do you define security rules in modern Spring Security (6)?
+= Declare a SecurityFilterChain bean using HttpSecurity
+- Extend WebSecurityConfigurerAdapter
+- Use XML only
+- Use annotations on main
+? WebSecurityConfigurerAdapter was removed.
+
+Q: What is the role of AuthenticationManager?
+= Processes an Authentication request through providers
+- Manages users in a database
+- Issues tokens only
+- Handles CORS
+? ProviderManager is the standard implementation.
+
+Q: What does UserDetailsService do?
+= Loads user data by username for authentication
+- Sends emails
+- Stores sessions
+- Validates JWTs
+? You implement it to look users up from your database.
+
+Q: Which interface hashes and verifies passwords in Spring Security?
+= PasswordEncoder
+- PasswordHasher
+- CryptoService
+- AuthEncoder
+? BCryptPasswordEncoder or DelegatingPasswordEncoder are common.
+
+Q: Why use BCrypt, Argon2 or PBKDF2 for passwords instead of SHA-256?
+= They are slow, salted and tunable, resisting brute force attacks
+- They are faster
+- They are reversible
+- They need no salt
+? Fast hashes make offline cracking cheap.
+
+Q: What is a salt?
+= Random data added to a password before hashing to defeat rainbow tables
+- A secret key stored in code
+- A pepper for tokens
+- An encryption mode
+? Each password has a unique salt.
+
+Q: What is the SecurityContext?
+= Holds the Authentication of the current thread's user
+- A database context
+- A servlet context
+- A bean registry
+? It is stored in a ThreadLocal by default.
+
+Q: What is the difference between a role and an authority in Spring Security?
+= A role is an authority prefixed with ROLE_ by convention
+- Roles are for databases
+- They are unrelated
+- Authorities are for tokens only
+? hasRole("ADMIN") checks ROLE_ADMIN.
+
+Q: Which annotation enables method-level security with @PreAuthorize?
+= @EnableMethodSecurity
+- @EnableSecurity
+- @SecureMethods
+- @EnableAuth
+? It uses proxies, so the self-invocation caveat applies.
+
+Q: What does `@PreAuthorize("hasRole('ADMIN')")` do?
+= Checks authorization before the method executes
+- Runs after the method
+- Encrypts parameters
+- Logs only
+? @PostAuthorize checks after execution using the return value.
+
+Q: What is CSRF?
+= Cross-Site Request Forgery, tricking a logged-in user's browser into sending unwanted requests
+- A cross-site rendering feature
+- A caching issue
+- A CSS framework
+? Protect with CSRF tokens or SameSite cookies for session-based apps.
+
+Q: When can CSRF protection be disabled safely?
+= For stateless APIs using bearer tokens without cookies for authentication
+- Always
+- Never
+- When using HTTP
+? Cookie-authenticated endpoints still need protection.
+
+Q: What is CORS?
+= A browser mechanism controlling cross-origin requests using headers
+- A server-side firewall
+- An encryption standard
+- A JSON format
+? It is enforced by browsers, not by servers.
+
+Q: What does a CORS preflight request use?
+= An OPTIONS request
+- GET
+- POST
+- HEAD
+? It checks permitted methods and headers before the real request.
+
+Q: What is the same-origin policy?
+= Browsers restrict scripts from reading responses of other origins
+- A rule for databases
+- A server rule for IPs
+- A CPU policy
+? Origin is scheme, host and port.
+
+Q: What does HTTP Basic authentication send?
+= Base64-encoded username:password in each request header
+- A token
+- A hashed password
+- A cookie
+? Base64 is not encryption, so use HTTPS.
+
+Q: What does session-based authentication store on the server?
+= Session state keyed by a session ID cookie
+- Nothing
+- A JWT
+- A client certificate
+? It needs sticky sessions or a shared store when scaled out.
+
+Q: What are the three parts of a JWT?
+= Header, payload and signature
+- Key, value and TTL
+- Head, body, footer
+- Issuer, subject, audience
+? The first two are Base64URL-encoded JSON.
+
+Q: Is the JWT payload encrypted by default?
+= No, it is only encoded and signed, so do not put secrets in it
+- Yes, always
+- Yes, with HS256
+- Only with RS256
+? JWE provides encryption.
+
+Q: What is the difference between HS256 and RS256 signing?
+= HS256 uses a shared secret; RS256 uses a private key to sign and a public key to verify
+- HS256 is asymmetric
+- RS256 is symmetric
+- They are the same
+? Asymmetric signing lets services verify without holding signing keys.
+
+Q: What should you verify when validating a JWT?
+= Signature, expiry, issuer and audience
+- Only the signature
+- Only the expiry
+- Nothing if it parses
+? Also reject the `none` algorithm.
+
+Q: What is a downside of JWTs compared to server-side sessions?
+= They are hard to revoke before expiry
+- They cannot carry claims
+- They need a database
+- They are not signed
+? Mitigate with short lifetimes, refresh tokens and denylists.
+
+Q: What is OAuth 2.0?
+= A framework for delegated authorization using access tokens
+- An authentication protocol only
+- A password hashing algorithm
+- A VPN
+? It lets apps access resources on behalf of users without sharing passwords.
+
+Q: What is OpenID Connect (OIDC)?
+= An identity layer on top of OAuth 2.0 providing an ID token
+- A replacement for TLS
+- An encryption standard
+- A SAML profile
+? It adds authentication and user info.
+
+Q: Which OAuth 2.0 grant is recommended for browser and mobile apps?
+= Authorization code with PKCE
+- Implicit
+- Resource owner password credentials
+- Client credentials
+? Implicit and password grants are discouraged.
+
+Q: When do you use the client credentials grant?
+= Machine-to-machine calls without a user
+- User login
+- Browser apps
+- Mobile apps
+? The client authenticates itself to get an access token.
+
+Q: What is the purpose of a refresh token?
+= Obtaining new access tokens without re-authenticating the user
+- Encrypting access tokens
+- Logging out
+- Signing requests
+? Store it securely and rotate it.
+
+Q: What is the difference between an access token and an ID token?
+= Access tokens authorize API calls; ID tokens carry authentication info for the client
+- They are the same
+- ID tokens call APIs
+- Access tokens identify users in UIs
+? APIs should not accept ID tokens as access tokens.
+
+Q: What is a resource server in OAuth 2.0?
+= The API that validates access tokens and serves protected resources
+- The authorization server
+- The user's browser
+- A database
+? Spring Boot provides spring-boot-starter-oauth2-resource-server.
+
+Q: What is PKCE?
+= A code challenge extension that protects the authorization code from interception
+- A password hashing method
+- A token format
+- A cache
+? It makes public clients safer.
+
+Q: What is the principle of least privilege?
+= Give users and services only the permissions they need
+- Give admins everything
+- Grant read-only to everyone
+- Deny all access
+? It limits blast radius.
+
+# API security and REST design
+
+Q: What are common OWASP Top 10 risks for web apps?
+= Broken access control, injection, cryptographic failures and misconfiguration
+- Slow queries
+- Memory leaks
+- UI bugs
+? Broken access control has topped the list in recent editions.
+
+Q: How do you prevent SQL injection?
+= Use parameterized queries or prepared statements
+- Escape quotes manually
+- Use longer queries
+- Hide table names
+? ORM parameters and PreparedStatement keep data separate from SQL.
+
+Q: What is XSS and how is it mitigated?
+= Injecting scripts into pages viewed by others; mitigated with output encoding and CSP
+- Cross-server scripting, mitigated by firewalls
+- A CSS feature
+- An injection into databases
+? Escape output according to context and set a Content-Security-Policy.
+
+Q: What does the `HttpOnly` cookie flag do?
+= Prevents JavaScript from reading the cookie
+- Forces HTTP
+- Encrypts it
+- Sets expiry
+? It reduces cookie theft via XSS.
+
+Q: What does the `Secure` cookie flag do?
+= Sends the cookie only over HTTPS
+- Encrypts the cookie
+- Prevents CSRF
+- Makes it HttpOnly
+? Pair with SameSite settings.
+
+Q: What does `SameSite=Lax` do?
+= Restricts sending cookies on cross-site subrequests, offering CSRF defense
+- Allows all cross-site requests
+- Blocks all requests
+- Encrypts the cookie
+? Strict is stricter.
+
+Q: What is IDOR?
+= Insecure Direct Object Reference: accessing objects by changing an ID without authorization checks
+- A database error
+- A server mode
+- An encoding
+? Always check the caller owns or may access the resource.
+
+Q: What is rate limiting used for?
+= Protecting APIs from abuse and overload
+- Speeding up APIs
+- Caching responses
+- Encrypting traffic
+? Common algorithms are token bucket and sliding window.
+
+Q: What is the token bucket algorithm?
+= Tokens refill at a steady rate and each request consumes one, allowing bursts
+- A cache eviction policy
+- A hashing method
+- A queue
+? It limits average rate while allowing short bursts.
+
+Q: What status code means unauthenticated and which means forbidden?
+= 401 for unauthenticated, 403 for authenticated but not allowed
+- 403 for unauthenticated, 401 for forbidden
+- Both are 404
+- Both are 500
+? 404 can also be used to hide resource existence.
+
+Q: What does HTTP 409 Conflict typically indicate?
+= The request conflicts with current state, such as a version mismatch
+- Server error
+- Not found
+- Unauthorized
+? Optimistic locking failures often map to 409.
+
+Q: What does HTTP 422 mean?
+= The request is well-formed but semantically invalid
+- Server crash
+- Missing resource
+- Rate limit
+? Validation errors commonly return 400 or 422.
+
+Q: What does HTTP 429 mean?
+= Too many requests
+- Not found
+- Gateway timeout
+- Conflict
+? Include a Retry-After header.
+
+Q: What are the HTTP status code classes?
+= 1xx informational, 2xx success, 3xx redirect, 4xx client error, 5xx server error
+- 1xx error, 2xx redirect
+- 2xx informational
+- 5xx success
+? Knowing classes helps interpret unfamiliar codes.
+
+Q: What does it mean for a REST API to be stateless?
+= Each request contains all information needed; the server keeps no client session state
+- The API has no database
+- The API has no cache
+- The API has no auth
+? It improves scalability and simplifies load balancing.
+
+Q: What is HATEOAS?
+= Responses include links that guide clients to next actions
+- A database standard
+- A cache header
+- A security protocol
+? It is the highest maturity level of REST in Richardson's model.
+
+Q: What is a good REST resource URL design?
+= Nouns and plural collections like /orders/42
+- Verbs like /getOrder?id=42
+- Random names
+- Deep nesting always
+? Use HTTP methods for actions.
+
+Q: How should you version a REST API?
+= Via URI path, header or media type, applied consistently, with backward compatible changes preferred
+- Never
+- By changing the database
+- By restarting
+? Breaking changes require new versions.
+
+Q: What is idempotency and why does it matter for payments APIs?
+= Repeating a request yields the same effect, so retries do not double-charge
+- Making a request faster
+- Encrypting requests
+- Logging requests
+? Use an Idempotency-Key header stored server side.
+
+Q: What is the purpose of the ETag header?
+= Validation of cached representations for conditional requests
+- Encrypting a response
+- Authenticating users
+- Counting views
+? If-None-Match returns 304 when unchanged.
+
+Q: What is the difference between 301 and 302 redirects?
+= 301 is permanent; 302 is temporary
+- 301 is temporary
+- They are identical
+- 302 is permanent
+? 307 and 308 preserve the method.
+
+Q: What is pagination best practice for large collections?
+= Return pages with a limit and cursor or page parameters plus total or next links
+- Return all rows
+- Use random sampling
+- Use only offset 0
+? Cursor-based pagination scales better.
+
+Q: How do you secure secrets like database passwords in a Spring Boot app?
+= Use environment variables or a secrets manager rather than committing them
+- Hard-code in properties
+- Put them in Git
+- Put them in the jar
+? Tools: Vault, AWS Secrets Manager, Kubernetes secrets.
+
+Q: What is mTLS?
+= Mutual TLS where both client and server present certificates
+- Multi-thread TLS
+- Managed TLS
+- A tunneling method
+? It is common for service-to-service authentication.
+
+Q: What is the purpose of a Content Security Policy header?
+= Restricting sources of scripts and other resources to reduce XSS risk
+- Compressing content
+- Caching content
+- Redirecting users
+? It is a defense-in-depth measure.
+
+Q: What does HSTS do?
+= Tells browsers to use HTTPS only for the domain
+- Hashes passwords
+- Compresses HTTP
+- Enables HTTP/3
+? It protects against downgrade attacks.
+
+Q: What is the confused deputy problem?
+= A privileged service is tricked into misusing its authority on behalf of an attacker
+- A deputy sheriff bug
+- A thread confusion
+- A DNS issue
+? Validate caller permissions rather than relying only on the service's own.
+
+Q: What is a replay attack?
+= Resending a valid captured request to repeat its effect
+- Replaying logs
+- Replaying a video
+- A DNS attack
+? Defenses include nonces, timestamps and short-lived tokens.
+
+Q: Why should you not log passwords or tokens?
+= Logs are widely accessible and often retained long term
+- Logs are always encrypted
+- It slows performance
+- It breaks format
+? Mask sensitive fields in logs.
+
+Q: What is dependency vulnerability scanning for?
+= Detecting known CVEs in libraries, e.g. with OWASP Dependency-Check or Dependabot
+- Finding syntax errors
+- Counting dependencies
+- Formatting code
+? Keep dependencies updated.
+
+Q: What was Log4Shell?
+= A critical remote code execution vulnerability in Log4j 2 via JNDI lookups
+- A Spring bug
+- A Linux kernel bug
+- A JVM GC bug
+? It showed the risk of transitive dependencies.
+
+Q: What does API gateway offer for security?
+= Central authentication, rate limiting, TLS termination and request validation
+- Database access
+- Compilation
+- Logging only
+? It acts as a single entry point.
+
+Q: How does Spring Security store the SecurityContext between requests for sessions?
+= In the HTTP session through SecurityContextRepository
+- In a cookie value
+- In the URL
+- In the database always
+? Stateless APIs avoid sessions and validate a token per request.
+
+Q: How do you make Spring Security stateless?
+= sessionManagement with SessionCreationPolicy.STATELESS
+- Disable filters
+- Remove the SecurityContext
+- Disable beans
+? No HTTP session is created or used.
+
+Q: What does `permitAll()` do compared to `authenticated()`?
+= permitAll allows anyone; authenticated requires a logged-in user
+- permitAll requires login
+- They are identical
+- authenticated allows anyone
+? Order matters: first matching rule wins.
+
+Q: What does the order of `requestMatchers` rules imply?
+= More specific rules must come before general ones
+- Order is irrelevant
+- Last rule wins
+- Rules are alphabetical
+? The first matching rule decides access.

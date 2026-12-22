@@ -1,0 +1,388 @@
+# NoSQL databases
+
+Q: What are the main NoSQL categories?
+= Key-value, document, wide-column and graph
+- Table, view, index and trigger
+- Hot, warm, cold and frozen
+- SQL, XML, JSON and CSV
+? Each targets different access patterns.
+
+Q: Which NoSQL type is MongoDB?
+= Document store
+- Key-value store
+- Graph database
+- Column-family store
+? It stores JSON-like BSON documents.
+
+Q: Which NoSQL type is Redis primarily?
+= In-memory key-value store with rich data structures
+- Document store
+- Wide-column store
+- Graph store
+? It supports strings, hashes, lists, sets, sorted sets and streams.
+
+Q: Which NoSQL type is Cassandra?
+= Wide-column store designed for high write throughput and horizontal scaling
+- Graph database
+- Document store
+- In-memory cache
+? Data modeling is query-driven.
+
+Q: Which database type suits highly connected data such as social graphs?
+= Graph database like Neo4j
+- Key-value store
+- Time-series DB
+- Column store
+? Traversals are cheap compared with many SQL joins.
+
+Q: What is BASE as opposed to ACID?
+= Basically Available, Soft state, Eventual consistency
+- Basic, Atomic, Stable, Eventual
+- Backup, Availability, State, Encryption
+- Binary, Atomic, Standard, Efficient
+? Many NoSQL systems trade strict consistency for availability and scale.
+
+Q: When is a document database a good choice?
+= Flexible, hierarchical data usually read and written as a whole
+- Heavy multi-table joins
+- Strict relational integrity across many entities
+- Complex reporting only
+? Embed related data that is accessed together.
+
+Q: When should you prefer a relational database over NoSQL?
+= When you need strong consistency, complex joins and transactions across entities
+- When schema is unknown
+- When data is tiny
+- When you need unlimited scale
+? PostgreSQL is a strong default and also supports JSON.
+
+Q: What is a partition key in DynamoDB or Cassandra?
+= The key determining which node or partition stores the item
+- A foreign key
+- A sort key
+- An index
+? Even distribution avoids hot partitions.
+
+Q: What is a hot partition?
+= A partition receiving disproportionate traffic
+- A partition that is warm
+- A partition with the most disk
+- A partition that is replicated
+? Choose high-cardinality keys or add salt suffixes.
+
+Q: What is consistent hashing used for?
+= Distributing keys across nodes with minimal movement when nodes join or leave
+- Hashing passwords
+- Checking data integrity
+- Sorting
+? Virtual nodes improve balance.
+
+Q: What is the quorum formula for strong consistency in leaderless replication?
+= R + W > N
+- R + W < N
+- R = W
+- N = 1
+? Overlap between read and write sets guarantees reading the latest write.
+
+Q: What is a tombstone in Cassandra?
+= A marker for deleted data until compaction removes it
+- A node failure
+- A table
+- A snapshot
+? Many tombstones can hurt read performance.
+
+Q: What is a LSM tree?
+= A write-optimized structure that buffers writes in memory and flushes sorted files merged by compaction
+- A B-tree variant for reads only
+- A log search method
+- A load-sharing method
+? Used by Cassandra, RocksDB and LevelDB.
+
+Q: What is a B-tree's advantage compared with LSM trees?
+= Predictable read performance and in-place updates
+- Faster writes always
+- Less disk usage
+- No fragmentation
+? LSM trees favor write throughput, B-trees favor reads.
+
+Q: What is a MongoDB index like by default?
+= Every collection has an index on _id
+- No default index
+- Index on all fields
+- Index on dates
+? Additional indexes are created explicitly.
+
+Q: What does the MongoDB aggregation pipeline do?
+= Processes documents through stages like match, group and project
+- Aggregates indexes
+- Merges databases
+- Backs up data
+? It resembles SQL group-by queries.
+
+Q: What is the embedding vs referencing decision in document modeling?
+= Embed data read together; reference data shared or growing unbounded
+- Always embed
+- Always reference
+- Neither is possible
+? Documents have size limits and unbounded arrays are a smell.
+
+Q: What is Elasticsearch typically used for?
+= Full-text search and log analytics using inverted indexes
+- Transactions
+- Caching
+- File storage
+? It is not a primary system of record.
+
+Q: What is an inverted index?
+= A map from terms to the documents that contain them
+- An index sorted in reverse
+- A upside-down tree
+- An index of indexes
+? It underlies full-text search.
+
+Q: What is a time-series database optimized for?
+= Appending and querying timestamped data efficiently
+- Graph traversal
+- Joins
+- Binary files
+? Examples: InfluxDB, TimescaleDB.
+
+Q: What is a vector database used for?
+= Similarity search over embeddings for semantic search and AI applications
+- Storing vectors in SQL
+- Drawing graphics
+- Storing 3D models only
+? Indexes like HNSW support approximate nearest neighbor search.
+
+Q: What is polyglot persistence?
+= Using different databases for different needs within one system
+- Using many languages
+- Storing text in many languages
+- Using one database only
+? It adds operational complexity.
+
+# Caching
+
+Q: Why use a cache?
+= Reduce latency and load on slower backing stores
+- Increase storage
+- Secure data
+- Reduce code size
+? Caches trade freshness and memory for speed.
+
+Q: What is the cache-aside pattern?
+= The app checks the cache, loads from the database on a miss and populates the cache
+- The cache loads data itself
+- Writes go only to cache
+- The database writes to cache
+? It is the most common caching pattern.
+
+Q: What is write-through caching?
+= Writes go to the cache and the database synchronously
+- Writes go to the cache only
+- Writes are delayed
+- Writes skip the cache
+? It keeps cache consistent at a cost of write latency.
+
+Q: What is write-behind (write-back) caching?
+= Writes go to the cache first and are flushed to the database asynchronously
+- Writes go to the database first
+- Writes are never persisted
+- Writes bypass the cache
+? It is faster but risks data loss if the cache fails.
+
+Q: What is a cache hit ratio?
+= The fraction of requests served from the cache
+- The cache size
+- The cost of a cache
+- The speed of the cache
+? Higher ratios mean fewer backend calls.
+
+Q: What are common cache eviction policies?
+= LRU, LFU, FIFO and TTL expiry
+- Sort, filter, map
+- Insert, delete, update
+- Read, write, execute
+? LRU evicts the least recently used items.
+
+Q: What is a cache stampede (thundering herd)?
+= Many requests rebuild the same expired item simultaneously
+- A cache restarting
+- A herd of caches
+- A memory overflow
+? Mitigate with locking, request coalescing or early refresh and jittered TTLs.
+
+Q: What is cache penetration?
+= Repeated requests for keys that exist nowhere, bypassing the cache every time
+- Cache entering the DB
+- Cache being hacked
+- Cache overflow
+? Cache negative results or use a Bloom filter.
+
+Q: What is cache avalanche?
+= Many keys expire at once, flooding the backend
+- A cache crash from snow
+- Cache eviction of one key
+- A memory leak
+? Add random jitter to TTLs.
+
+Q: What is a Bloom filter?
+= A probabilistic structure answering 'definitely not present' or 'possibly present'
+- A flower sorter
+- An exact set
+- A hash table
+? It has no false negatives but can have false positives.
+
+Q: What is cache invalidation difficulty?
+= Ensuring cached data doesn't become stale after the source changes
+- Deleting the cache folder
+- Clearing browser cache
+- Resetting TTL
+? Strategies: TTL, event-based invalidation, versioned keys.
+
+Q: What is Redis persistence?
+= RDB snapshots and the AOF append-only log
+- None
+- Only snapshots to cloud
+- Only replication
+? They trade durability against performance.
+
+Q: What data structure in Redis suits leaderboards?
+= Sorted set
+- String
+- Hash
+- List
+? ZADD, ZRANK and ZRANGE give efficient ranking.
+
+Q: What is Redis single-threaded model's implication?
+= Commands execute atomically one at a time on the main thread
+- Redis cannot use multiple cores at all
+- Commands run in parallel
+- Locks are needed per command
+? Slow commands like KEYS block other clients.
+
+Q: Why should you avoid the KEYS command in production Redis?
+= It scans all keys and blocks the server; use SCAN instead
+- It deletes keys
+- It is insecure
+- It is deprecated syntax only
+? SCAN iterates incrementally.
+
+Q: What is Redis Cluster?
+= Sharding data across nodes using hash slots
+- A single node
+- A backup tool
+- A UI
+? There are 16384 slots.
+
+Q: What is Redis Sentinel for?
+= Monitoring and automatic failover for a primary-replica setup
+- Sharding
+- Backups
+- Security
+? Cluster mode has built-in failover.
+
+Q: How can Redis implement a distributed lock?
+= SET key value NX PX ttl, with a unique value checked on release
+- INCR only
+- LPUSH
+- GET then SET
+? Redlock discusses multi-node safety, and fencing tokens protect against lease expiry.
+
+Q: What is a fencing token?
+= A monotonically increasing number used to reject stale lock holders' writes
+- A security token
+- A cache key
+- A session ID
+? It prevents a paused client from acting after its lease expired.
+
+Q: What is a CDN's role in caching?
+= Caching content at edge locations near users
+- Encrypting content
+- Compressing code
+- Hosting databases
+? It reduces latency and origin load.
+
+Q: What HTTP headers control browser and CDN caching?
+= Cache-Control, ETag, Last-Modified and Expires
+- Accept, Host
+- Authorization
+- Cookie
+? `Cache-Control: max-age` sets freshness lifetime.
+
+Q: What does `Cache-Control: no-store` mean?
+= Do not store the response in any cache
+- Do not revalidate
+- Store forever
+- Store only privately
+? `no-cache` allows storing but requires revalidation.
+
+Q: What is the difference between local (in-process) and distributed caches?
+= Local caches are fastest but per-instance; distributed caches are shared across instances
+- Local caches are shared
+- Distributed caches are in-process
+- No difference
+? Many systems use a two-level cache.
+
+Q: What is Caffeine?
+= A high-performance in-process Java cache with near-optimal eviction
+- A coffee API
+- A database
+- A message queue
+? Spring Boot supports it directly.
+
+Q: What is time-to-live (TTL)?
+= How long an entry stays valid before expiring
+- Time to load
+- Time to log
+- Time to leave
+? Short TTLs improve freshness; long TTLs improve hit rates.
+
+Q: What is the difference between @CachePut and @Cacheable?
+= @CachePut always runs the method and updates the cache; @Cacheable skips the method on a hit
+- They are identical
+- @CachePut skips the method
+- @Cacheable always runs
+? @CacheEvict removes entries.
+
+Q: Why avoid caching mutable objects returned by reference from a local cache?
+= Callers may mutate shared cached state
+- It uses more memory
+- It slows access
+- It prevents eviction
+? Cache immutable data or defensive copies.
+
+Q: What is read-through caching?
+= The cache library loads from the source on a miss
+- The app loads on a miss
+- The DB loads on a miss
+- It never loads
+? Caffeine's LoadingCache is an example.
+
+Q: What consistency issue arises with cache-aside under concurrent updates?
+= A stale value may be written to the cache after a newer update
+- None
+- The DB gets stale
+- The cache crashes
+? Delete the key on update and consider short TTLs.
+
+Q: What is a hot key and how is it mitigated?
+= A key receiving extreme traffic; mitigate with local caching, replication or key splitting
+- A key with a password
+- A frequently deleted key
+- A key in RAM
+? One cache node can become the bottleneck.
+
+Q: What is memcached vs Redis?
+= Memcached is a simple multi-threaded key-value cache; Redis offers richer structures and persistence
+- Memcached is richer
+- They are identical
+- Redis is only a queue
+? Redis is more commonly chosen today.
+
+Q: What is a materialized view?
+= A stored precomputed query result that can be refreshed
+- A virtual table
+- An index
+- A cache in a browser
+? It trades storage and freshness for query speed.

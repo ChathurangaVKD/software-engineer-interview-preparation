@@ -1,0 +1,467 @@
+# Boot fundamentals
+
+Q: What problem does Spring Boot primarily solve?
+= Reduces boilerplate with auto-configuration, starters and embedded servers
+- Replaces Java
+- Provides a database
+- Replaces the Spring Framework
+? Boot is built on Spring and adds opinionated defaults.
+
+Q: What does @SpringBootApplication combine?
+= @Configuration, @EnableAutoConfiguration and @ComponentScan
+- @Controller, @Service and @Repository
+- @Bean, @Component and @Import
+- @Entity, @Table and @Id
+? It marks the main class and enables the core Boot features.
+
+Q: What is a Spring Boot starter?
+= A dependency descriptor that pulls a curated set of libraries for a feature
+- A project generator
+- A plugin for IDEs
+- A JVM argument
+? Example: spring-boot-starter-web includes MVC, Jackson and Tomcat.
+
+Q: How does auto-configuration decide what to configure?
+= Using conditional annotations on classes found on the classpath and in properties
+- Randomly
+- By scanning your code for TODOs
+- By downloading configs
+? Registered through AutoConfiguration.imports files and guarded by @ConditionalOn* annotations.
+
+Q: How do you exclude an auto-configuration?
+= @SpringBootApplication(exclude = X.class) or spring.autoconfigure.exclude
+- Delete the dependency jar from JDK
+- Use @Ignore
+- Not possible
+? Excluding is useful when you want to provide your own configuration.
+
+Q: Which embedded server does spring-boot-starter-web use by default?
+= Tomcat
+- Jetty
+- Undertow
+- Netty
+? WebFlux uses Netty by default.
+
+Q: How do you switch to Jetty in Spring Boot MVC?
+= Exclude spring-boot-starter-tomcat and add spring-boot-starter-jetty
+- Set server.type=jetty only
+- Add @Jetty
+- Not possible
+? Dependency swapping chooses the embedded server.
+
+Q: What is application.properties / application.yml used for?
+= External configuration of the application
+- Defining beans
+- Storing source code
+- Building jars
+? Properties can be overridden by environment variables and command-line arguments.
+
+Q: What is the precedence order roughly for configuration sources?
+= Command-line args override environment variables, which override config files, which override defaults
+- Config file overrides everything
+- Defaults override command line
+- Random
+? Higher-priority sources win.
+
+Q: How do you bind an environment variable `MY_APP_PORT` to a property?
+= Relaxed binding maps it to `my.app.port`
+- It cannot be bound
+- It requires @Value only
+- It needs a custom converter
+? Relaxed binding supports kebab, camel and upper-snake forms.
+
+Q: What is `spring.profiles.active` used for?
+= Selecting active profiles such as dev or prod
+- Choosing the Java version
+- Selecting a database
+- Setting logging
+? Profile-specific files like application-prod.yml are loaded on top.
+
+Q: How do you change the server port?
+= server.port property
+- spring.port
+- app.http
+- web.server.address
+? server.port=0 picks a random free port, useful in tests.
+
+Q: What is the difference between a fat jar and a thin jar?
+= A fat (executable) jar contains all dependencies; a thin jar needs them on the classpath
+- A fat jar has no dependencies
+- A thin jar is for web apps only
+- No difference
+? Spring Boot's Maven plugin builds executable fat jars.
+
+Q: What is the Spring Boot DevTools feature?
+= Automatic restart and live reload during development
+- A production monitoring tool
+- A test framework
+- A build plugin
+? It is disabled in production packaging by default.
+
+Q: What does Spring Initializr do?
+= Generates a project skeleton with chosen dependencies
+- Runs the app
+- Deploys to the cloud
+- Compiles code
+? Available at start.spring.io and in IDEs.
+
+Q: What does the `banner.txt` file do?
+= Customizes the startup banner
+- Stores license text
+- Stores JSON
+- Configures security
+? It can be turned off via spring.main.banner-mode.
+
+Q: What does `SpringApplication.run` return?
+= The ApplicationContext
+- The server
+- The port
+- void
+? It bootstraps the context and starts the embedded server.
+
+Q: What is a Spring Boot `ApplicationListener` event like `ApplicationReadyEvent`?
+= Signals that the application is ready to serve requests
+- Signals that the build is finished
+- Signals a failing test
+- Signals a new user
+? Use it for post-startup actions.
+
+# Web and REST
+
+Q: Which annotation maps an HTTP GET to a method?
+= @GetMapping
+- @Get
+- @Fetch
+- @Read
+? @PostMapping, @PutMapping, @PatchMapping, @DeleteMapping are siblings.
+
+Q: What does @PathVariable do?
+= Binds a URI template variable to a method parameter
+- Reads a query string
+- Reads headers
+- Reads cookies
+? Example: /users/{id}.
+
+Q: What does @RequestParam do?
+= Binds a query parameter or form field to a method parameter
+- Binds a URI segment
+- Reads the body
+- Reads a session
+? Use `required=false` or a default value for optional parameters.
+
+Q: What does @RequestBody do?
+= Deserializes the HTTP request body into an object
+- Reads headers
+- Reads query parameters
+- Writes the response
+? Uses HttpMessageConverters such as Jackson.
+
+Q: What does ResponseEntity allow?
+= Control over status code, headers and body
+- Only body
+- Only status
+- Only headers
+? It is used to build explicit responses.
+
+Q: How do you return HTTP 201 Created after creating a resource?
+= ResponseEntity.created(location).body(...) or @ResponseStatus(HttpStatus.CREATED)
+- return "201"
+- throw new CreatedException()
+- Use @Created
+? Include a Location header for the new resource.
+
+Q: What is @ControllerAdvice used for?
+= Global exception handling and shared controller logic
+- Advising threads
+- Caching
+- Security only
+? Combine with @ExceptionHandler.
+
+Q: What does @ExceptionHandler do?
+= Handles specific exceptions thrown by controller methods
+- Throws exceptions
+- Logs exceptions only
+- Retries calls
+? It can return a custom error response.
+
+Q: What is the RFC 7807 Problem Details support in Spring?
+= A standard error response format available through ProblemDetail
+- A JSON schema generator
+- An HTTP header
+- A logging format
+? Enabled in Spring 6 and Boot 3.
+
+Q: What is the role of DispatcherServlet?
+= The front controller that routes requests to handlers
+- A database servlet
+- A security filter
+- A static file server
+? It uses HandlerMapping, HandlerAdapter and ViewResolver or message converters.
+
+Q: What is the difference between a Servlet Filter and a Spring HandlerInterceptor?
+= Filters run at the servlet container level before DispatcherServlet; interceptors run inside Spring MVC around handlers
+- Interceptors run before filters
+- They are identical
+- Filters are Spring-only
+? Spring Security is implemented with filters.
+
+Q: How do you validate a request body in Spring MVC?
+= Annotate the parameter with @Valid and use Jakarta constraints
+- Call validate() manually only
+- Use @Check
+- It is automatic
+? Failed validation throws MethodArgumentNotValidException.
+
+Q: What does `@Valid` need on the classpath?
+= A Bean Validation provider, usually via spring-boot-starter-validation
+- Nothing
+- Hibernate ORM
+- Spring Data
+? Add the validation starter.
+
+Q: What is content negotiation?
+= Selecting the response representation based on the Accept header
+- Negotiating prices
+- Choosing a controller
+- Choosing a database
+? Also supports file extension or parameter strategies.
+
+Q: What does @CrossOrigin configure?
+= CORS for a controller or method
+- Cross-site scripting protection
+- SSL
+- Load balancing
+? Global CORS can be configured with WebMvcConfigurer.
+
+Q: What is the difference between PUT and PATCH?
+= PUT replaces the whole resource; PATCH applies a partial update
+- PUT is partial
+- PATCH deletes
+- Same semantic
+? PUT is idempotent; PATCH may or may not be.
+
+Q: Which HTTP methods are idempotent by definition?
+= GET, PUT, DELETE (and HEAD, OPTIONS)
+- POST and PATCH
+- All methods
+- Only GET
+? Repeating them has the same effect on server state.
+
+Q: How do you handle file uploads in Spring MVC?
+= Use MultipartFile parameters
+- @RequestBody String
+- @FileUpload
+- Not supported
+? Configure spring.servlet.multipart limits.
+
+Q: What does RestTemplate do and what is the modern alternative?
+= A synchronous HTTP client; RestClient or WebClient is preferred in newer code
+- A server-side template; Thymeleaf
+- A database client; JdbcTemplate
+- A cache; Redis
+? RestTemplate is in maintenance mode. RestClient arrived in Spring 6.1.
+
+Q: What does WebClient provide?
+= A non-blocking reactive HTTP client
+- A blocking SOAP client
+- A database client
+- A JMS client
+? It supports synchronous use via block() but is designed for reactive pipelines.
+
+Q: What is the difference between Spring MVC and Spring WebFlux?
+= MVC is thread-per-request servlet-based; WebFlux is reactive and non-blocking
+- WebFlux is older
+- MVC is non-blocking
+- Same programming model but different names
+? Choose WebFlux for high concurrency with non-blocking stack end to end.
+
+Q: What is a Mono and a Flux in Project Reactor?
+= Mono emits 0..1 element; Flux emits 0..N elements
+- Mono is for errors, Flux is for results
+- Mono is a thread, Flux is a pool
+- They are identical
+? Both are Publishers.
+
+# Operations and testing
+
+Q: What does Spring Boot Actuator provide?
+= Production-ready endpoints for health, metrics, info and more
+- A UI toolkit
+- Test annotations
+- Dependency injection
+? Add spring-boot-starter-actuator.
+
+Q: Which Actuator endpoint reports application health?
+= /actuator/health
+- /actuator/status
+- /actuator/live
+- /actuator/ping
+? It aggregates health indicators.
+
+Q: Which Actuator endpoints are exposed over HTTP by default?
+= Only health (and info in some versions) with others needing explicit exposure
+- All endpoints
+- None
+- Only metrics
+? Use management.endpoints.web.exposure.include to expose more, carefully.
+
+Q: How are liveness and readiness probes supported?
+= Health groups exposed at /actuator/health/liveness and /readiness
+- Via a custom servlet
+- Not supported
+- Via JMX only
+? Kubernetes uses them to restart or route traffic.
+
+Q: What library does Actuator use for metrics?
+= Micrometer
+- Log4j
+- JMeter
+- JUnit
+? Micrometer exports metrics to Prometheus, Datadog and others.
+
+Q: What is Spring Boot's default logging framework?
+= Logback via SLF4J
+- Log4j 1
+- java.util.logging only
+- System.out
+? Configurable with logging.* properties.
+
+Q: How do you set the log level of a package?
+= logging.level.com.example=DEBUG
+- log.level=DEBUG
+- spring.log=com.example
+- debug.com.example=true
+? It can also be changed at runtime through the loggers actuator endpoint.
+
+Q: What does @SpringBootTest do?
+= Loads the full application context for integration tests
+- Runs only unit tests
+- Mocks all beans
+- Starts the database only
+? It is heavier than slice tests.
+
+Q: What does @WebMvcTest do?
+= Loads only the MVC layer for controller tests
+- Loads the whole app
+- Loads only repositories
+- Starts a real server
+? Use @MockBean (or @MockitoBean) for collaborators.
+
+Q: What does @DataJpaTest do?
+= Configures an in-memory database and JPA repositories for persistence tests
+- Starts the entire app
+- Tests the web layer
+- Mocks the database always
+? It rolls back transactions after each test by default.
+
+Q: What is Testcontainers used for?
+= Running real dependencies such as databases in Docker containers during tests
+- Containerizing the JVM
+- Mocking classes
+- Generating UI tests
+? It gives production-like integration tests.
+
+Q: What does `MockMvc` do?
+= Simulates HTTP requests to controllers without starting a server
+- Mocks the database
+- Starts Tomcat
+- Mocks the JVM
+? Fast and focused for MVC tests.
+
+Q: What does @MockBean (now @MockitoBean) do?
+= Replaces a bean in the context with a Mockito mock
+- Creates a new thread
+- Marks a bean lazy
+- Disables the bean
+? It lets slice tests isolate collaborators.
+
+Q: What are Spring Boot's layered jars for?
+= Improving Docker image layer caching by separating dependencies from app code
+- Compressing jars
+- Encrypting jars
+- Running in layers
+? Dependencies change less often than application classes.
+
+Q: What does `spring-boot:build-image` do?
+= Builds an OCI image using Cloud Native Buildpacks
+- Builds a Windows image
+- Builds a VM
+- Builds documentation
+? No Dockerfile is required.
+
+Q: What is graceful shutdown in Spring Boot?
+= Letting in-flight requests finish before stopping, via server.shutdown=graceful
+- Closing immediately
+- Restarting on failure
+- Skipping hooks
+? Configure spring.lifecycle.timeout-per-shutdown-phase.
+
+Q: What is the purpose of `spring.jpa.open-in-view`?
+= Keeps the EntityManager open during web request rendering, enabling lazy loading in views but risking extra queries
+- Opens the database viewer
+- Opens a UI
+- Enables read replicas
+? Many teams disable it to avoid hidden queries and connection holding.
+
+Q: What does HikariCP provide in Spring Boot?
+= The default JDBC connection pool
+- A cache
+- A logger
+- A web server
+? Pool size and timeouts are configurable through spring.datasource.hikari.*.
+
+Q: What is a good pool size heuristic for a database connection pool?
+= Small, often (core_count * 2) + effective spindle count, tuned by measurement
+- As large as possible
+- Equal to the number of threads in Tomcat always
+- One thousand
+? Too many connections can hurt database performance.
+
+Q: What is Spring Boot's `@EnableCaching` with `@Cacheable` for?
+= Caching method results in a configured cache
+- Compiling cache
+- Browser caching
+- File caching only
+? You choose a provider such as Caffeine or Redis.
+
+Q: What does `@Cacheable` use as the default cache key?
+= The method parameters
+- The method name
+- A random UUID
+- The class name
+? Customize with the key attribute and SpEL.
+
+Q: What does Spring Boot 3 require as a baseline Java version?
+= Java 17
+- Java 8
+- Java 11
+- Java 21
+? Boot 3 also moved from javax to jakarta namespaces.
+
+Q: What was the javax to jakarta migration?
+= Java EE packages were renamed to Jakarta EE under jakarta.* from Boot 3 / Spring 6
+- Renaming of Maven groups
+- Renaming of the JDK
+- A package for logging
+? Libraries and annotations like jakarta.persistence replace javax.persistence.
+
+Q: What does Spring Boot's native image support (AOT) use?
+= GraalVM with ahead-of-time processing of beans
+- A custom JVM
+- JIT only
+- Docker only
+? It reduces startup time and memory but constrains dynamic behavior.
+
+Q: How can virtual threads be enabled in Spring Boot 3.2+?
+= spring.threads.virtual.enabled=true
+- @EnableVirtual
+- Not supported
+- Add a Maven plugin
+? Tomcat and task executors use virtual threads for request handling.
+
+Q: What does spring.main.lazy-initialization=true do?
+= Creates beans only when first needed, speeding startup but delaying errors
+- Disables beans
+- Skips tests
+- Hides banners
+? It can hide misconfiguration until first use.

@@ -1,0 +1,451 @@
+# Networking and HTTP
+
+Q: What are the layers of the TCP/IP model?
+= Link, internet, transport and application
+- Physical, data, network, session
+- Client, server, proxy, cache
+- Frontend, backend, database, cache
+? The OSI model has seven layers.
+
+Q: What is the difference between TCP and UDP?
+= TCP is connection-oriented and reliable; UDP is connectionless and unreliable but low-latency
+- UDP is reliable
+- TCP is connectionless
+- They are identical
+? Use UDP for DNS and real-time media.
+
+Q: What is the TCP three-way handshake?
+= SYN, SYN-ACK, ACK
+- GET, POST, PUT
+- HELLO, OK, BYE
+- CONNECT, SEND, CLOSE
+? It establishes sequence numbers before data flows.
+
+Q: What does TLS provide?
+= Encryption, integrity and server authentication for network traffic
+- Compression
+- Load balancing
+- Routing
+? HTTPS is HTTP over TLS.
+
+Q: What happens during a TLS handshake at a high level?
+= Parties negotiate parameters, authenticate with certificates and derive session keys
+- Passwords are exchanged
+- Data is sent in clear
+- A VPN is created
+? Session keys are symmetric for speed.
+
+Q: What is the difference between symmetric and asymmetric encryption?
+= Symmetric uses one shared key; asymmetric uses a public-private key pair
+- Symmetric uses two keys
+- Asymmetric uses one key
+- They are identical
+? Asymmetric is slower and used for key exchange and signatures.
+
+Q: What is a hash function's use in security versus encryption?
+= Hashing is one-way for integrity; encryption is reversible with a key
+- They are identical
+- Hashing is reversible
+- Encryption is one way
+? Never use plain hashes for passwords.
+
+Q: What is a digital certificate?
+= A signed document binding a public key to an identity
+- A diploma
+- A password
+- A token
+? Certificate authorities sign certificates.
+
+Q: What does DNS do?
+= Resolves domain names to IP addresses
+- Encrypts traffic
+- Routes packets
+- Balances load only
+? Records include A, AAAA, CNAME, MX and TXT.
+
+Q: What is the difference between a CNAME and an A record?
+= A maps a name to an IP address; CNAME maps a name to another name
+- CNAME maps to IP
+- A maps to a name
+- They are identical
+? A CNAME cannot coexist with other records at the same name.
+
+Q: What are the main features of HTTP/2 over HTTP/1.1?
+= Multiplexing, header compression and server push
+- Text only
+- No TLS
+- A new HTTP verb set
+? Multiplexing avoids head-of-line blocking at the HTTP level.
+
+Q: What does HTTP/3 use as its transport?
+= QUIC over UDP
+- TCP
+- SCTP
+- ICMP
+? It reduces connection setup latency and TCP head-of-line blocking.
+
+Q: What happens when you type a URL in a browser?
+= DNS lookup, TCP/TLS connection, HTTP request, server response and rendering
+- Only DNS
+- Only a TCP handshake
+- Only rendering
+? A classic interview question that connects many layers.
+
+Q: What is the difference between a cookie and local storage?
+= Cookies are sent with requests and can be HttpOnly; local storage is client-only and script-accessible
+- Local storage is sent with requests
+- Cookies are not stored
+- They are identical
+? Do not store tokens in local storage if XSS is a concern.
+
+Q: What is a keep-alive connection?
+= Reusing a TCP connection for several HTTP requests
+- A connection that never closes
+- A timer
+- A firewall rule
+? It avoids repeated handshake costs.
+
+Q: What is NAT?
+= Translating private IP addresses to a public address
+- Network access token
+- A firewall
+- A DNS cache
+? It conserves IPv4 addresses.
+
+Q: What is a CIDR block like 10.0.0.0/24?
+= A network with 256 addresses (24-bit prefix)
+- A single host
+- A port range
+- A VPN
+? Usable hosts are typically 254 in traditional subnets.
+
+Q: What is a firewall?
+= A system filtering network traffic by rules
+- A security guard
+- A router
+- A cache
+? Stateful firewalls track connections.
+
+Q: What is a VPN?
+= An encrypted tunnel over a public network
+- A virtual server
+- A proxy cache
+- A DNS service
+? It extends private networks securely.
+
+Q: What is the difference between a proxy and a reverse proxy?
+= A proxy acts for clients; a reverse proxy acts for servers
+- They are identical
+- Reverse proxies serve clients
+- Proxies serve servers
+? Reverse proxies terminate TLS and balance loads.
+
+Q: What is the HTTP `Host` header used for?
+= Virtual hosting, selecting the site served on a shared IP
+- Authentication
+- Caching
+- Compression
+? It is required in HTTP/1.1.
+
+Q: What is the purpose of the `Accept-Encoding: gzip` header?
+= The client tells the server it can handle compressed responses
+- Encrypts the response
+- Sets cache time
+- Authenticates
+? The server replies with Content-Encoding.
+
+Q: What does a 502 Bad Gateway versus 504 Gateway Timeout mean?
+= 502 is an invalid response from upstream; 504 is no timely response from upstream
+- They are identical
+- 504 is invalid response
+- 502 is a client error
+? Check the upstream service and timeouts.
+
+Q: What is the difference between a 503 and 500?
+= 503 means the service is temporarily unavailable; 500 is a generic server error
+- 503 is client error
+- They are identical
+- 500 means overloaded
+? 503 can carry Retry-After.
+
+Q: What is a socket?
+= An endpoint for communication identified by IP address and port
+- A power outlet
+- A file
+- A thread
+? Java uses Socket and ServerSocket.
+
+Q: What is the difference between blocking and non-blocking I/O?
+= Blocking waits for completion; non-blocking returns immediately so threads can do other work
+- Non-blocking waits
+- They are identical
+- Blocking is async
+? Java NIO and Netty use non-blocking I/O with selectors.
+
+Q: What is an event loop?
+= A loop handling many I/O events with few threads
+- A thread pool
+- A scheduler
+- A retry loop
+? Netty and Node.js use event loops.
+
+Q: What is the C10K problem?
+= Handling ten thousand concurrent connections efficiently
+- A coding challenge
+- A disk size
+- A cache size
+? It motivated non-blocking I/O designs.
+
+Q: What is latency vs bandwidth?
+= Latency is delay; bandwidth is data capacity per time
+- They are identical
+- Bandwidth is delay
+- Latency is capacity
+? A fat pipe can still be slow if the distance is large.
+
+Q: What is the role of a message's `Content-Type` header?
+= Describes the media type of the body, such as application/json
+- Describes the length
+- Describes the encoding only
+- Describes the host
+? Servers use it to pick a parser.
+
+Q: What does `Connection reset by peer` generally indicate?
+= The other side closed the TCP connection abruptly
+- A DNS failure
+- A certificate error
+- A timeout only
+? Check for crashes, load balancer idle timeouts or firewalls.
+
+# Operating systems and computer fundamentals
+
+Q: What is a process versus a thread at the OS level?
+= A process is an isolated program instance; threads share its address space
+- Threads are isolated
+- Processes share memory
+- They are identical
+? Context switching is cheaper between threads.
+
+Q: What is virtual memory?
+= An abstraction giving each process its own address space, mapped to physical memory and disk
+- Memory in the cloud
+- Fast RAM
+- GPU memory
+? Paging moves data between RAM and disk.
+
+Q: What is a page fault?
+= An access to a page not currently in physical memory, requiring the OS to load it
+- A program crash
+- A bad pointer always
+- A disk failure
+? Excess page faults cause thrashing.
+
+Q: What is swapping and why can it hurt JVM performance?
+= Moving memory pages to disk; GC touching swapped heap causes long pauses
+- Swapping code
+- Swapping threads
+- A GC feature
+? Avoid swap for latency-sensitive JVMs.
+
+Q: What is a context switch?
+= The OS saving one thread's state and restoring another's
+- A UI change
+- A network switch
+- A method call
+? Too many threads increase switching overhead.
+
+Q: What is CPU cache locality?
+= Accessing nearby memory is faster due to cache lines
+- Caching on disk
+- Local caching only
+- Browser caching
+? Arrays beat linked structures for iteration speed.
+
+Q: What are system calls?
+= Requests from user programs to the OS kernel
+- Calls to a phone system
+- Shell commands
+- Library imports
+? File and network I/O use them.
+
+Q: What is a file descriptor?
+= An integer handle to an open file or socket
+- A file name
+- A file permission
+- A disk address
+? 'Too many open files' means the process hit its limit.
+
+Q: What does `Too many open files` usually indicate in a Java service?
+= Leaked connections or files, or too low a ulimit
+- Too much RAM
+- Too many classes
+- A GC issue
+? Check sockets, streams and the nofile limit.
+
+Q: What does the Linux command `top` show?
+= Running processes with CPU and memory usage
+- Top directories
+- Top files
+- Top users only
+? `htop` is a friendlier alternative.
+
+Q: Which Linux command shows listening ports?
+= ss -tulpn (or netstat)
+- ls -l
+- cat /etc/hosts
+- chmod
+? `lsof -i` also lists connections.
+
+Q: What does `chmod 755 file` do?
+= Gives the owner read, write, execute and others read and execute
+- Gives everyone full access
+- Removes permissions
+- Makes it hidden
+? 7 = rwx, 5 = r-x.
+
+Q: What does `grep -r "text" .` do?
+= Recursively searches files for the text
+- Replaces text
+- Lists files
+- Counts lines
+? Use `-i` for case-insensitive and `-n` for line numbers.
+
+Q: What does `tail -f app.log` do?
+= Follows new lines appended to a log file
+- Shows the first lines
+- Deletes the file
+- Compresses the file
+? It is common for live debugging.
+
+Q: What is a zombie process?
+= A terminated process whose parent has not collected its exit status
+- A very slow process
+- A malicious process
+- A daemon
+? It holds a process table entry.
+
+Q: What does the OOM killer do on Linux?
+= Kills processes when the system runs out of memory
+- Compresses memory
+- Frees cache
+- Reboots
+? In containers, it applies per cgroup limits.
+
+Q: What are cgroups and namespaces?
+= Linux features limiting resources and isolating views, forming the basis of containers
+- Windows features
+- Network cards
+- Hypervisors
+? Docker uses both.
+
+Q: What is the difference between a mutex and a semaphore?
+= A mutex allows one owner at a time; a semaphore allows a set number of holders
+- They are identical
+- Semaphores allow one
+- Mutexes allow many
+? Binary semaphores resemble mutexes but lack ownership semantics.
+
+Q: What is the producer-consumer problem?
+= Coordinating threads that produce and consume data through a shared buffer
+- A sales problem
+- A deadlock only
+- A scheduling bug
+? Solved with blocking queues or condition variables.
+
+Q: What is the dining philosophers problem about?
+= Illustrating deadlock and resource sharing among processes
+- Meals
+- Sorting
+- Caching
+? Break circular wait with ordering.
+
+Q: What is the difference between a compiled and an interpreted language?
+= Compiled code is translated to machine code ahead of time; interpreted code is executed by an interpreter at runtime
+- They are identical
+- Interpreted is always faster
+- Compiled needs a VM
+? Java compiles to bytecode, then the JVM interprets and JIT-compiles it.
+
+Q: What is endianness?
+= The byte order used to store multi-byte values
+- A network protocol
+- A bit rate
+- A character set
+? Network byte order is big-endian.
+
+Q: What is Unicode vs UTF-8?
+= Unicode is a character set; UTF-8 is a variable-length encoding of it
+- They are identical
+- UTF-8 is a character set
+- Unicode is an encoding
+? Always specify the charset explicitly when converting bytes and strings.
+
+Q: Why could `new String(bytes)` behave differently across machines before JDK 18?
+= It used the platform default charset, which varied by OS and locale
+- It always used ASCII
+- It always used UTF-16
+- It used the file encoding of the source
+? JDK 18 made UTF-8 the default; pass a charset explicitly anyway.
+
+Q: What is an idempotent operation in a distributed context?
+= One that can be applied many times with the same effect as once
+- One that runs once only
+- One that is atomic
+- One that is fast
+? It is key to safe retries.
+
+Q: What is the difference between concurrency and parallelism?
+= Concurrency is managing multiple tasks over time; parallelism is executing them simultaneously
+- They are identical
+- Parallelism is single-core
+- Concurrency needs multiple cores
+? A single core can be concurrent but not parallel.
+
+Q: What is a binary protocol advantage over text?
+= Compactness and faster parsing
+- Human readability
+- Easier debugging
+- Larger size
+? Examples: Protobuf, gRPC.
+
+Q: What is Protocol Buffers?
+= A language-neutral binary serialization format with schemas
+- A text protocol
+- A database
+- A web framework
+? It supports backward-compatible schema evolution.
+
+Q: What is JSON vs XML for APIs?
+= JSON is lighter and more common; XML is more verbose with strong schema tooling
+- XML is lighter
+- JSON has namespaces
+- They are identical
+? REST APIs predominantly use JSON.
+
+Q: What does Jackson do?
+= Serializes and deserializes Java objects to and from JSON
+- Parses SQL
+- Compiles Java
+- Logs
+? Annotations like @JsonProperty customize mappings.
+
+Q: What is a common Jackson pitfall with polymorphic types?
+= Deserializing untyped data into arbitrary classes can be a security risk; restrict allowed types
+- None
+- Jackson cannot handle inheritance
+- It is slow
+? Avoid enabling default typing for untrusted input.
+
+Q: What is the difference between `Content-Length` and chunked transfer encoding?
+= Content-Length declares size up front; chunked streams data in pieces of unknown total size
+- They are identical
+- Chunked needs a length
+- Content-Length streams
+? Chunked is used for streaming responses.
+
+Q: What is clickjacking and how is it prevented?
+= Tricking users into clicking hidden elements; prevented with X-Frame-Options or CSP frame-ancestors
+- A mouse bug
+- A DDoS type
+- A database attack
+? Browsers then refuse to render the page in frames.

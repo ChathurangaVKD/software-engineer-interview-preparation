@@ -1,0 +1,439 @@
+# IoC and dependency injection
+
+Q: What is Inversion of Control (IoC) in Spring?
+= The container creates and wires objects instead of application code doing it
+- Reversing the order of method calls
+- Running code on a separate thread
+- Inverting a database schema
+? The container manages object lifecycle and dependencies.
+
+Q: What is dependency injection?
+= Supplying an object's dependencies from outside rather than creating them inside
+- Injecting SQL into queries
+- Copying code between classes
+- Loading classes lazily
+? It decouples classes and makes testing easier.
+
+Q: Which injection style is generally recommended in Spring?
+= Constructor injection
+- Field injection
+- Setter injection for all dependencies
+- Static injection
+? It supports immutability, makes dependencies explicit and eases unit testing.
+
+Q: Why is field injection with @Autowired discouraged?
+= It hides dependencies, prevents final fields and complicates unit tests without the container
+- It is not supported by Spring
+- It is slower at runtime by large factors
+- It cannot inject interfaces
+? Constructor injection avoids these issues.
+
+Q: What is the Spring ApplicationContext?
+= The central container that manages beans, events, resources and configuration
+- A web server
+- A database connection
+- A thread pool
+? It extends BeanFactory with enterprise features.
+
+Q: What is the difference between BeanFactory and ApplicationContext?
+= ApplicationContext adds events, i18n, resource loading and eager singleton initialization on top of BeanFactory
+- BeanFactory is newer
+- They are identical
+- BeanFactory handles web only
+? ApplicationContext is the normal choice.
+
+Q: What does @Component do?
+= Marks a class as a candidate for component scanning and bean registration
+- Creates a database table
+- Marks a method as transactional
+- Marks a class as a REST controller only
+? @Service, @Repository and @Controller are specializations.
+
+Q: What is the difference between @Component, @Service and @Repository?
+= They are functionally stereotypes; @Repository also enables persistence exception translation
+- @Service adds transactions automatically
+- @Repository creates SQL
+- They behave very differently at runtime
+? Stereotypes document intent, and @Repository adds exception translation.
+
+Q: What does @Bean do?
+= Declares a bean produced by a method in a @Configuration class
+- Declares a class-level component
+- Creates a thread
+- Marks a field as nullable
+? It gives full control over instantiation, typically for third-party classes.
+
+Q: What is the difference between @Component and @Bean?
+= @Component annotates classes found by scanning; @Bean annotates factory methods
+- @Bean is for classes only
+- @Component is for methods
+- They cannot be used together
+? Use @Bean when you cannot annotate the class.
+
+Q: What does @Configuration do?
+= Marks a class as a source of bean definitions, with CGLIB proxying to keep singleton semantics
+- Loads properties only
+- Creates a database
+- Sets the log level
+? Calls between @Bean methods return the same singleton instance.
+
+Q: What does @ComponentScan do?
+= Tells Spring which packages to search for stereotype-annotated classes
+- Scans for viruses
+- Scans database tables
+- Scans for properties only
+? @SpringBootApplication includes it for its own package and below.
+
+Q: What is the default scope of a Spring bean?
+= Singleton (one instance per container)
+- Prototype
+- Request
+- Session
+? A singleton must be thread-safe if it has mutable state.
+
+Q: Which scope creates a new instance each time the bean is requested?
+= Prototype
+- Singleton
+- Application
+- Global
+? Spring does not manage the full lifecycle of prototypes (no destroy callbacks).
+
+Q: What problem occurs when a singleton bean injects a prototype bean directly?
+= The prototype is created once at injection time and reused
+- A new prototype is created for each call
+- Spring throws an error at startup
+- The prototype becomes request scoped
+? Use ObjectProvider, a scoped proxy or lookup injection for fresh instances.
+
+Q: What do request and session scopes require?
+= A web-aware ApplicationContext
+- Any context
+- A database
+- Java 17
+? They are only valid in web applications.
+
+Q: What does @Autowired do when multiple beans of the same type exist?
+= Fails with NoUniqueBeanDefinitionException unless disambiguated
+- Picks one randomly
+- Injects all of them
+- Injects null
+? Use @Primary, @Qualifier or inject a List of beans.
+
+Q: What does @Primary do?
+= Marks a bean as the preferred candidate when several match
+- Makes a bean load first
+- Makes a bean private
+- Makes a bean transactional
+? @Qualifier selects a specific bean by name or qualifier.
+
+Q: What does `@Qualifier("name")` do?
+= Selects the bean with that name or qualifier among candidates
+- Renames a bean
+- Marks a bean lazy
+- Marks a bean optional
+? It disambiguates injection points.
+
+Q: What does @Lazy do on a bean?
+= Delays creation until first use
+- Makes it slower
+- Skips injection
+- Disables the bean
+? Lazy beans can hide configuration errors until runtime.
+
+Q: How can you inject all implementations of an interface?
+= Declare a `List<Interface>` or `Map<String, Interface>` injection point
+- Use @Autowired(all=true)
+- Use @Multiple
+- It is impossible
+? Spring collects all matching beans.
+
+Q: What is a circular dependency between beans?
+= Bean A needs B and B needs A during creation
+- A bean depending on itself via a loop in code
+- A bean that never loads
+- A circular reference to the context
+? Constructor-injected cycles fail at startup. Redesign by extracting a third component.
+
+Q: How does Spring Boot treat circular dependencies by default (2.6+)?
+= It prohibits them and fails at startup
+- It always allows them
+- It resolves them via proxies silently
+- It ignores them
+? You can opt in with a property but it is better to remove the cycle.
+
+# Lifecycle, proxies and AOP
+
+Q: What is the order of bean lifecycle events?
+= Instantiate, populate dependencies, aware callbacks, post-process before init, init, post-process after init, use, destroy
+- Destroy, create, init
+- Init, instantiate, populate
+- Populate, destroy, instantiate
+? BeanPostProcessors wrap initialization and are how AOP proxies are applied.
+
+Q: Which annotations hook into bean initialization and destruction?
+= @PostConstruct and @PreDestroy
+- @Start and @Stop
+- @Init and @Close
+- @Before and @After
+? They come from Jakarta annotations and are processed by Spring.
+
+Q: What is a BeanPostProcessor?
+= A hook that can modify beans before and after initialization
+- A thread executor
+- A SQL post-processor
+- A servlet filter
+? It is the basis of many features, including proxies for AOP.
+
+Q: What is AOP (Aspect-Oriented Programming)?
+= Modularizing cross-cutting concerns like logging, security and transactions
+- Object persistence
+- Asynchronous operations
+- A UI framework
+? Aspects apply advice at join points selected by pointcuts.
+
+Q: Which Spring AOP term describes the code to run, such as before or after a method?
+= Advice
+- Pointcut
+- Join point
+- Weaver
+? A pointcut selects where, and advice defines what.
+
+Q: What is a pointcut?
+= An expression selecting which method executions advice applies to
+- A database index
+- An exception type
+- A thread
+? Example: execution(* com.app.service..*(..)).
+
+Q: What are the types of advice in Spring AOP?
+= Before, after returning, after throwing, after (finally) and around
+- Pre, post, mid
+- Start, stop
+- Get, set
+? Around advice is the most powerful and can control invocation.
+
+Q: How does Spring AOP implement aspects by default?
+= Runtime proxies (JDK dynamic proxies or CGLIB)
+- Compile-time bytecode weaving only
+- Reflection on private fields
+- Native agents
+? AspectJ weaving is the heavier alternative for field and constructor join points.
+
+Q: When does Spring use JDK dynamic proxies instead of CGLIB?
+= When the target implements interfaces and proxying the interface is chosen
+- When the class is final
+- Never
+- Only in tests
+? Spring Boot defaults to CGLIB (proxyTargetClass=true).
+
+Q: What is the self-invocation problem?
+= Calling a proxied method from within the same class bypasses the proxy and its advice
+- A bean calling a bean
+- A thread calling itself
+- A method calling a static method
+? Annotations such as @Transactional or @Async do not apply on `this.method()` calls.
+
+Q: Why can a `final` method or class break CGLIB proxies?
+= CGLIB creates subclasses, which cannot override final members
+- final prevents loading
+- Final classes are not beans
+- It slows down performance
+? Spring Boot's Kotlin plugin opens classes for this reason.
+
+Q: What does @Transactional do at a high level?
+= Wraps the method in a transaction through a proxy
+- Makes the method synchronized
+- Caches the result
+- Makes the method async
+? Transaction begins before and commits or rolls back after the method.
+
+Q: By default, which exceptions trigger a rollback with @Transactional?
+= Unchecked exceptions (RuntimeException and Error)
+- All exceptions
+- Only checked exceptions
+- None
+? Use rollbackFor to include checked exceptions.
+
+Q: Which @Transactional propagation starts a new independent transaction?
+= REQUIRES_NEW
+- REQUIRED
+- SUPPORTS
+- MANDATORY
+? The outer transaction is suspended while the inner runs.
+
+Q: What is the default propagation for @Transactional?
+= REQUIRED
+- REQUIRES_NEW
+- NESTED
+- NEVER
+? It joins an existing transaction or creates one if none exists.
+
+Q: What does `@Transactional(readOnly = true)` signal?
+= A hint for optimizations such as skipping dirty checks and routing to a read replica
+- Prevents all writes with a guarantee
+- Makes queries faster by 10x always
+- Disables transactions
+? It is a hint, and behavior depends on the provider and database.
+
+Q: Why does a private method annotated with @Transactional have no effect with proxies?
+= Proxies intercept only externally invoked, overridable public or protected methods
+- Private methods cannot be compiled
+- Spring forbids it with an error
+- The annotation is deprecated
+? Make the method public and call it through the bean.
+
+Q: What does @Async do?
+= Runs the method on a separate thread from a TaskExecutor
+- Runs it faster
+- Makes it transactional
+- Retries it
+? Requires @EnableAsync and again applies through proxies.
+
+Q: What is the effect of @Scheduled?
+= Runs a method periodically or at fixed times, with @EnableScheduling
+- Schedules database jobs
+- Runs a method at startup only
+- Creates a thread pool of virtual threads
+? The default scheduler is single-threaded unless configured.
+
+Q: What is @EventListener used for?
+= Handling application events published through ApplicationEventPublisher
+- Handling HTTP events
+- Handling database events
+- Handling UI clicks
+? Events decouple publishers from listeners within the application.
+
+# Configuration and profiles
+
+Q: What does @Value("${app.name}") do?
+= Injects a property value into a field or parameter
+- Defines a bean
+- Reads a database value
+- Sets a system property
+? For grouped properties, @ConfigurationProperties is preferred.
+
+Q: What is @ConfigurationProperties?
+= Binds a group of external properties into a typed object
+- Annotates tests
+- Configures Hibernate
+- Marks a bean as primary
+? It supports validation and relaxed binding.
+
+Q: What does @Profile do?
+= Activates a bean or configuration only for certain environments
+- Profiles method execution time
+- Defines a user profile
+- Marks the main class
+? Activate with spring.profiles.active.
+
+Q: What is the Environment abstraction?
+= Access to properties and active profiles
+- A Docker environment
+- A JVM option
+- A servlet container
+? It merges properties from many property sources.
+
+Q: What does @Conditional do?
+= Registers a bean only if a condition matches
+- Runs a method conditionally at runtime
+- Creates an if statement
+- Chooses a controller
+? Spring Boot builds auto-configuration on conditions like @ConditionalOnClass.
+
+Q: What is SpEL?
+= Spring Expression Language for evaluating expressions at runtime
+- A SQL variant
+- A logging format
+- A security protocol
+? Example: @Value("#{systemProperties['user.home']}").
+
+Q: What are `@Import` and `@ImportResource` for?
+= Importing other configuration classes or XML definitions
+- Importing Java packages
+- Importing database data
+- Importing static files
+? They compose configuration.
+
+Q: What is a FactoryBean?
+= A bean that produces other objects through getObject()
+- A bean factory class
+- A mock factory
+- An abstract bean
+? Referencing it by name returns the product, and `&name` returns the factory itself.
+
+Q: What does `@DependsOn` do?
+= Forces initialization of other beans first
+- Creates a dependency in Maven
+- Adds a constructor argument
+- Imports a package
+? It is for hidden dependencies not visible through injection.
+
+Q: What is the role of the `Aware` interfaces (e.g., ApplicationContextAware)?
+= Let a bean receive container objects, though they couple code to Spring
+- Make beans aware of user input
+- Mark beans as abstract
+- Handle exceptions
+? Prefer normal injection where possible.
+
+Q: What does `ApplicationRunner` / `CommandLineRunner` do in Spring Boot?
+= Runs code after the application context has started
+- Runs build commands
+- Runs shell scripts only
+- Runs before bean creation
+? They are used for startup tasks.
+
+Q: What does @Order control?
+= The ordering of components like aspects, filters or injected lists
+- Database order by
+- Bean creation of all beans
+- Thread order
+? Lower values have higher priority.
+
+Q: How does Spring resolve `@Autowired(required = false)`?
+= Injection proceeds with null or default when no bean is found
+- It still fails
+- It creates a bean
+- It ignores the field type
+? Optional<T> or ObjectProvider<T> are modern alternatives.
+
+Q: What is the difference between @Resource and @Autowired?
+= @Resource resolves by name first; @Autowired resolves by type first
+- @Resource is Spring-only
+- They are identical in all cases
+- @Autowired resolves by name only
+? @Resource comes from the Jakarta annotations specification.
+
+Q: What are Spring's bean definition sources?
+= Annotations, Java configuration and XML
+- JSON only
+- Database tables
+- Maven
+? Modern apps use annotations and Java configuration.
+
+Q: What is a Spring `Resource`?
+= An abstraction over files, classpath and URLs
+- A database resource
+- A thread resource
+- A cloud resource
+? Use `classpath:` and `file:` prefixes.
+
+Q: What is a `MessageSource` used for?
+= Internationalization of messages
+- Kafka messages
+- Logging
+- Email templates
+? ApplicationContext implements it.
+
+Q: What does `@Validated` plus constraint annotations like `@NotNull` do?
+= Enable bean validation on method parameters or configuration properties
+- Validate database schema
+- Check licenses
+- Encrypt fields
+? It triggers Jakarta Bean Validation through a proxy.
+
+Q: What is the difference between @Controller and @RestController?
+= @RestController combines @Controller and @ResponseBody
+- @RestController is for SOAP
+- @Controller returns JSON always
+- They are identical
+? Return values of @RestController methods are written directly to the response body.

@@ -1,0 +1,523 @@
+# SQL fundamentals
+
+Q: What is the difference between WHERE and HAVING?
+= WHERE filters rows before grouping; HAVING filters groups after aggregation
+- HAVING filters rows before grouping
+- They are identical
+- WHERE works only with joins
+? Aggregates like COUNT can be used in HAVING but not in WHERE.
+
+Q: Which join returns only rows with matches in both tables?
+= INNER JOIN
+- LEFT JOIN
+- FULL OUTER JOIN
+- CROSS JOIN
+? LEFT JOIN keeps unmatched left rows with NULLs.
+
+Q: What does LEFT JOIN return?
+= All rows from the left table and matching rows from the right, with NULLs where none match
+- Only matching rows
+- All rows from the right
+- The Cartesian product
+? Use it to find rows with missing related data via `WHERE right.id IS NULL`.
+
+Q: What is a CROSS JOIN?
+= The Cartesian product of two tables
+- A join with a cross reference
+- An inner join with indexes
+- A left join
+? Rows multiply, so use it deliberately.
+
+Q: What is the difference between UNION and UNION ALL?
+= UNION removes duplicates; UNION ALL keeps them and is faster
+- UNION ALL removes duplicates
+- They are identical
+- UNION needs indexes
+? Prefer UNION ALL when duplicates are impossible or acceptable.
+
+Q: How does NULL behave in comparisons?
+= Comparisons with NULL yield unknown, so use IS NULL
+- NULL equals NULL
+- NULL equals 0
+- NULL equals empty string
+? `col = NULL` never matches.
+
+Q: What does COUNT(*) vs COUNT(column) do?
+= COUNT(*) counts rows; COUNT(column) counts non-NULL values
+- They are identical
+- COUNT(column) counts rows
+- COUNT(*) ignores NULL rows
+? COUNT(DISTINCT column) counts unique non-NULL values.
+
+Q: What is a subquery?
+= A query nested inside another query
+- A secondary database
+- A stored procedure
+- An index
+? Correlated subqueries reference the outer query and can be slow.
+
+Q: What is a CTE (WITH clause)?
+= A named temporary result set defined for a single query, also enabling recursion
+- A permanent table
+- An index
+- A trigger
+? CTEs improve readability.
+
+Q: What is a window function?
+= A function computing values across a set of rows related to the current row without collapsing them
+- A GUI function
+- A function for window sizes
+- A date function
+? Examples: ROW_NUMBER, RANK, SUM() OVER (PARTITION BY ...).
+
+Q: What is the difference between RANK and DENSE_RANK?
+= RANK leaves gaps after ties; DENSE_RANK does not
+- DENSE_RANK leaves gaps
+- They are identical
+- RANK does not handle ties
+? Scores 1,1,2 produce RANK 1,1,3 and DENSE_RANK 1,1,2.
+
+Q: How do you find the second highest salary in a typical approach?
+= Use DENSE_RANK or OFFSET/LIMIT with distinct salaries
+- SELECT MAX twice without distinct
+- Sort ascending and take first
+- It is impossible in SQL
+? Handle ties with DENSE_RANK.
+
+Q: How do you find duplicate emails in a users table?
+= GROUP BY email HAVING COUNT(*) > 1
+- WHERE COUNT(email) > 1
+- ORDER BY email
+- SELECT DISTINCT email
+? Group by the candidate key and filter groups.
+
+Q: What is the logical order of SQL clause evaluation?
+= FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, LIMIT
+- SELECT, FROM, WHERE
+- ORDER BY first
+- WHERE, FROM, SELECT
+? This is why aliases from SELECT are not usable in WHERE.
+
+Q: What does DISTINCT do?
+= Removes duplicate rows from the result
+- Sorts the result
+- Limits rows
+- Creates an index
+? It can be expensive on large results.
+
+Q: What is the difference between DELETE, TRUNCATE and DROP?
+= DELETE removes rows with conditions and logging; TRUNCATE removes all rows quickly; DROP removes the table
+- They are identical
+- DROP removes rows only
+- TRUNCATE removes the table
+? TRUNCATE is usually DDL and cannot be filtered.
+
+Q: What is a view?
+= A stored query presented as a virtual table
+- A copy of a table
+- An index
+- A trigger
+? Materialized views store results physically.
+
+Q: What is a stored procedure vs a function?
+= A procedure performs actions and may return many results; a function returns a value usable in expressions
+- They are identical
+- Functions cannot return values
+- Procedures are used only in SELECT
+? Details vary across databases.
+
+Q: What is a trigger?
+= Code that runs automatically in response to table events
+- A button
+- A scheduled job
+- A view
+? Triggers can hide logic and complicate debugging.
+
+Q: What is SQL injection prevention at the database layer?
+= Least-privilege accounts and parameterized statements
+- Larger passwords
+- Disabling indexes
+- Using only views
+? The main defense is in the application layer.
+
+Q: What does `LIKE '%abc'` do to index usage?
+= It usually prevents using a B-tree index because of the leading wildcard
+- It uses the index fully
+- It creates an index
+- It is faster than equality
+? Trailing wildcards `abc%` can use the index.
+
+Q: What is an anti-join pattern?
+= Finding rows in one table with no match in another, using NOT EXISTS or LEFT JOIN IS NULL
+- A join with no conditions
+- A security join
+- A union
+? NOT IN behaves badly with NULLs, so prefer NOT EXISTS.
+
+Q: What is the difference between EXISTS and IN?
+= EXISTS checks for any matching row and handles NULLs safely; IN compares values to a list
+- They are different in syntax only for all engines
+- IN is always faster
+- EXISTS cannot be correlated
+? Modern optimizers often treat them similarly.
+
+# Design, normalization and indexes
+
+Q: What is normalization?
+= Organizing data to reduce redundancy and anomalies
+- Making data uppercase
+- Compressing tables
+- Encrypting data
+? Third normal form is a common target.
+
+Q: What does First Normal Form (1NF) require?
+= Atomic column values and no repeating groups
+- No partial dependencies
+- No transitive dependencies
+- Only one table
+? Each field holds a single value.
+
+Q: What does Third Normal Form (3NF) require?
+= No transitive dependencies of non-key attributes on the key
+- Atomic values only
+- A single column key
+- No foreign keys
+? Non-key columns depend on the key, the whole key and nothing but the key.
+
+Q: When is denormalization justified?
+= When read performance requirements outweigh the cost of redundancy, with care for consistency
+- Always
+- Never
+- When tables are small
+? Reporting and read-heavy systems often denormalize.
+
+Q: What is a primary key?
+= A column or set uniquely identifying each row and not allowing NULL
+- A secret key
+- A key for encryption
+- An index only
+? Each table should have one.
+
+Q: What is a foreign key?
+= A column referencing another table's key to enforce referential integrity
+- A key from another country
+- A hashed value
+- A unique index
+? It prevents orphaned rows.
+
+Q: What is the difference between a unique constraint and a primary key?
+= A table can have many unique constraints, which may allow NULL; only one primary key, which does not
+- They are identical
+- Unique can't be indexed
+- A primary key allows NULL
+? NULL handling in unique constraints varies by engine.
+
+Q: What is an index?
+= A data structure speeding up lookups at the cost of extra storage and slower writes
+- A table of contents for developers
+- A backup
+- A constraint
+? Every index adds write overhead.
+
+Q: What data structure do most relational databases use for indexes?
+= B-tree (or B+tree)
+- Linked list
+- Hash table only
+- Trie only
+? B-trees support equality, range and ordered scans.
+
+Q: When is a hash index useful?
+= For exact-match lookups only
+- Range queries
+- Sorting
+- Prefix searches
+? B-tree is more flexible and the default.
+
+Q: What is a composite index and what is the leftmost prefix rule?
+= An index on multiple columns usable for queries that filter on its leading columns
+- An index on a single column
+- An index on a view
+- An index that is random
+? An index on (a,b,c) supports a, a+b and a+b+c but not b alone.
+
+Q: What is a covering index?
+= An index containing all columns a query needs, avoiding table lookups
+- An index on every column
+- An index that covers all tables
+- A unique index
+? The query is satisfied from the index alone.
+
+Q: What is the difference between a clustered and a non-clustered index?
+= A clustered index defines the physical row order; non-clustered indexes point to rows
+- Clustered is a secondary index
+- Non-clustered stores rows
+- They are identical
+? In InnoDB, the primary key is the clustered index.
+
+Q: What is index selectivity?
+= The fraction of distinct values; high selectivity indexes filter more rows
+- The speed of an index
+- The size of an index
+- The number of indexes
+? Low selectivity columns, like booleans, are poor index candidates.
+
+Q: Why can an index be ignored by the query planner?
+= Functions on columns, type mismatches, low selectivity or small tables
+- Indexes are never ignored
+- Only when disabled by DBA
+- Only for text columns
+? `WHERE LOWER(email)=...` needs a functional index.
+
+Q: What does EXPLAIN (ANALYZE) show?
+= The query execution plan and actual runtime stats
+- Query results
+- Table definitions
+- Server logs
+? Look for sequential scans, row estimates and join methods.
+
+Q: What are common join algorithms?
+= Nested loop, hash join and merge join
+- Bubble, quick, merge
+- Map, filter, reduce
+- Left, right, full
+? The optimizer chooses based on size and indexes.
+
+Q: What is a table scan and when is it acceptable?
+= Reading all rows; acceptable for small tables or queries returning large fractions
+- Reading the index only
+- Scanning disks
+- Reading the log
+? An index is not always better.
+
+Q: What is partitioning?
+= Splitting a large table into smaller parts by range, list or hash
+- Splitting a disk
+- Copying data
+- Normalizing
+? It helps maintenance and pruning, and is different from sharding across servers.
+
+Q: What is sharding?
+= Horizontally splitting data across multiple database servers by a shard key
+- Splitting a table into columns
+- Backing up data
+- Compressing data
+? Shard key choice affects hotspots and cross-shard queries.
+
+Q: What is replication?
+= Copying data from a primary to replicas for availability and read scaling
+- Duplicating tables in one DB
+- Encrypting data
+- Partitioning
+? Asynchronous replication can cause replica lag.
+
+Q: What is replica lag and its impact?
+= Replicas may serve stale data shortly after writes
+- Writes are slower
+- Replicas are offline
+- Backups fail
+? Read-your-writes consistency may require reading from the primary.
+
+Q: What is a connection pool and why use one?
+= Reuses database connections to avoid the cost of creating them per request
+- Pools data
+- A swimming pool for queries
+- A cache
+? HikariCP is the typical choice.
+
+Q: What is the difference between OLTP and OLAP?
+= OLTP handles many short transactions; OLAP handles complex analytical queries over large data
+- OLAP handles transactions
+- OLTP is for reporting
+- They are identical
+? Warehouses and column stores serve OLAP.
+
+Q: What is a surrogate key vs natural key?
+= A surrogate key is system-generated without business meaning; a natural key is a real-world attribute
+- Surrogate is a real attribute
+- They are identical
+- Natural is generated
+? Surrogate keys are stable but natural keys can be unique constraints too.
+
+Q: What are UUID primary keys' tradeoffs?
+= Globally unique and non-guessable, but larger and random ones fragment B-tree indexes
+- Smaller and faster than integers
+- Always sequential
+- Never unique
+? Time-ordered UUIDs (v7) or ULIDs improve locality.
+
+Q: What is the storage type recommended for money in SQL?
+= DECIMAL or NUMERIC
+- FLOAT
+- DOUBLE
+- VARCHAR
+? Floating-point types introduce rounding errors.
+
+Q: What is a many-to-many relationship in a relational model?
+= Modeled with a join (junction) table holding two foreign keys
+- Modeled with one column
+- Not possible
+- Modeled with a view
+? The junction table may carry attributes of the relationship.
+
+# Transactions and concurrency
+
+Q: What does ACID stand for?
+= Atomicity, Consistency, Isolation, Durability
+- Availability, Consistency, Integrity, Distribution
+- Atomicity, Concurrency, Isolation, Delivery
+- Accuracy, Control, Isolation, Durability
+? These properties define reliable transactions.
+
+Q: What does atomicity mean?
+= A transaction's changes all happen or none do
+- Data is split into atoms
+- Transactions are fast
+- Transactions are isolated
+? Rollback restores the previous state.
+
+Q: What does durability guarantee?
+= Committed data survives crashes
+- Data is permanent forever
+- Data is replicated to every node
+- Data is encrypted
+? Write-ahead logging provides durability.
+
+Q: What is a dirty read?
+= Reading uncommitted changes from another transaction
+- Reading a corrupted disk
+- Reading after delete
+- Reading with a bad index
+? Prevented by READ COMMITTED and above.
+
+Q: What is a non-repeatable read?
+= Reading the same row twice in a transaction and getting different values due to another commit
+- Reading a row twice quickly
+- Reading with no index
+- Reading deleted rows
+? Prevented by REPEATABLE READ.
+
+Q: What is a phantom read?
+= A repeated query returns new rows inserted by another committed transaction
+- Reading a ghost table
+- Reading NULL
+- Reading a deleted row
+? SERIALIZABLE prevents phantoms; some engines prevent them at REPEATABLE READ too.
+
+Q: What are the standard SQL isolation levels from weakest to strongest?
+= Read uncommitted, read committed, repeatable read, serializable
+- Serializable, read committed, read uncommitted
+- Read, write, serial
+- Weak, medium, strong
+? Higher isolation costs concurrency.
+
+Q: What is the default isolation level of PostgreSQL?
+= Read committed
+- Repeatable read
+- Serializable
+- Read uncommitted
+? MySQL InnoDB defaults to repeatable read.
+
+Q: What is MVCC?
+= Multi-Version Concurrency Control, allowing readers not to block writers via row versions
+- A multi-view cache
+- A mirror volume
+- A multi-vendor driver
+? PostgreSQL and InnoDB use it.
+
+Q: What is a deadlock in a database?
+= Transactions waiting for each other's locks, resolved by aborting one
+- A slow query
+- A closed connection
+- A locked table forever
+? Access rows in a consistent order to reduce deadlocks.
+
+Q: What does `SELECT ... FOR UPDATE` do?
+= Locks the selected rows for the transaction
+- Updates the rows
+- Selects deleted rows
+- Reads the log
+? Other transactions trying to modify them wait.
+
+Q: What does `SKIP LOCKED` enable?
+= Job queue patterns where workers skip rows locked by others
+- Skipping updates
+- Faster commits
+- Unlocking tables
+? It lets workers pull distinct tasks concurrently.
+
+Q: What is optimistic concurrency control?
+= Assume no conflict and check at write time, typically with a version column
+- Lock everything first
+- Never lock
+- Serialize all transactions
+? Retry on conflict.
+
+Q: What is a write-ahead log (WAL)?
+= A log of changes written before data files, enabling recovery
+- A log for web servers
+- A cache
+- A backup file
+? It underlies durability and replication.
+
+Q: What is the difference between a transaction rollback and a savepoint rollback?
+= A savepoint rollback undoes work after the savepoint but keeps the transaction open
+- They are identical
+- Savepoints commit
+- Rollback never works
+? Savepoints allow partial recovery.
+
+Q: What is a long-running transaction's cost?
+= Holds locks and prevents vacuum/cleanup, causing bloat and contention
+- Nothing
+- Faster queries
+- Smaller logs
+? Keep transactions short.
+
+Q: What is the difference between a backup and replication?
+= Replication copies live changes, including mistakes; backups are point-in-time copies for recovery
+- They are identical
+- Replication protects against deletes
+- Backups are real-time
+? An accidental DROP replicates immediately.
+
+Q: What is point-in-time recovery?
+= Restoring a database to a specific moment using a base backup and logs
+- Restoring to the latest only
+- A time zone feature
+- A cache feature
+? It needs continuous WAL archiving.
+
+Q: What do RPO and RTO mean?
+= Recovery Point Objective (tolerable data loss) and Recovery Time Objective (tolerable downtime)
+- Read Per Operation and Rows To Open
+- Replica Pool Option and Replica Time Option
+- Region Peak Output and Run Time Output
+? They drive backup and failover design.
+
+Q: What is `VACUUM` in PostgreSQL for?
+= Reclaiming space from dead row versions
+- Cleaning logs
+- Deleting tables
+- Compressing indexes
+? Autovacuum runs it automatically.
+
+Q: What is database connection leak and how does it appear?
+= Connections not returned to the pool, causing exhaustion and timeouts
+- A security leak
+- A memory leak in SQL
+- A DNS leak
+? Always close or use try-with-resources and monitor pool metrics.
+
+Q: What does the `SERIALIZABLE` isolation level guarantee?
+= Outcome equals some serial order of the transactions
+- No locking
+- Faster reads
+- Dirty reads allowed
+? It may cause serialization failures requiring retries.
+
+Q: What is a hot row problem?
+= Many transactions updating the same row, causing contention
+- A row that is too large
+- A row with an index
+- A row that is cached
+? Counters can be sharded or batched.

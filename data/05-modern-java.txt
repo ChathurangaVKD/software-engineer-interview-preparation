@@ -1,0 +1,481 @@
+# Lambdas and functional interfaces
+
+Q: What is a functional interface?
+= An interface with exactly one abstract method
+- An interface with no methods
+- An interface with only static methods
+- An abstract class
+? It can be implemented with a lambda. @FunctionalInterface makes the compiler enforce the rule.
+
+Q: Which functional interface takes one argument and returns a boolean?
+= Predicate<T>
+- Function<T,R>
+- Consumer<T>
+- Supplier<T>
+? Predicate.test(T) returns boolean.
+
+Q: What does `Supplier<T>` do?
+= Produces a value without taking arguments
+- Consumes a value
+- Transforms a value
+- Compares two values
+? Supplier.get() is useful for lazy values.
+
+Q: What does `Consumer<T>` do?
+= Accepts a value and returns nothing
+- Returns a value
+- Returns a boolean
+- Takes two arguments
+? Consumer.accept(T) performs a side effect.
+
+Q: What is the difference between `Function` and `UnaryOperator`?
+= UnaryOperator<T> is a Function<T,T> where input and output have the same type
+- UnaryOperator has two inputs
+- They are unrelated
+- UnaryOperator returns void
+? BinaryOperator<T> is the two-argument counterpart.
+
+Q: What variables can a lambda capture from its enclosing scope?
+= Effectively final local variables
+- Any local variable, modified freely
+- Only fields
+- Only static variables
+? A variable is effectively final if never reassigned after initialization.
+
+Q: What does `this` refer to inside a lambda?
+= The enclosing instance
+- The lambda object
+- The functional interface
+- null
+? In an anonymous class `this` refers to the anonymous instance instead.
+
+Q: What are the four kinds of method references?
+= Static, bound instance, unbound instance and constructor references
+- Public, private, protected, default
+- Local, global, static, final
+- Call, apply, bind, invoke
+? Examples: `Integer::parseInt`, `System.out::println`, `String::length`, `ArrayList::new`.
+
+Q: How are lambdas implemented at the bytecode level?
+= Via invokedynamic and LambdaMetafactory
+- As inner classes in bytecode
+- Via reflection
+- As macros
+? This lets the JVM generate the implementation lazily at runtime.
+
+Q: What is a default method in an interface?
+= A method with an implementation that implementing classes inherit
+- A method that is always private
+- A method that must be overridden
+- A static helper
+? It allows interface evolution without breaking existing implementers.
+
+Q: What happens if a class inherits two default methods with the same signature from two interfaces?
+= It must override the method to resolve the conflict
+- The first interface wins
+- The code compiles with a warning
+- The JVM chooses at runtime
+? It can call a specific one with `InterfaceName.super.method()`.
+
+Q: How do you compose two Predicates?
+= predicate.and(other), or(other) and negate()
+- predicate + other
+- predicate.merge(other)
+- Predicates cannot be composed
+? Default methods provide logical composition.
+
+Q: How do you write a Comparator that sorts by last name then first name?
+= Comparator.comparing(Person::last).thenComparing(Person::first)
+- Comparator.sort(last, first)
+- new Comparator(last, first)
+- Person.compareBy(last).andFirst()
+? Comparator provides static factories and chaining methods.
+
+Q: What does `Function.andThen` do?
+= Applies this function, then the next with its result
+- Applies the next function first
+- Runs both in parallel
+- Returns the first function
+? `compose` applies in the opposite order.
+
+# Streams
+
+Q: What is a Stream in Java?
+= A sequence of elements supporting lazy, composable pipeline operations
+- A data structure storing elements
+- A file reader
+- A thread
+? Streams do not store data and are consumed once.
+
+Q: What is the difference between intermediate and terminal operations?
+= Intermediate operations are lazy and return a stream; terminal operations trigger execution
+- Intermediate are slower
+- Terminal operations return streams
+- They are the same
+? Nothing runs until a terminal operation like collect or forEach.
+
+Q: Which of these is an intermediate operation?
+= filter
+- collect
+- forEach
+- count
+? filter, map, sorted and distinct are intermediate.
+
+Q: What does `map` do versus `flatMap`?
+= map transforms each element 1:1; flatMap maps each element to a stream and flattens
+- flatMap is for maps only
+- They are identical
+- map flattens, flatMap transforms
+? Use flatMap to turn nested collections into one stream.
+
+Q: What happens if you reuse a stream after a terminal operation?
+= IllegalStateException is thrown
+- It restarts
+- It returns empty
+- It works normally
+? Create a new stream for each pipeline.
+
+Q: Which collector groups elements by a key?
+= Collectors.groupingBy
+- Collectors.toList
+- Collectors.joining
+- Collectors.reducing
+? It returns a Map<K, List<T>> by default, with downstream collectors available.
+
+Q: What does `Collectors.partitioningBy` produce?
+= A map with true and false keys splitting elements by a predicate
+- A list of lists
+- A set
+- A sorted list
+? Use it for yes/no splits.
+
+Q: How do you sum an int field of objects with streams?
+= stream.mapToInt(Obj::value).sum()
+- stream.sum(Obj::value)
+- stream.reduce(Obj::value)
+- stream.total()
+? Primitive streams avoid boxing and provide sum, average and summaryStatistics.
+
+Q: What does `Optional<T>` represent?
+= A container that may or may not hold a value
+- A nullable primitive
+- A lazy list
+- A thread-safe reference
+? It is primarily intended for return types.
+
+Q: What is a good use of `Optional.orElseGet(supplier)`?
+= Provide a lazily computed default only when empty
+- Always compute the default
+- Throw an exception when empty
+- Convert Optional to List
+? `orElse(value)` evaluates its argument eagerly.
+
+Q: Which use of Optional is discouraged?
+= As a field type or method parameter
+- As a return type
+- With map and flatMap
+- With orElseThrow
+? Optional adds overhead and is not serializable, so it is intended for return values.
+
+Q: What does `stream.peek` mainly exist for?
+= Debugging pipelines
+- Transforming data
+- Terminating streams
+- Parallelizing
+? Do not rely on it for side effects in production logic.
+
+Q: What does `limit(n)` combined with `iterate` allow?
+= Working with infinite streams by short-circuiting
+- Forcing memory allocation
+- Sorting
+- Parallel execution
+? Stream.iterate(0, x -> x + 1).limit(5) yields 0 to 4.
+
+Q: What does `distinct()` use to compare elements?
+= equals and hashCode
+- ==
+- compareTo
+- toString
+? Stateful operations like distinct and sorted can buffer elements.
+
+Q: When can parallel streams hurt performance?
+= Small data, blocking tasks, shared mutable state or non-splittable sources
+- Large CPU-bound data
+- Immutable data
+- Stateless operations
+? Parallel streams have overhead and share the common pool.
+
+Q: What does `Collectors.toMap` do if two elements produce the same key?
+= Throws IllegalStateException unless a merge function is provided
+- Keeps the first silently
+- Keeps the last silently
+- Creates a list
+? Provide a merge function as the third argument.
+
+Q: What is the difference between `reduce` and `collect`?
+= reduce combines into an immutable result; collect accumulates into a mutable container
+- They are identical
+- collect only works on parallel streams
+- reduce is only for strings
+? Use collect for building lists, maps and string joins.
+
+Q: What does `IntStream.rangeClosed(1, 5)` produce?
+= 1, 2, 3, 4, 5
+- 1, 2, 3, 4
+- 0 to 5
+- 2 to 4
+? range excludes the end; rangeClosed includes it.
+
+Q: What does `Stream.toList()` (Java 16) return?
+= An unmodifiable list
+- A mutable ArrayList
+- A LinkedList
+- A Set
+? Collectors.toList makes no guarantees about mutability.
+
+Q: How can you flatten a `List<List<String>>` into a `List<String>`?
+= list.stream().flatMap(List::stream).toList()
+- list.stream().map(List::stream).toList()
+- list.flatten()
+- list.stream().collect(flat())
+? flatMap flattens one level.
+
+# Java 9 to 21 features
+
+Q: What are records (Java 16)?
+= Concise immutable data carriers with generated constructor, accessors, equals, hashCode and toString
+- Mutable beans with setters
+- Database rows
+- Logging classes
+? record Point(int x, int y) {} declares all of that in one line.
+
+Q: Can a record extend another class?
+= No, records are implicitly final and extend java.lang.Record
+- Yes, any class
+- Only abstract classes
+- Only enums
+? They can implement interfaces.
+
+Q: What are sealed classes (Java 17)?
+= Classes that restrict which classes may extend or implement them
+- Classes that cannot be loaded
+- Classes that are final and immutable
+- Encrypted classes
+? They use `permits` and pair well with pattern matching in switch.
+
+Q: What are text blocks?
+= Multi-line string literals delimited by triple quotes
+- Blocks of comments
+- Encrypted strings
+- Fixed-length arrays
+? They simplify embedded JSON, SQL and HTML.
+
+Q: What does pattern matching for switch (Java 21) allow?
+= Matching on types and deconstructing records inside switch
+- Matching on numbers only
+- Removing switch
+- Matching regexes
+? Combined with sealed types the compiler checks exhaustiveness.
+
+Q: What does `var` NOT work for?
+= Fields and method parameters
+- Local variables with initializers
+- For-loop variables
+- Try-with-resources variables
+? var is limited to local contexts.
+
+Q: What does `List.of` and `Set.of` (Java 9) provide?
+= Compact immutable collection factories
+- Mutable lists
+- Concurrent collections
+- Sorted collections
+? They reject null and Set.of rejects duplicates.
+
+Q: What did `Optional.ifPresentOrElse` (Java 9) add?
+= Perform one action if present and another if empty
+- Convert to stream
+- Retry on empty
+- Unwrap null
+? It avoids separate isPresent checks.
+
+Q: What is `HttpClient` introduced in Java 11?
+= A modern HTTP client with HTTP/2 and async support
+- A Servlet container
+- A database driver
+- A mocking library
+? It replaces HttpURLConnection for most uses.
+
+Q: What does `String.strip()` do compared to `trim()`?
+= Removes Unicode whitespace, not just ASCII control characters
+- Removes all spaces
+- Converts to lowercase
+- Removes digits
+? Also `isBlank`, `lines` and `repeat` arrived in Java 11.
+
+Q: What is a switch expression's yield keyword for?
+= Returning a value from a block arm
+- Pausing a thread
+- Breaking loops
+- Yielding CPU
+? In arrow arms with braces, `yield` supplies the result.
+
+Q: What are Java's LTS releases as of Java 21?
+= 8, 11, 17 and 21
+- 9, 10, 12, 13
+- Every release
+- 8, 9, 10, 11
+? Non-LTS releases get support only for about six months.
+
+Q: What is the `java.time` API's main advantage over `java.util.Date`?
+= Immutable, thread-safe and clearer types such as LocalDate and ZonedDateTime
+- It is faster only
+- It uses the system timezone only
+- It is mutable
+? Prefer Instant for timestamps and ZonedDateTime for zone-aware times.
+
+Q: Which class represents a date without time or time zone?
+= LocalDate
+- Instant
+- ZonedDateTime
+- Date
+? Use LocalDateTime for date and time without a zone.
+
+Q: What is the difference between `Instant` and `LocalDateTime`?
+= Instant is a point on the timeline in UTC; LocalDateTime has no zone and cannot identify an exact moment
+- They are identical
+- Instant has no precision
+- LocalDateTime includes a zone
+? Convert with a ZoneId when needed.
+
+Q: What are sequenced collections (Java 21)?
+= Collections with defined encounter order and methods like getFirst, getLast and reversed
+- Collections sorted by hash
+- Concurrent collections
+- Immutable collections only
+? SequencedCollection is implemented by List, Deque, LinkedHashSet and others.
+
+Q: What are record patterns?
+= Deconstructing a record's components directly in instanceof or switch
+- Regex patterns for records
+- Naming patterns for records
+- A design pattern
+? Example: `if (o instanceof Point(int x, int y))`.
+
+Q: What does Java 11 allow for lambda parameters?
+= Using `var`, so annotations can be added to the parameters
+- Using `val` for immutable parameters
+- Omitting parentheses for two parameters
+- Declaring parameters as `final` only
+? `(@NonNull var x, @NonNull var y) -> x + y` is now legal.
+
+Q: What does the `Stream.takeWhile` operation do?
+= Takes elements while the predicate is true and stops at the first false
+- Skips elements while true
+- Filters all elements
+- Reverses the stream
+? `dropWhile` skips them instead.
+
+Q: What are helpful NullPointerException messages (Java 14+)?
+= Messages that name which variable or expression was null
+- Compile-time null checks
+- Automatic null replacement
+- A null-safe type system
+? They help debugging without extra code.
+
+Q: What does `Objects.requireNonNullElse(a, b)` do?
+= Returns a if non-null, otherwise b
+- Throws if a is null
+- Returns b always
+- Returns null
+? It is a concise null default.
+
+Q: What is the effect of the `--enable-preview` flag?
+= Enables preview language features and APIs for experimentation
+- Enables debug mode
+- Enables previews of code coverage
+- Enables garbage collection logging
+? Preview features may change and should not be used in production without care.
+
+Q: What type do you get when reading an element from a `List<? super Integer>`?
+= Object
+- Integer
+- Number
+- A compile error always
+? The list could be List<Number> or List<Object>, so only Object is safe. Use `? super T` for writes and `? extends T` for reads.
+
+Q: What is a `Collector` made of?
+= Supplier, accumulator, combiner, finisher and characteristics
+- Only a mapper
+- Only a filter
+- Key and value functions
+? Understanding this lets you write custom collectors.
+
+Q: What is `StringJoiner` used for?
+= Joining strings with a delimiter, prefix and suffix
+- Splitting strings
+- Comparing strings
+- Hashing strings
+? String.join and Collectors.joining are commonly used equivalents.
+
+Q: What is the difference between `Math.floorMod` and `%`?
+= floorMod returns a result with the divisor's sign, always non-negative for positive divisors
+- They are identical
+- floorMod returns a double
+- % never returns negative
+? It is handy for wrapping indexes: floorMod(-1, 5) is 4.
+
+Q: What does `Map.entry(k, v)` create?
+= An immutable key-value pair
+- A mutable pair
+- A TreeMap entry
+- A list
+? Map.ofEntries uses these.
+
+Q: What does `Files.walk(path)` return?
+= A lazy Stream<Path> of the file tree
+- A List<Path>
+- A single Path
+- An Iterator only
+? Close the stream, ideally with try-with-resources, since it holds directory handles.
+
+Q: What is a `ProcessHandle` (Java 9)?
+= An API to inspect and manage native processes
+- A thread pool
+- A file handle
+- A memory manager
+? It exposes pid, parent, info and children.
+
+Q: What did Java 9 introduce for diagnostics in the JDK (Unified logging)?
+= -Xlog unified logging for JVM components
+- log4j
+- java.util.logging only
+- SLF4J
+? It standardizes GC and JVM logging configuration.
+
+Q: What is the `jshell` tool?
+= An interactive REPL for Java
+- A build tool
+- A security scanner
+- A debugger
+? It allows quick experiments without class boilerplate.
+
+Q: What does `Thread.ofVirtual().name("worker").start(task)` do?
+= Starts a named virtual thread
+- Starts a platform daemon thread
+- Throws on Java 17
+- Starts a process
+? Virtual threads were finalized in Java 21.
+
+Q: Which API replaced `Date` formatting with thread-safe formatters?
+= DateTimeFormatter
+- SimpleDateFormat
+- NumberFormat
+- Calendar
+? DateTimeFormatter is immutable.
+
+Q: What is the benefit of `Stream.iterate` with a predicate (Java 9)?
+= It works like a for loop with a stop condition
+- It runs in parallel
+- It removes duplicates
+- It sorts
+? `Stream.iterate(1, i -> i < 100, i -> i * 2)`.

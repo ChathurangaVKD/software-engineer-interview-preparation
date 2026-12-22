@@ -1,0 +1,416 @@
+# Unit testing with JUnit and Mockito
+
+Q: Which annotation marks a test method in JUnit 5?
+= @Test
+- @TestCase
+- @Check
+- @Run
+? JUnit 5's @Test lives in org.junit.jupiter.api.
+
+Q: Which JUnit 5 annotation runs before each test method?
+= @BeforeEach
+- @Before
+- @BeforeAll
+- @Setup
+? @BeforeAll runs once and must be static unless the lifecycle is per class.
+
+Q: What is the JUnit 5 architecture made of?
+= Platform, Jupiter and Vintage
+- Core, Mock, Spy
+- Runner, Rule, Suite
+- Engine, Driver, Port
+? Jupiter is the new programming model, and Vintage runs JUnit 3 and 4 tests.
+
+Q: Which annotation makes one test run with several inputs?
+= @ParameterizedTest with a source such as @ValueSource or @CsvSource
+- @RepeatedTest
+- @TestFactory only
+- @MultiTest
+? Parameterized tests reduce duplication.
+
+Q: How do you assert that code throws an exception in JUnit 5?
+= assertThrows(Type.class, () -> code)
+- @Test(expected = Type.class)
+- try/catch with fail only
+- assertException
+? assertThrows also returns the exception for further assertions.
+
+Q: What is a good test naming and structure approach?
+= Arrange, Act, Assert with descriptive names
+- Single letter names
+- Tests with many unrelated assertions
+- Random order dependencies
+? Each test should check one behavior and be independent.
+
+Q: What does the FIRST principle for tests stand for?
+= Fast, Independent, Repeatable, Self-validating, Timely
+- Final, Isolated, Reliable, Simple, Tested
+- Flexible, Integrated, Robust, Stable, Tidy
+- Fast, Inline, Real, Short, Typed
+? These traits make tests useful.
+
+Q: What is a test double?
+= A stand-in object used instead of a real dependency in tests
+- A second copy of a test
+- A duplicate bug
+- A twin class
+? Types: dummy, stub, fake, mock, spy.
+
+Q: What is the difference between a stub and a mock?
+= A stub returns canned answers; a mock also verifies interactions
+- A mock returns canned answers only
+- They are identical
+- A stub verifies calls
+? Mockito objects can do both.
+
+Q: What is a spy in Mockito?
+= A wrapper around a real object that records calls and can partially stub
+- A security test
+- A mock with no methods
+- A fake database
+? Use sparingly because it indicates tight coupling.
+
+Q: How do you stub a method in Mockito?
+= when(mock.method()).thenReturn(value)
+- mock.method().returns(value)
+- stub(mock.method())
+- given(mock) only
+? BDDMockito offers given(...).willReturn(...).
+
+Q: How do you verify a method was called exactly once?
+= verify(mock, times(1)).method()
+- assert(mock.method())
+- mock.verifyOnce()
+- check(mock)
+? times(1) is the default for verify(mock).method().
+
+Q: What is the danger of over-mocking?
+= Tests become coupled to implementation and pass despite real bugs
+- Tests run too fast
+- Tests become too readable
+- Tests need more memory
+? Prefer real objects or fakes for simple collaborators.
+
+Q: Why can Mockito not easily mock static methods or final classes by default?
+= Standard proxies subclass types; static or final require inline mocking support
+- It is forbidden by Java
+- It needs a license
+- Because of garbage collection
+? Newer Mockito versions use the inline mock maker by default.
+
+Q: What is an ArgumentCaptor?
+= Captures arguments passed to a mock for later assertions
+- Captures exceptions
+- Captures logs
+- Captures memory
+? It lets you inspect objects built inside the code under test.
+
+Q: What does AssertJ provide compared to plain JUnit assertions?
+= Fluent, readable assertions with rich messages
+- Mocking
+- Test runners
+- Database access
+? Example: assertThat(list).hasSize(3).contains("a").
+
+Q: What are Hamcrest matchers?
+= Declarative matchers used with assertThat
+- A hammer library
+- Mock objects
+- Test runners
+? Spring's MockMvc commonly uses them.
+
+Q: What does code coverage measure?
+= The percentage of code executed by tests
+- The quality of tests
+- The number of bugs
+- Performance
+? High coverage does not prove tests assert meaningful behavior.
+
+Q: What is mutation testing?
+= Changing code slightly to check whether tests detect the change
+- Testing mutants
+- Testing databases
+- Load testing
+? PIT is a Java mutation testing tool.
+
+Q: What is a flaky test?
+= A test that sometimes passes and sometimes fails without code changes
+- A test that always fails
+- A test with no assertions
+- A slow test
+? Causes include timing, shared state and external dependencies.
+
+Q: How do you test code that depends on the current time?
+= Inject a Clock and use a fixed clock in tests
+- Use Thread.sleep
+- Call System.currentTimeMillis in code
+- Ignore time
+? Dependency injection makes time controllable.
+
+Q: Which approach tests asynchronous code reliably?
+= Await conditions with timeouts, such as Awaitility, rather than fixed sleeps
+- Thread.sleep with a large value
+- Ignoring async
+- Running in production
+? Fixed sleeps cause slow or flaky tests.
+
+Q: What is the difference between unit, integration and end-to-end tests?
+= Unit tests check a small unit in isolation; integration tests check components together; E2E tests exercise the whole system
+- They are identical
+- Unit tests use the real database
+- E2E tests are fastest
+? Balance them using the test pyramid.
+
+Q: What is the test pyramid?
+= Many fast unit tests, fewer integration tests and even fewer E2E tests
+- Many E2E tests and few unit tests
+- Equal numbers of all tests
+- Only integration tests
+? Lower layers are cheaper and more reliable.
+
+Q: What is TDD?
+= Test-Driven Development: write a failing test, make it pass, then refactor
+- Test-Defined Deployment
+- Total Data Distribution
+- Tracked Development Docs
+? The cycle is red, green, refactor.
+
+Q: What is BDD?
+= Behavior-Driven Development expressing tests in business-readable Given-When-Then scenarios
+- Backend Data Design
+- Binary Debug Driver
+- Build-Deploy-Document
+? Cucumber is a common tool.
+
+Q: What is a contract test?
+= A test ensuring a service and its consumers agree on an interface
+- A legal check
+- A UI test
+- A security test
+? Pact and Spring Cloud Contract support it.
+
+Q: What is a smoke test?
+= A quick check that the most critical functionality works after a deployment
+- A fire test
+- A load test
+- A full regression
+? It decides whether deeper testing is worthwhile.
+
+Q: What is regression testing?
+= Re-running tests to ensure changes didn't break existing behavior
+- Testing old browsers
+- Testing the database schema
+- Testing a rollback
+? Automation makes it practical.
+
+Q: What is load testing vs stress testing?
+= Load tests check expected traffic; stress tests push beyond limits to find breaking points
+- They are identical
+- Stress tests use fewer users
+- Load tests find memory leaks only
+? Tools: JMeter, Gatling, k6.
+
+Q: What is the purpose of a test fixture?
+= Setting up the known state needed to run tests
+- Fixing tests
+- Fixing bugs
+- A kind of mock
+? Keep fixtures small and explicit.
+
+Q: What is the Object Mother or Test Data Builder pattern?
+= Helpers to create valid test objects with sensible defaults
+- A parent class for tests
+- A mock factory
+- A DI container
+? They reduce setup noise.
+
+Q: Why should tests not depend on execution order?
+= Order can change and hidden dependencies cause flaky failures
+- JUnit forbids ordering
+- Tests run in parallel always
+- It speeds up tests
+? Independent tests are reliable and parallelizable.
+
+Q: What is the difference between `@Mock` and `@InjectMocks` in Mockito?
+= @Mock creates a mock; @InjectMocks creates the tested object and injects mocks into it
+- @InjectMocks creates mocks only
+- They are identical
+- @Mock injects fields
+? Use MockitoExtension with JUnit 5.
+
+# Integration, Spring and quality practices
+
+Q: What does @SpringBootTest(webEnvironment = RANDOM_PORT) do?
+= Starts the full app on a random port for HTTP integration tests
+- Starts only the database
+- Mocks the web layer
+- Uses port 80
+? Combine with TestRestTemplate or WebTestClient.
+
+Q: What does @TestConfiguration do?
+= Defines extra beans or overrides for tests
+- Configures production beans
+- Configures logging only
+- Skips tests
+? It is excluded from component scanning of production code.
+
+Q: What does @DirtiesContext do?
+= Marks the application context as dirty so it is rebuilt after the test
+- Cleans the database
+- Cleans the cache
+- Dirties data
+? It slows tests, so use rarely.
+
+Q: How does Spring cache the test application context?
+= It reuses contexts across tests with identical configuration
+- It never caches
+- It rebuilds each class
+- It caches per method
+? Many different configurations slow the suite.
+
+Q: What does @Transactional do on a Spring test method?
+= Runs the test in a transaction that is rolled back by default
+- Commits data
+- Skips the DB
+- Runs it async
+? It keeps tests isolated.
+
+Q: What is WireMock used for?
+= Stubbing HTTP APIs of external services in tests
+- Wiring beans
+- Load testing
+- Monitoring
+? It supports verifying requests and simulating faults.
+
+Q: What are Testcontainers' advantages over H2 for tests?
+= Tests run against the real database engine and version, catching dialect differences
+- It is faster than H2
+- It needs no Docker
+- It mocks the database
+? H2 may behave differently from PostgreSQL or MySQL.
+
+Q: What is @Sql in Spring tests?
+= Runs SQL scripts before or after a test
+- Generates SQL
+- Mocks SQL
+- Logs SQL
+? Useful for loading fixtures.
+
+Q: What is the role of a CI pipeline in testing?
+= Automatically building and running tests on every change
+- Writing tests
+- Deploying manually
+- Reviewing code only
+? Fast feedback catches regressions early.
+
+Q: What is a good approach to test a REST controller's validation?
+= Use MockMvc with invalid payloads and assert 400 responses and error bodies
+- Call the service directly only
+- Check logs
+- Test in production
+? WebMvcTest isolates the web layer.
+
+Q: What does a code review aim to achieve?
+= Improve code quality, share knowledge and catch defects
+- Assign blame
+- Increase code volume
+- Replace testing
+? Small focused reviews are most effective.
+
+Q: What is static analysis?
+= Analyzing code without executing it to find defects and style issues
+- Analyzing statics only
+- Running a debugger
+- Load testing
+? Tools: SonarQube, SpotBugs, Checkstyle.
+
+Q: What is a quality gate?
+= A set of conditions code must meet before merging or releasing
+- A building gate
+- A firewall
+- A password
+? Examples: coverage threshold, no critical issues.
+
+Q: What is exploratory testing?
+= Unscripted testing where the tester learns and designs tests simultaneously
+- Testing space
+- Testing hardware
+- Automated regression
+? It finds issues scripted tests miss.
+
+Q: What does it mean to test the happy path and the edge cases?
+= Verify typical flows and boundaries like null, empty, max and failure conditions
+- Test only success
+- Test only failure
+- Test only UI
+? Boundary values are bug-prone.
+
+Q: What is property-based testing?
+= Checking invariants over many generated inputs, e.g. with jqwik
+- Testing property files
+- Testing real estate
+- Testing getters
+? It finds cases developers did not consider.
+
+Q: What is a fake vs a mock?
+= A fake is a working lightweight implementation, such as an in-memory repository
+- A fake always fails
+- A mock is a working implementation
+- They are identical
+? Fakes often make tests clearer than mocks.
+
+Q: What does the term 'seam' mean in testing legacy code?
+= A place where behavior can be changed without editing code in place, allowing tests to substitute dependencies
+- A bug location
+- A code style
+- A network link
+? Introduce seams through interfaces and injection.
+
+Q: What is chaos engineering?
+= Deliberately injecting failures to verify system resilience
+- Random coding
+- Random deployments
+- Hacking
+? Examples: Chaos Monkey, Litmus.
+
+Q: Why avoid testing private methods directly?
+= They are implementation details; test behavior through public APIs
+- They cannot be compiled
+- JUnit forbids it
+- They are unused
+? If a private method needs its own tests, consider extracting a class.
+
+Q: What is the difference between verification and validation?
+= Verification checks we built it right; validation checks we built the right thing
+- They are identical
+- Validation is unit testing
+- Verification is user feedback
+? Both are needed for quality.
+
+Q: What is a performance benchmark pitfall on the JVM?
+= Ignoring warm-up, dead-code elimination and noise; use JMH
+- Using too many threads
+- Using a database
+- Writing in Java
+? JMH handles forks and warm-up properly.
+
+Q: What is a canary test or synthetic monitoring in production?
+= Automated probes simulating user actions to detect problems early
+- A test with birds
+- A unit test
+- A fuzz test
+? It complements pre-release testing.
+
+Q: What is fuzz testing?
+= Feeding random or malformed inputs to find crashes and vulnerabilities
+- Testing with soft inputs
+- Testing UI blur
+- Testing performance
+? It is useful for parsers and security-sensitive code.
+
+Q: What is the benefit of trunk-based development with feature flags for testing?
+= Small frequent merges reduce integration risk, with unfinished features hidden by flags
+- It removes tests
+- It needs no CI
+- It avoids code review
+? It supports continuous delivery.

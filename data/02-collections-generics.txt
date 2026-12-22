@@ -1,0 +1,516 @@
+# List, Set and Queue
+
+Q: Which List implementation gives O(1) random access by index?
+= ArrayList
+- LinkedList
+- TreeSet
+- ArrayDeque
+? ArrayList is backed by an array. LinkedList must walk nodes.
+
+Q: What is the average time complexity of adding to the end of an ArrayList?
+= Amortized O(1)
+- O(n) every time
+- O(log n)
+- O(n^2)
+? Occasional resizing copies the array, but amortized cost per add is constant.
+
+Q: What is the default growth behavior of ArrayList when full?
+= It allocates a larger array (about 1.5x) and copies elements
+- It throws an exception
+- It adds a linked node
+- It doubles exactly and never copies
+? Growth by roughly 50% keeps the amortized cost low.
+
+Q: When is LinkedList a better choice than ArrayList?
+= Rarely; mainly for frequent insertions and removals via an iterator at known positions
+- Whenever you need random access
+- Whenever memory is tight
+- For all queue use cases
+? Cache locality usually makes ArrayList or ArrayDeque faster even for queues.
+
+Q: Which collection does not allow duplicate elements?
+= Set
+- List
+- Queue
+- Deque
+? Sets use equals/hashCode or compareTo to reject duplicates.
+
+Q: What is the difference between HashSet and TreeSet?
+= HashSet is unordered with O(1) average operations; TreeSet is sorted with O(log n)
+- HashSet is sorted; TreeSet is unordered
+- TreeSet allows null and duplicates
+- They are identical
+? TreeSet uses a red-black tree and requires comparable elements or a Comparator.
+
+Q: Which Set preserves insertion order?
+= LinkedHashSet
+- HashSet
+- TreeSet
+- EnumSet only
+? LinkedHashSet keeps a linked list through its entries.
+
+Q: What does `List.of(1,2,3)` return?
+= An immutable list
+- A mutable ArrayList
+- A synchronized list
+- A LinkedList
+? Modification throws UnsupportedOperationException, and null elements are rejected.
+
+Q: What does `Arrays.asList(arr)` return?
+= A fixed-size list backed by the array
+- A resizable ArrayList copy
+- An immutable list
+- A Set
+? Elements can be replaced but not added or removed.
+
+Q: What is the result of removing an element from a list while iterating with a for-each loop?
+= ConcurrentModificationException is typically thrown
+- The element is removed safely
+- The loop restarts
+- Nothing happens
+? Use Iterator.remove or removeIf instead.
+
+Q: How do you safely remove elements matching a condition from a List?
+= list.removeIf(predicate)
+- Remove inside a for-each loop
+- Set them to null
+- Use list.clear()
+? removeIf handles iteration internally and safely.
+
+Q: Which interface represents a FIFO queue?
+= Queue
+- Stack
+- Set
+- Map
+? Queue offers offer/poll/peek. Deque supports both ends.
+
+Q: Which class is recommended for a stack in modern Java?
+= ArrayDeque used via push/pop
+- Stack
+- Vector
+- Hashtable
+? Stack extends synchronized Vector. Deque's stack methods are faster and cleaner.
+
+Q: What does PriorityQueue guarantee about iteration order?
+= None; only poll/peek return the smallest element by ordering
+- Fully sorted iteration
+- Insertion order
+- Reverse order
+? It is a binary heap. Iterating does not give sorted order.
+
+Q: What is the time complexity of PriorityQueue offer and poll?
+= O(log n)
+- O(1)
+- O(n)
+- O(n log n)
+? Heap sift-up and sift-down are logarithmic.
+
+Q: What is the difference between `Queue.offer` and `add`?
+= offer returns false when capacity is bounded and full; add throws an exception
+- offer throws; add returns false
+- They are identical
+- add is for priority queues only
+? offer is the non-throwing variant for bounded queues.
+
+Q: Which interface should a class implement to define natural ordering?
+= Comparable
+- Comparator
+- Sortable
+- Ordered
+? Comparable defines compareTo inside the class. Comparator defines an external ordering.
+
+Q: What is the difference between Comparable and Comparator?
+= Comparable is the class's natural order; Comparator is a separate pluggable ordering
+- Comparable is external; Comparator is internal
+- Comparator is only for Strings
+- They cannot be used together
+? You can sort by multiple criteria using Comparator.comparing(...).thenComparing(...).
+
+Q: What happens when compareTo is inconsistent with equals in a TreeSet?
+= TreeSet treats elements as duplicates based on compareTo, not equals
+- It throws an exception
+- It uses equals only
+- Nothing changes
+? Sorted collections define equality by comparison result 0.
+
+Q: What does `Collections.unmodifiableList(list)` return?
+= A read-only view that reflects changes to the original list
+- A deep copy that is immutable
+- A synchronized list
+- A LinkedList
+? Use List.copyOf for an independent immutable snapshot.
+
+Q: What does `List.copyOf(list)` do?
+= Returns an immutable copy
+- Returns a view
+- Returns a mutable copy
+- Sorts the list
+? The copy does not change when the source changes.
+
+# Map
+
+Q: What is the average time complexity of HashMap get and put?
+= O(1)
+- O(log n)
+- O(n)
+- O(n log n)
+? Hashing maps keys to buckets. Poor hashes can degrade performance.
+
+Q: What data structure resolves collisions in a Java 8+ HashMap bucket with many entries?
+= A linked list that converts to a red-black tree beyond a threshold
+- Only linked lists
+- Open addressing
+- A sorted array
+? Treeification (default at 8 entries per bucket and table size 64+) reduces worst-case lookup to O(log n).
+
+Q: What is the default load factor of HashMap?
+= 0.75
+- 0.5
+- 1.0
+- 0.9
+? When size exceeds capacity times load factor, the table is resized.
+
+Q: What is the default initial capacity of a HashMap?
+= 16
+- 8
+- 32
+- 10
+? Capacity is always a power of two.
+
+Q: Does HashMap allow null keys and values?
+= Yes, one null key and many null values
+- No nulls at all
+- Null keys only
+- Null values only
+? ConcurrentHashMap and Hashtable do not allow nulls.
+
+Q: What is the difference between HashMap and Hashtable?
+= Hashtable is legacy and synchronized with no null keys; HashMap is unsynchronized and allows null
+- HashMap is synchronized
+- Hashtable allows null keys
+- There is no difference
+? Prefer ConcurrentHashMap for concurrency.
+
+Q: What does LinkedHashMap provide that HashMap does not?
+= Predictable iteration order (insertion or access order)
+- Sorted keys
+- Thread safety
+- Null protection
+? Access-order mode makes it easy to build an LRU cache.
+
+Q: How can you build a simple LRU cache using LinkedHashMap?
+= Use access-order mode and override removeEldestEntry
+- Use TreeMap with comparators
+- Use WeakHashMap
+- Use Hashtable
+? Accessing an entry moves it to the end, and the eldest is evicted when the size limit is exceeded.
+
+Q: What is the complexity of TreeMap get and put?
+= O(log n)
+- O(1)
+- O(n)
+- O(1) amortized
+? TreeMap is a red-black tree and keeps keys sorted.
+
+Q: What is a WeakHashMap?
+= A map whose keys are weakly referenced and can be garbage collected
+- A map limited to 10 entries
+- A map storing weak passwords
+- A sorted map
+? Entries disappear when keys are no longer strongly reachable. Useful for caches keyed by object identity.
+
+Q: What is the safe way to update a value in a map when absent?
+= computeIfAbsent or merge
+- get, then put without checks
+- containsKey then remove
+- putAll
+? These methods express the intent atomically on ConcurrentHashMap and cleanly on HashMap.
+
+Q: What does `map.merge(key, 1, Integer::sum)` do?
+= Inserts 1 if absent, otherwise adds 1 to the existing value
+- Replaces the value with 1
+- Removes the key
+- Throws if the key exists
+? It is a concise word-count idiom.
+
+Q: Which method iterates map entries most efficiently when you need both key and value?
+= entrySet()
+- keySet() then get() for each key
+- values()
+- toString()
+? entrySet avoids an extra lookup per key.
+
+Q: What does `Map.of(...)` return?
+= An immutable map that rejects nulls and duplicate keys
+- A mutable HashMap
+- A sorted map
+- A synchronized map
+? Iteration order of Map.of is unspecified.
+
+Q: What is required of keys in a HashMap?
+= Consistent equals and hashCode, ideally immutable
+- They must be Strings
+- They must implement Serializable
+- They must be Comparable
+? Mutating a key after insertion can make the entry unreachable.
+
+Q: How does ConcurrentHashMap achieve thread safety in Java 8+?
+= CAS operations and fine-grained locking on individual bins
+- A single global lock
+- Copying the whole map on write
+- Using only volatile
+? This allows high concurrency for reads and updates.
+
+Q: What does ConcurrentHashMap guarantee for `size()` under concurrent updates?
+= An approximate value; it may change as you read it
+- An exact snapshot always
+- It blocks all writers
+- It throws
+? Do not use size for control decisions in concurrent code.
+
+Q: Which map is best for enum keys?
+= EnumMap
+- TreeMap only
+- WeakHashMap
+- Hashtable
+? EnumMap uses an array indexed by ordinal and is fast and compact.
+
+Q: What is `IdentityHashMap`?
+= A map that compares keys by reference (==) instead of equals
+- A map that stores identity cards
+- A sorted map
+- A thread-safe map
+? It is used for special cases like graph traversal and serialization frameworks.
+
+Q: What happens when you call `put` with an existing key in a HashMap?
+= The old value is replaced and returned
+- A second entry is added
+- An exception is thrown
+- The old value is kept
+? put returns the previous value or null.
+
+Q: What does `keySet()` of a HashMap return?
+= A view backed by the map
+- An independent copy
+- A sorted list
+- An array
+? Removing from the key set removes the mapping.
+
+Q: What is the iteration order guarantee of HashMap?
+= None
+- Insertion order
+- Sorted order
+- Reverse insertion order
+? Do not depend on it. Use LinkedHashMap or TreeMap when order matters.
+
+# Generics and utilities
+
+Q: What is the purpose of generics?
+= Compile-time type safety and avoiding casts
+- Faster runtime execution
+- Dynamic typing
+- Replacing interfaces
+? The compiler checks type arguments and inserts casts.
+
+Q: What is type erasure?
+= Generic type information is removed at compile time and replaced by bounds or Object
+- Types are deleted from the source
+- Generics are retained at runtime
+- Types are converted to interfaces
+? That is why `List<String>` and `List<Integer>` share the same runtime class.
+
+Q: Why can you not do `new T()` in a generic class?
+= Because T is erased at runtime and the compiler cannot know the constructor
+- Because T is always abstract
+- Because generics forbid classes
+- Because of final restrictions
+? Pass a Class<T> or a Supplier<T> instead.
+
+Q: What does `List<?>` mean?
+= A list of unknown type; you can read as Object but cannot add (except null)
+- A list that accepts anything
+- A raw list
+- A list of wildcards only
+? Unbounded wildcards express read-only use.
+
+Q: What does the PECS rule stand for?
+= Producer Extends, Consumer Super
+- Public Extends, Class Super
+- Primitive Extends, Collection Super
+- Parent Extends, Child Super
+? Use `? extends T` when reading from a structure and `? super T` when writing to it.
+
+Q: What is a bounded type parameter?
+= `<T extends Number>` restricting T to Number or subclasses
+- A parameter with a max length
+- A parameter bound to a thread
+- A static type
+? Bounds let you call methods of the bound type.
+
+Q: Is `List<Object>` a supertype of `List<String>`?
+= No, generics are invariant
+- Yes, because String extends Object
+- Yes, only for immutable lists
+- Only at runtime
+? Use `List<? extends Object>` or `List<?>` for read access to any list.
+
+Q: What is a raw type?
+= A generic class used without type arguments, like `List`
+- A primitive array
+- A type with no constructor
+- An unchecked exception
+? Raw types bypass compile-time checks and should be avoided.
+
+Q: Which method sorts a List in natural order?
+= Collections.sort(list) or list.sort(null)
+- Arrays.sort(list) only
+- list.order()
+- Sorting is not possible
+? Both use a stable merge-based TimSort for objects.
+
+Q: Which sort algorithm does Arrays.sort use for primitive arrays?
+= Dual-pivot quicksort
+- Bubble sort
+- TimSort
+- Heap sort
+? Object arrays use stable TimSort.
+
+Q: Is Collections.sort stable?
+= Yes
+- No
+- Only for numbers
+- Only for Strings
+? Equal elements keep their relative order.
+
+Q: What does Collections.synchronizedList provide?
+= A list wrapper with synchronized methods, but iteration still needs manual locking
+- Full lock-free access
+- A copy-on-write list
+- Immutability
+? Compound actions like iteration require synchronizing on the list.
+
+Q: When is CopyOnWriteArrayList a good fit?
+= Many reads and very few writes, such as listener lists
+- Heavy write workloads
+- Large frequently modified lists
+- Single-threaded code
+? Each write copies the whole array, but iteration is lock-free and snapshot-based.
+
+Q: What does `Collections.emptyList()` return?
+= An immutable shared empty list
+- null
+- A new ArrayList
+- An empty array
+? Returning empty collections instead of null avoids null checks.
+
+Q: What is `Iterator.hasNext()` used for?
+= Checking whether more elements remain
+- Resetting the iterator
+- Removing the last element
+- Cloning the iterator
+? Use with `next()`. For-each uses an iterator internally.
+
+Q: What is the fail-fast behavior of ArrayList iterators?
+= They throw ConcurrentModificationException when the list is structurally modified during iteration
+- They wait for other threads
+- They copy the list
+- They ignore changes
+? It is a best-effort detection, not a thread-safety guarantee.
+
+Q: What is the time complexity of `contains` on an ArrayList?
+= O(n)
+- O(1)
+- O(log n)
+- O(n log n)
+? It scans linearly. Use a HashSet for frequent membership checks.
+
+Q: What does the `Deque` interface add to Queue?
+= Insertion and removal at both ends
+- Sorted order
+- Thread safety
+- Random access
+? ArrayDeque and LinkedList implement it.
+
+Q: Which collection is appropriate for a bounded blocking producer-consumer buffer?
+= ArrayBlockingQueue
+- ArrayList
+- TreeSet
+- HashMap
+? Producers block when full, and consumers block when empty.
+
+Q: What does `Collections.shuffle` do?
+= Randomly permutes the list
+- Sorts descending
+- Reverses it
+- Removes duplicates
+? Provide a Random with a seed for reproducibility.
+
+Q: Which method creates a stream from a collection?
+= collection.stream()
+- collection.toStream()
+- Stream.from(collection)
+- collection.iterate()
+? Streams are covered in Modern Java but start from the collection API.
+
+Q: How do you remove duplicates from a List while keeping order?
+= new ArrayList<>(new LinkedHashSet<>(list))
+- new ArrayList<>(new HashSet<>(list))
+- list.unique()
+- Collections.dedupe(list)
+? LinkedHashSet removes duplicates and keeps first-seen order.
+
+Q: What does `Arrays.binarySearch` require?
+= A sorted array
+- An unsorted array
+- A List
+- A hash index
+? On unsorted input the result is undefined.
+
+Q: What is the hash code contract if a field used in hashCode is mutated after insertion into a HashSet?
+= The element may no longer be found by contains or remove
+- The set rebuilds automatically
+- An exception is thrown
+- Nothing breaks
+? The element sits in the bucket for its old hash.
+
+Q: What is `BitSet` used for?
+= Compact storage of boolean flags indexed by integers
+- Sorting bits
+- Encrypting data
+- Parsing binary files
+? It uses one bit per flag and is memory efficient for dense sets.
+
+Q: What is the difference between `Iterator` and `ListIterator`?
+= ListIterator supports bidirectional traversal and element replacement or insertion
+- ListIterator works only on Sets
+- Iterator is bidirectional
+- No difference
+? ListIterator works on Lists with previous(), set() and add().
+
+Q: What is the difference between a shallow copy and a deep copy of a collection?
+= A shallow copy shares the element objects; a deep copy also copies the elements
+- A shallow copy is immutable
+- A deep copy shares references
+- They are the same
+? new ArrayList<>(list) is shallow, so mutating shared elements affects both lists.
+
+Q: What are the characteristics of `LinkedHashMap` with `accessOrder=true`?
+= Iteration order follows most recently accessed entries last
+- Sorted by value
+- Insertion order only
+- Random order
+? Each get moves the entry to the tail.
+
+Q: Which interface does `TreeMap` implement that `HashMap` does not?
+= NavigableMap
+- Serializable
+- Cloneable
+- Map
+? NavigableMap offers floorKey, ceilingKey, headMap and tailMap.
+
+Q: What is the output of `new ArrayList<>(List.of(3,1,2)).stream().sorted().toList()`?
+= [1, 2, 3]
+- [3, 1, 2]
+- [3, 2, 1]
+- Compile error
+? sorted() uses natural ordering and toList() (Java 16+) returns an unmodifiable list.

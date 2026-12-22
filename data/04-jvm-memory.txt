@@ -1,0 +1,460 @@
+# Memory areas
+
+Q: Where are objects allocated in the JVM?
+= The heap
+- The thread stack
+- Metaspace
+- The program counter register
+? Local primitives and references live in stack frames, while the objects they point to live on the heap (escape analysis can sometimes avoid heap allocation).
+
+Q: What is stored in a thread's stack?
+= Frames with local variables, operand stack and return addresses
+- All objects
+- Class metadata
+- The string pool
+? Each method call pushes a frame, and each thread has its own stack.
+
+Q: What replaced PermGen in Java 8?
+= Metaspace in native memory
+- The young generation
+- The code cache
+- Compressed oops
+? Metaspace stores class metadata and grows in native memory by default.
+
+Q: What does a `java.lang.OutOfMemoryError: Metaspace` usually indicate?
+= Too many loaded classes or a classloader leak
+- A deep recursion
+- Too many threads
+- A full disk
+? Frequent redeploys with leaking classloaders are a classic cause.
+
+Q: Which flag sets the maximum heap size?
+= -Xmx
+- -Xms
+- -Xss
+- -XX:MaxMeta
+? -Xms sets the initial heap, and -Xss sets thread stack size.
+
+Q: What does `-Xss` configure?
+= The stack size per thread
+- Shared heap size
+- Survivor space
+- Secondary swap
+? Deep recursion may need a larger stack, but many threads multiply the cost.
+
+Q: What is the string pool's location in modern JVMs?
+= The heap
+- PermGen
+- The stack
+- Native memory only
+? Since Java 7 interned strings live in the heap and can be collected.
+
+Q: What is the young generation split into?
+= Eden and two survivor spaces
+- Old and permanent
+- Stack and heap
+- Tenured and code cache
+? New objects start in Eden and survive through survivor spaces before promotion.
+
+Q: What is the old (tenured) generation for?
+= Long-lived objects promoted after surviving several collections
+- New objects only
+- Class metadata
+- Thread stacks
+? Collections of the old generation are costlier.
+
+Q: What are compressed ordinary object pointers (compressed oops)?
+= 32-bit references used in 64-bit JVMs for heaps under about 32 GB
+- Compressed class files
+- Encrypted pointers
+- Short strings
+? They save memory and improve cache usage.
+
+Q: What is direct memory (off-heap) used for?
+= NIO buffers allocated outside the Java heap
+- Stack storage
+- Metaspace only
+- String pool
+? ByteBuffer.allocateDirect avoids a copy during I/O but is not managed by normal GC sizing.
+
+Q: What does the program counter register hold?
+= The address of the current JVM instruction per thread
+- The heap pointer
+- Static variables
+- Class loader names
+? Each thread has its own PC register.
+
+Q: What are the typical causes of `java.lang.OutOfMemoryError: Java heap space`?
+= Too many live objects or a memory leak
+- Too deep recursion
+- Too many classes
+- Missing JDK
+? A heap dump helps find the retained objects.
+
+Q: What is a memory leak in a garbage-collected language?
+= Objects that are no longer needed but remain reachable
+- Memory freed twice
+- A dangling pointer
+- An unclosed file only
+? Static collections, listeners and ThreadLocals are common causes.
+
+Q: Which flag creates a heap dump on OutOfMemoryError?
+= -XX:+HeapDumpOnOutOfMemoryError
+- -XX:+DumpHeap
+- -verbose:gc
+- -XX:+PrintHeap
+? Analyze the dump with Eclipse MAT or VisualVM.
+
+# Garbage collection
+
+Q: Which objects are eligible for garbage collection?
+= Objects not reachable from any GC root
+- Objects with no fields
+- Objects older than 1 minute
+- Objects marked final
+? GC roots include thread stacks, static fields and JNI references.
+
+Q: Does `System.gc()` force a garbage collection?
+= No, it is only a hint that the JVM may ignore
+- Yes, always immediately
+- It disables GC
+- It clears the heap
+? Avoid it in production code.
+
+Q: What is a stop-the-world pause?
+= All application threads halt while the GC performs certain work
+- A thread sleeping
+- A deadlock
+- A slow query
+? Modern collectors minimize but do not always eliminate such pauses.
+
+Q: Which GC is the default in Java 9 and later for server-class machines?
+= G1
+- Parallel
+- Serial
+- CMS
+? G1 has been default since Java 9. CMS was removed in Java 14.
+
+Q: What is the key idea of the G1 collector?
+= Splits the heap into regions and collects those with the most garbage first
+- Uses one contiguous young generation only
+- Never pauses
+- Compacts only on exit
+? It aims for a pause-time target with -XX:MaxGCPauseMillis.
+
+Q: What are ZGC and Shenandoah designed for?
+= Very low pause times with mostly concurrent work, even on large heaps
+- Maximum throughput only
+- Small single-core systems
+- Disabling compaction
+? They keep pauses short regardless of heap size.
+
+Q: Which collector prioritizes throughput?
+= Parallel GC
+- ZGC
+- Epsilon
+- Shenandoah
+? It uses multiple threads for stop-the-world collection.
+
+Q: What is the Epsilon GC?
+= A no-op collector that allocates but never reclaims
+- A concurrent mark collector
+- A generational collector
+- A compacting collector
+? Useful for short-lived tests and performance experiments.
+
+Q: What is the difference between minor and major GC?
+= Minor collects the young generation; major (full) involves the old generation
+- Minor is for stacks, major is for heap
+- They are identical
+- Major runs only at JVM exit
+? Frequent full GCs signal memory pressure or leaks.
+
+Q: What are weak references used for?
+= Referencing objects without preventing their collection
+- Making objects immutable
+- Marking fields volatile
+- Locking objects
+? WeakReference is cleared when only weak references remain.
+
+Q: What is the difference between SoftReference and WeakReference?
+= Soft references are cleared only under memory pressure; weak ones are cleared at the next GC
+- They are identical
+- Weak is stronger
+- Soft is never cleared
+? SoftReference suits memory-sensitive caches.
+
+Q: What does a PhantomReference allow?
+= Running cleanup after an object is finalized and unreachable
+- Reading the object's state
+- Resurrecting the object
+- Pinning it in memory
+? It is used with ReferenceQueue. The Cleaner API is the modern alternative to finalizers.
+
+Q: Why are finalizers discouraged?
+= They are unpredictable, slow and deprecated for removal
+- They run too early
+- They are not supported in Java
+- They are only for arrays
+? Use try-with-resources or Cleaner.
+
+Q: What does a mark-and-sweep collector do?
+= Marks reachable objects, then reclaims unmarked ones
+- Copies objects only
+- Counts references
+- Compresses strings
+? Mark-compact adds compaction to reduce fragmentation.
+
+Q: What is reference counting's weakness that Java avoids?
+= It cannot reclaim cyclic references
+- It is too fast
+- It needs sorting
+- It uses too little memory
+? Tracing collectors handle cycles.
+
+Q: What is the generational hypothesis?
+= Most objects die young
+- Old objects die first
+- All objects live equally long
+- Objects die at random
+? Generational GC exploits this by collecting young objects frequently.
+
+Q: Which flag selects the G1 collector explicitly?
+= -XX:+UseG1GC
+- -XX:+UseG1
+- -Xgc:g1
+- -XX:G1=true
+? Similarly -XX:+UseZGC selects ZGC.
+
+Q: What does `-verbose:gc` or `-Xlog:gc` provide?
+= GC event logging
+- Class loading logs
+- Network traces
+- Thread dumps
+? GC logs help tune pause times and sizing.
+
+Q: What is premature promotion?
+= Short-lived objects moved to the old generation too early
+- A thread priority bump
+- Early class loading
+- A faster allocation
+? It increases old-generation pressure and full GCs.
+
+Q: What is a TLAB?
+= A thread-local allocation buffer that speeds up object allocation
+- A thread lock table
+- A tuning label
+- A table of loaded assemblies
+? Each thread allocates in its own chunk of Eden without locking.
+
+# Class loading and execution
+
+Q: What are the three built-in class loader types in a typical JVM?
+= Bootstrap, platform (formerly extension) and application
+- Heap, stack, static
+- Parent, child, sibling
+- User, system, kernel
+? They form a delegation hierarchy.
+
+Q: What is the parent delegation model?
+= A loader asks its parent to load a class first before trying itself
+- A child always loads first
+- Every loader loads independently
+- The bootstrap loader is skipped
+? It prevents core classes from being replaced by user-defined ones.
+
+Q: What are the phases of class loading and linking?
+= Loading, linking (verify, prepare, resolve) and initialization
+- Compile, link, run
+- Parse, load, execute
+- Fetch, store, delete
+? Initialization runs static initializers.
+
+Q: When is a class initialized?
+= On first active use such as new, static member access or a static method call
+- At JVM startup for all classes
+- At compile time
+- When imported
+? Initialization is lazy.
+
+Q: What is JIT compilation?
+= Compiling frequently executed bytecode to native code at runtime
+- Compiling source ahead of time only
+- Interpreting only
+- Linking libraries
+? HotSpot profiles code and optimizes hot methods.
+
+Q: What are C1 and C2?
+= HotSpot's client (quick) and server (aggressive) JIT compilers used in tiered compilation
+- Garbage collectors
+- Class loaders
+- Verification tools
+? Code starts interpreted, then compiled by C1 and later C2.
+
+Q: What is method inlining?
+= Replacing a method call with its body to remove call overhead
+- Moving a method to another class
+- Making a method final
+- Hiding methods
+? It enables other optimizations. Small methods are good inlining candidates.
+
+Q: What is escape analysis?
+= Determining whether an object can be seen outside a method or thread, enabling optimizations like stack allocation or lock elision
+- Detecting exceptions
+- Finding unused imports
+- Checking escape characters
+? It can eliminate allocations for objects that do not escape.
+
+Q: What is the effect of JVM warm-up?
+= Early execution is slower until hot code is compiled
+- Memory reduces
+- GC stops
+- Threads are created
+? Benchmarks must account for warm-up, for example by using JMH.
+
+Q: What is GraalVM Native Image?
+= Ahead-of-time compilation of Java apps into native executables with fast startup
+- A faster garbage collector
+- A JVM debugger
+- A bytecode editor
+? It trades dynamic features like reflection (needs configuration) for startup and footprint.
+
+Q: What is bytecode?
+= The platform-independent instruction set executed by the JVM
+- Machine code
+- Source code
+- A text format for configs
+? javac compiles .java to .class bytecode.
+
+Q: Which tool shows bytecode of a class?
+= javap -c
+- javac -d
+- jar tf
+- jps
+? javap disassembles class files.
+
+Q: What does `jps` show?
+= Running Java processes
+- Java packages
+- JVM properties
+- Plugin status
+? It lists JVM process IDs for use with other tools.
+
+Q: Which tool captures a thread dump?
+= jstack
+- jmap
+- jstat
+- javac
+? Thread dumps reveal deadlocks and blocked threads.
+
+Q: Which tool creates a heap dump of a running JVM?
+= jmap -dump or jcmd GC.heap_dump
+- jstack
+- javap
+- jar
+? Dumps may be large and pause the app briefly.
+
+Q: What does `jcmd` do?
+= Sends diagnostic commands to a running JVM
+- Compiles code
+- Creates jars
+- Runs tests
+? It consolidates many diagnostic operations.
+
+Q: What is Java Flight Recorder (JFR)?
+= A low-overhead event recording tool built into the JVM for profiling and diagnostics
+- A packaging tool
+- A test framework
+- A version manager
+? JFR files can be opened in JDK Mission Control.
+
+Q: What is a memory barrier?
+= An instruction preventing certain reordering of memory operations
+- A physical memory limit
+- A GC pause
+- A stack guard
+? volatile and synchronized use barriers to enforce visibility.
+
+Q: What is the Java module system (JPMS) from Java 9 for?
+= Explicit module boundaries and strong encapsulation of packages
+- Dynamic class loading
+- Thread pooling
+- Maven replacement
+? Modules declare requires and exports in module-info.java.
+
+Q: What is the classpath?
+= Where the JVM and compiler look for user classes and jars
+- The path to the JDK
+- A thread path
+- The heap location
+? The module path is its modular counterpart.
+
+Q: Why do some libraries cause `ClassNotFoundException` vs `NoClassDefFoundError`?
+= The former is thrown when loading by name fails dynamically; the latter when a class present at compile time is missing at runtime
+- They are identical
+- The latter is for interfaces only
+- The former is an Error
+? NoClassDefFoundError often indicates a static initialization failure or missing dependency.
+
+Q: What is the `-XX:+UseStringDeduplication` flag aimed at?
+= Reducing memory by sharing identical String contents (G1 and others)
+- Deleting duplicate files
+- Compiling strings
+- Faster equals
+? It deduplicates the backing arrays, not the String objects.
+
+Q: How does the JVM decide the number of GC threads by default?
+= Based on the number of available processors
+- It always uses 1
+- It uses 100
+- Based on heap size only
+? Containers should set CPU limits so the JVM detects them correctly.
+
+Q: What does JVM container awareness mean?
+= The JVM respects cgroup memory and CPU limits when sizing heap and threads
+- It runs only in containers
+- It encrypts the container
+- It ignores limits
+? Use -XX:MaxRAMPercentage to size the heap relative to container memory.
+
+Q: What does `-XX:MaxRAMPercentage=75` do?
+= Sets the max heap to 75% of available memory
+- Limits CPU to 75%
+- Limits stack to 75%
+- Reserves 75% for native code
+? It is a convenient flag for containerized Java.
+
+Q: What is a safepoint?
+= A point where the JVM can pause all threads for operations like GC
+- A backup of code
+- A secure area for secrets
+- A checkpoint for databases
+? Long time-to-safepoint can cause latency spikes.
+
+Q: What is a common cause of high CPU in a Java process?
+= Hot loops, excessive GC, or busy threads identified via thread dumps and profilers
+- A large disk
+- A long class name
+- Too many comments
+? Correlate the thread ID with a stack dump to find hot code.
+
+Q: What is `Unsafe` in Java?
+= An internal API for low-level memory and CAS operations, not intended for general use
+- A class for exception handling
+- A security manager
+- A compiler flag
+? Libraries like Netty use it, and standard APIs like VarHandle are the supported replacement.
+
+Q: What is a VarHandle?
+= A typed reference giving atomic and ordered access to fields and array elements
+- A variable name
+- A handle to a file
+- A class loader
+? It supersedes many uses of Unsafe and AtomicFieldUpdater.
+
+Q: What does the Java `final` field guarantee about safe publication?
+= Properly constructed objects' final fields are visible to other threads without extra synchronization
+- Fields cannot be read
+- Nothing
+- Fields are volatile
+? This is a key reason immutable objects are safe to share.

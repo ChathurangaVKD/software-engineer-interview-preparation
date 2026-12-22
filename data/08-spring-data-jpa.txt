@@ -1,0 +1,458 @@
+# JPA and Hibernate basics
+
+Q: What is JPA?
+= A Jakarta specification for object-relational mapping in Java
+- A database engine
+- A web framework
+- A connection pool
+? Hibernate is the most common implementation.
+
+Q: What is the difference between JPA and Hibernate?
+= JPA is the specification; Hibernate is an implementation with extra features
+- Hibernate is the specification
+- They are unrelated
+- JPA is a database
+? Using JPA APIs keeps code portable across providers.
+
+Q: What does @Entity do?
+= Marks a class as a persistent entity mapped to a table
+- Marks a DTO
+- Marks a REST resource
+- Marks a configuration
+? Entities need an @Id and a no-argument constructor (at least protected).
+
+Q: What does @Id with @GeneratedValue(strategy = IDENTITY) mean?
+= The database generates the key through an auto-increment column
+- The app generates a UUID
+- A sequence object is used
+- Keys are assigned manually
+? IDENTITY disables JDBC batch inserts in Hibernate because the id is needed immediately.
+
+Q: Which generation strategy is usually better for batch inserts on PostgreSQL?
+= SEQUENCE
+- IDENTITY
+- TABLE
+- AUTO with a random seed
+? Hibernate can pre-allocate ids with sequences and batch inserts.
+
+Q: What is the persistence context?
+= The first-level cache and unit of work holding managed entities
+- A global cache
+- A connection pool
+- A database schema
+? Within it, one row maps to one entity instance.
+
+Q: What are the entity states in JPA?
+= New (transient), managed, detached and removed
+- Open, closed, locked
+- Read, write, delete
+- Active, passive
+? State transitions are driven by persist, merge, detach and remove.
+
+Q: What is dirty checking?
+= Hibernate detects changes to managed entities and writes updates on flush
+- Checking for dirty data in the file system
+- Checking for SQL injection
+- Cleaning up cache
+? No explicit save is needed for managed entities inside a transaction.
+
+Q: What does `EntityManager.flush()` do?
+= Synchronizes pending changes to the database without committing
+- Commits the transaction
+- Clears the cache
+- Closes the session
+? Flush happens automatically before queries and at commit.
+
+Q: What is the difference between `persist` and `merge`?
+= persist makes a new entity managed; merge copies a detached entity's state onto a managed instance
+- merge creates only
+- persist updates detached entities
+- They are the same
+? merge returns the managed copy.
+
+Q: What does `getReference` do compared to `find`?
+= Returns a lazy proxy without hitting the database until accessed
+- Always queries immediately
+- Deletes the entity
+- Returns a copy
+? Useful for setting associations without loading.
+
+Q: What is the default fetch type for @ManyToOne?
+= EAGER
+- LAZY
+- NONE
+- BATCH
+? @OneToMany and @ManyToMany default to LAZY.
+
+Q: What is the default fetch type for @OneToMany?
+= LAZY
+- EAGER
+- JOIN
+- SELECT only
+? Accessing a lazy collection outside a session causes LazyInitializationException.
+
+Q: What causes LazyInitializationException?
+= Accessing a lazy association after the session or transaction is closed
+- Using a wrong SQL
+- A missing column
+- Using too many threads
+? Fetch required data inside the transaction or use fetch joins or DTO projections.
+
+Q: What is the N+1 query problem?
+= One query loads N parents and then N additional queries load their children lazily
+- N queries on the same table
+- A table with N+1 columns
+- N threads making queries
+? Fix with JOIN FETCH, entity graphs, batch fetching or DTO projections.
+
+Q: How do you fix an N+1 problem in JPQL?
+= Use JOIN FETCH to load the association in the same query
+- Increase pool size
+- Add @Transactional
+- Use native queries only
+? Beware of pagination with collection fetch joins.
+
+Q: What does `@EntityGraph` do?
+= Defines which associations to fetch eagerly for a query
+- Draws an ER diagram
+- Creates indexes
+- Defines cache
+? It is an alternative to JOIN FETCH in repositories.
+
+Q: What does `@BatchSize` do?
+= Loads lazy associations for several parents in fewer queries
+- Limits memory
+- Sets commit frequency
+- Controls the thread count
+? It reduces N+1 to N/batch + 1.
+
+Q: What is cascade in JPA?
+= Propagating persistence operations from a parent to related entities
+- A water feature
+- A query chain
+- A caching rule
+? CascadeType values include PERSIST, MERGE, REMOVE and ALL.
+
+Q: What does `orphanRemoval = true` do?
+= Deletes child entities removed from the parent's collection
+- Removes parents without children
+- Removes unused tables
+- Prevents deletes
+? It applies to one-to-one and one-to-many relationships.
+
+Q: What is the owning side of a bidirectional relationship?
+= The side holding the foreign key, which has no `mappedBy`
+- The side with mappedBy
+- Always the parent
+- Both sides
+? Changes to the inverse side are not persisted unless the owning side is updated.
+
+Q: What does `mappedBy` indicate?
+= The field on the other entity that owns the relationship
+- A column name
+- A table alias
+- A join type
+? It prevents duplicate foreign key mapping.
+
+Q: Why must `equals` and `hashCode` be carefully implemented on entities?
+= Entities are placed in sets and compared across states, and using generated ids or lazy fields can break equality
+- JPA forbids them
+- Hibernate overrides them
+- They are used for SQL
+? A common approach is to use a business key or a stable id strategy.
+
+Q: What does `@Version` provide?
+= Optimistic locking through a version column
+- Schema versioning
+- API versioning
+- Row history
+? A concurrent update causes OptimisticLockException.
+
+Q: What is the difference between optimistic and pessimistic locking?
+= Optimistic detects conflicts at commit with versions; pessimistic locks rows up front
+- Optimistic uses database locks
+- Pessimistic never blocks
+- They are identical
+? Pessimistic uses SELECT ... FOR UPDATE.
+
+Q: What does the first-level cache do?
+= Caches entities within one persistence context
+- Caches across the JVM
+- Caches HTTP responses
+- Caches SQL plans
+? It is always on and per session.
+
+Q: What is the second-level cache?
+= A shared cache across sessions provided by a cache provider
+- A per-request cache
+- A browser cache
+- A JDBC cache
+? It must be enabled and requires careful invalidation.
+
+Q: What is the difference between JPQL and native queries?
+= JPQL targets entities and is database independent; native queries use database SQL
+- JPQL is faster
+- Native queries are portable
+- JPQL targets tables
+? Native queries are useful for vendor features.
+
+Q: What does the Criteria API offer?
+= Type-safe programmatic query building
+- Caching
+- Entity generation
+- Schema export
+? It is verbose, so many teams use Querydsl or Specifications.
+
+Q: What does `spring.jpa.hibernate.ddl-auto=update` do and why is it risky?
+= It alters the schema automatically at startup, which can be unsafe in production
+- Updates data only
+- Drops tables in tests
+- Backs up the database
+? Use migrations like Flyway or Liquibase in production.
+
+Q: What does `ddl-auto=validate` do?
+= Checks that the schema matches the entities and fails otherwise
+- Creates the schema
+- Drops the schema
+- Updates the schema
+? It is a safe check when migrations manage the schema.
+
+Q: What is `@Embeddable` / `@Embedded` used for?
+= Mapping a value object's fields into the owner's table
+- Embedding SQL
+- Embedding images
+- Defining a view
+? It groups columns without a separate identity.
+
+Q: What are inheritance mapping strategies in JPA?
+= SINGLE_TABLE, JOINED and TABLE_PER_CLASS
+- ONE, TWO, THREE
+- STAR, SNOWFLAKE
+- PARENT, CHILD
+? SINGLE_TABLE is fast but uses nullable columns.
+
+Q: What is a `@MappedSuperclass`?
+= A non-entity base class whose mapped fields are inherited by entities
+- A superclass entity with its own table
+- A DTO
+- A view
+? It is useful for common id and audit fields.
+
+Q: What does `@Enumerated(EnumType.STRING)` provide over ORDINAL?
+= Stores the name, avoiding breakage when enum order changes
+- Faster storage
+- Smaller columns
+- Automatic indexing
+? ORDINAL is fragile.
+
+Q: What does `@Transient` do on a field?
+= Excludes it from persistence
+- Makes it lazy
+- Makes it unique
+- Makes it final
+? JPA ignores such fields.
+
+Q: What are `@CreatedDate` and `@LastModifiedDate` used for?
+= Auditing timestamps with Spring Data JPA auditing enabled
+- Hibernate caching
+- Scheduling
+- Security
+? Enable with @EnableJpaAuditing.
+
+# Spring Data repositories
+
+Q: What does extending `JpaRepository` provide?
+= CRUD, paging and sorting methods with generated implementations
+- A UI
+- Transaction logs
+- Connection pooling
+? Spring Data creates proxy implementations at startup.
+
+Q: What is a derived query method?
+= A repository method whose query is derived from its name, e.g. findByLastNameAndAge
+- A method with annotations only
+- A method without parameters
+- A native SQL method
+? Complex derived names are hard to read, so use @Query for them.
+
+Q: What does `@Query` do?
+= Defines a custom JPQL or native query on a repository method
+- Defines a bean
+- Defines a cache
+- Defines a transaction
+? Use `nativeQuery = true` for SQL.
+
+Q: What does `@Modifying` do?
+= Marks a @Query as an update or delete rather than a select
+- Modifies the entity class
+- Changes the repository interface
+- Alters the schema
+? Often combined with @Transactional and clearAutomatically.
+
+Q: What is `Pageable` used for?
+= Specifying page number, size and sort in repository queries
+- Parsing pages from HTML
+- Printing
+- Pausing threads
+? Returns Page<T> with total counts or Slice<T> without a count query.
+
+Q: What is the difference between Page and Slice?
+= Page runs an additional count query; Slice only knows whether a next slice exists
+- Slice is bigger
+- Page is not paginated
+- They are identical
+? Slice is cheaper for infinite scroll.
+
+Q: Why can offset pagination be slow on large tables?
+= The database still scans and skips all earlier rows
+- It uses extra memory only
+- It is incompatible with indexes
+- It fails at 1000 pages
+? Keyset (seek) pagination uses an indexed column to continue from the last value.
+
+Q: What is a projection in Spring Data?
+= Returning only selected fields via interfaces or DTOs instead of full entities
+- Showing data on a screen
+- A database view
+- A join
+? It reduces data transfer and avoids loading entities.
+
+Q: What does `save()` do in Spring Data JPA?
+= Persists a new entity or merges an existing one
+- Always inserts
+- Always updates
+- Only flushes
+? It decides based on whether the entity is new (id and version).
+
+Q: What does `saveAll` plus `hibernate.jdbc.batch_size` enable?
+= JDBC batching of inserts and updates
+- Parallel queries
+- Caching
+- Pagination
+? Batching reduces round trips but needs compatible id generation.
+
+Q: What does `existsById` do compared with `findById`?
+= It checks existence without loading the entity
+- It loads and returns it
+- It deletes
+- It locks
+? It is typically a cheap query.
+
+Q: What does `@Transactional` on a repository method do?
+= Runs the method in a transaction, and Spring Data's default methods are already transactional
+- Makes it async
+- Caches it
+- Retries it
+? Default CRUD methods are annotated with @Transactional, and read methods use readOnly.
+
+Q: What are Specifications in Spring Data JPA?
+= Composable query predicates built with the Criteria API
+- API documentation
+- A test spec
+- A schema
+? They help build dynamic queries.
+
+Q: What does Spring Data's `@EnableJpaRepositories` do?
+= Enables scanning for repository interfaces
+- Enables Hibernate
+- Enables transactions
+- Enables caching
+? Boot configures it automatically.
+
+Q: What is the difference between Spring Data JPA and Spring Data JDBC?
+= JDBC offers a simpler aggregate-oriented model without lazy loading or a persistence context
+- JDBC is slower
+- They are identical
+- Spring Data JDBC uses Hibernate
+? It avoids many ORM complexities.
+
+Q: What is JdbcTemplate?
+= A helper for executing SQL with JDBC, handling resources and exceptions
+- An ORM
+- A migration tool
+- A template engine
+? It converts SQLExceptions into Spring's DataAccessException hierarchy.
+
+Q: What is Flyway?
+= A database migration tool that applies versioned SQL scripts
+- A flight booking API
+- A cache
+- A logging tool
+? Migrations are tracked in a schema history table.
+
+Q: What is the benefit of versioned migrations?
+= Repeatable, reviewable schema changes across environments
+- Faster queries
+- Automatic backups
+- Smaller tables
+? Never edit an applied migration; add a new one.
+
+Q: What does the `@Lock(LockModeType.PESSIMISTIC_WRITE)` annotation on a repository method do?
+= Locks selected rows against concurrent writes using database locks
+- Locks the table schema
+- Locks Java objects
+- Locks the connection pool
+? It typically results in SELECT ... FOR UPDATE.
+
+Q: What is the purpose of a DTO versus returning entities from controllers?
+= Decouples the API from the persistence model and avoids lazy-loading and over-exposure problems
+- DTOs are faster than anything
+- Entities cannot be serialized
+- DTOs replace repositories
+? Mapping tools like MapStruct help reduce boilerplate.
+
+Q: What is the lost update problem?
+= Two transactions read and update the same data and one overwrites the other's change
+- A record is accidentally deleted
+- A database restart
+- A rollback
+? Prevent with optimistic locking, atomic updates or serializable isolation.
+
+Q: How should you handle transaction boundaries in a layered Spring app?
+= At the service layer, covering one business operation
+- On every repository call
+- In controllers only
+- At the database
+? This keeps units of work coherent.
+
+Q: What is the `OpenEntityManagerInView` anti-pattern concern?
+= Hidden lazy queries during view rendering and long-held connections
+- It deletes entities
+- It is a security flaw
+- It makes code faster
+? Prefer explicit fetching and DTOs.
+
+Q: How can you log SQL in Spring Boot for debugging?
+= spring.jpa.show-sql or logging.level.org.hibernate.SQL=DEBUG
+- System.out only
+- Hibernate cannot log SQL
+- Use a profiler only
+? Use the logger for parameters with the binder category.
+
+Q: What is a composite key in JPA?
+= A primary key made of several columns using @EmbeddedId or @IdClass
+- A key stored in two tables
+- A secret key
+- A hash key
+? Composite keys require equals and hashCode.
+
+Q: What is `@Formula` or a `@Subselect` in Hibernate?
+= Hibernate-specific ways to map computed values or read-only subselect entities
+- Annotations for scheduling
+- Test annotations
+- JSON annotations
+? They are provider-specific extensions.
+
+Q: What is the soft delete pattern?
+= Marking rows as deleted with a flag or timestamp instead of removing them
+- Deleting slowly
+- Deleting only in cache
+- Truncating tables
+? Hibernate's @SQLDelete and @SQLRestriction (formerly @Where) can automate it.
+
+Q: What does `hibernate.jdbc.fetch_size` affect?
+= How many rows the driver fetches per round trip
+- Entity count in cache
+- Batch size for updates
+- The page size of REST
+? Large result sets can use bigger fetch sizes or streaming.

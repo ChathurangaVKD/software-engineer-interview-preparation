@@ -1,0 +1,474 @@
+# Git and CI/CD
+
+Q: What is the difference between `git merge` and `git rebase`?
+= Merge combines histories with a merge commit; rebase replays commits onto another base for a linear history
+- Rebase creates merge commits
+- Merge rewrites history
+- They are identical
+? Do not rebase commits already shared with others.
+
+Q: What does `git fetch` do compared with `git pull`?
+= fetch downloads remote changes without merging; pull fetches and then merges or rebases
+- fetch merges changes
+- pull only downloads
+- They are identical
+? fetch is the safe way to inspect changes first.
+
+Q: What does `git stash` do?
+= Temporarily shelves uncommitted changes
+- Deletes changes
+- Commits changes
+- Pushes changes
+? Use `git stash pop` to reapply.
+
+Q: What does `git reset --hard` do?
+= Moves HEAD and discards working tree and index changes
+- Keeps changes staged
+- Only unstages
+- Creates a branch
+? It can lose uncommitted work.
+
+Q: What does `git revert` do?
+= Creates a new commit that undoes a previous commit
+- Deletes the commit from history
+- Moves HEAD back
+- Rebases
+? It is safe for shared branches.
+
+Q: What is `git cherry-pick`?
+= Applies the changes of a specific commit onto the current branch
+- Picks a branch
+- Deletes commits
+- Reverts commits
+? Useful for hotfix backports.
+
+Q: What does `git bisect` help with?
+= Finding the commit that introduced a bug using binary search
+- Splitting a repo
+- Merging branches
+- Cleaning history
+? It halves the candidate range each step.
+
+Q: What is Gitflow versus trunk-based development?
+= Gitflow uses long-lived branches; trunk-based uses short-lived branches merging frequently to main
+- They are identical
+- Trunk-based uses no branches at all ever
+- Gitflow deploys continuously
+? Trunk-based fits continuous delivery best.
+
+Q: What is the difference between continuous integration, continuous delivery and continuous deployment?
+= CI merges and tests often; delivery keeps code releasable; deployment releases every passing change automatically
+- They are identical
+- Deployment needs manual approval
+- CI deploys to production
+? Delivery requires a manual release decision, deployment does not.
+
+Q: What is an artifact repository?
+= A store for build outputs such as jars and images
+- A Git server
+- A database backup
+- A log server
+? Examples: Nexus, Artifactory, container registries.
+
+Q: What is infrastructure as code?
+= Managing infrastructure through versioned declarative or scripted definitions
+- Writing infrastructure manually
+- Coding on servers
+- A CMS
+? Tools: Terraform, CloudFormation, Pulumi.
+
+Q: What is the difference between Maven and Gradle?
+= Both are build tools; Maven uses declarative XML, Gradle uses a Groovy or Kotlin DSL with incremental builds
+- Maven is a language
+- Gradle is a database
+- They are identical
+? Both manage dependencies and builds.
+
+Q: What does Maven's `dependencyManagement` do?
+= Centralizes dependency versions without adding the dependencies
+- Adds all dependencies
+- Removes dependencies
+- Downloads sources
+? Spring Boot's BOM uses it.
+
+Q: What is a Maven BOM?
+= A Bill of Materials POM that aligns dependency versions
+- A bug report
+- A build output
+- A plugin
+? Import it in dependencyManagement.
+
+Q: What are Maven's default lifecycle phases in order (partial)?
+= validate, compile, test, package, verify, install, deploy
+- build, run, test
+- clean, deploy, test
+- compile, deploy, package
+? `clean` belongs to a separate lifecycle.
+
+Q: What is semantic versioning?
+= MAJOR.MINOR.PATCH where major signals breaking changes
+- Version by date
+- Version by commit count
+- Random numbers
+? Minor adds features and patch fixes bugs backward-compatibly.
+
+# Containers and Kubernetes
+
+Q: What is a container?
+= An isolated process with its own filesystem view sharing the host kernel
+- A full virtual machine
+- A hypervisor
+- A zip file
+? Containers are lighter than VMs.
+
+Q: What is the difference between a Docker image and a container?
+= An image is a read-only template; a container is a running instance of it
+- They are identical
+- A container is a template
+- An image is running
+? Images are built in layers.
+
+Q: What is a Dockerfile?
+= A script of instructions to build an image
+- A run log
+- A network config
+- A compose file
+? Each instruction creates a layer.
+
+Q: Why order Dockerfile instructions with rarely changing layers first?
+= To maximize build cache reuse
+- To reduce image size only
+- For syntax reasons
+- To start faster
+? Copy dependency manifests before source code.
+
+Q: What is a multi-stage build?
+= Using several FROM stages to build in one and copy only artifacts into a small final image
+- Building in many data centers
+- Building images in parallel
+- Building multiple apps
+? It keeps compilers out of production images.
+
+Q: What does `CMD` vs `ENTRYPOINT` do in a Dockerfile?
+= ENTRYPOINT defines the executable; CMD supplies default arguments or a default command
+- They are identical
+- CMD is for build time
+- ENTRYPOINT is optional metadata
+? CMD can be overridden at `docker run`.
+
+Q: What is a Docker volume?
+= Persistent storage managed outside the container's writable layer
+- A sound level
+- A memory region
+- A network
+? Container filesystems are ephemeral.
+
+Q: Why should containers run as non-root?
+= To reduce the impact of a compromise
+- To improve speed
+- To save memory
+- Because Docker requires it
+? Also drop capabilities and use read-only filesystems.
+
+Q: What is Kubernetes?
+= A container orchestration platform for deploying, scaling and managing containers
+- A container runtime
+- A CI server
+- A language
+? It schedules pods across nodes.
+
+Q: What is a Pod?
+= The smallest deployable unit, containing one or more containers sharing network and storage
+- A node
+- A cluster
+- A container image
+? Sidecar containers share the pod.
+
+Q: What is a Deployment in Kubernetes?
+= A controller managing replicated pods and rolling updates
+- A node pool
+- A load balancer
+- A volume
+? It uses ReplicaSets underneath.
+
+Q: What is a Service in Kubernetes?
+= A stable network endpoint load balancing across pods
+- A container
+- A node
+- A volume
+? Types: ClusterIP, NodePort, LoadBalancer.
+
+Q: What is an Ingress?
+= Rules for routing external HTTP(S) traffic to services
+- A pod type
+- A volume type
+- A container
+? An ingress controller implements it.
+
+Q: What are ConfigMaps and Secrets?
+= Objects holding non-sensitive configuration and sensitive data separately from images
+- Both for images
+- Both for logs
+- Network policies
+? Secrets are only base64-encoded by default, so enable encryption at rest.
+
+Q: What is the difference between a liveness and a readiness probe?
+= Liveness decides whether to restart a container; readiness decides whether to send it traffic
+- They are identical
+- Readiness restarts pods
+- Liveness routes traffic
+? A pod can be alive but not ready.
+
+Q: What is a startup probe for?
+= Delaying other probes until a slow-starting application is up
+- Starting the node
+- Checking disks
+- Starting Docker
+? It prevents premature restarts.
+
+Q: What are resource requests and limits?
+= Requests are guaranteed scheduling amounts; limits are maximums enforced at runtime
+- Both are maximums
+- Both are minimums
+- Network settings
+? Exceeding a memory limit gets the container OOM-killed.
+
+Q: What is a Horizontal Pod Autoscaler?
+= Scales the number of pods based on metrics such as CPU
+- Scales node size
+- Scales disks
+- Scales databases
+? Cluster autoscaler adds nodes.
+
+Q: What is a StatefulSet used for?
+= Workloads needing stable identity and storage, like databases
+- Stateless apps
+- Batch jobs
+- Config
+? Pods have stable names and persistent volumes.
+
+Q: What is a rolling update?
+= Gradually replacing old pods with new ones to avoid downtime
+- Deleting all pods then creating new
+- Updating nodes only
+- Rolling back
+? Controlled by maxSurge and maxUnavailable.
+
+Q: What is a Helm chart?
+= A package of Kubernetes manifests with templating
+- A pie chart
+- A database schema
+- A CI pipeline
+? It manages releases and values.
+
+Q: What does a namespace provide?
+= Logical isolation and scoping of resources in a cluster
+- Network isolation by itself
+- A new cluster
+- Security guarantee alone
+? Pair with network policies and RBAC for isolation.
+
+Q: Why should Java apps set JVM memory below the container limit?
+= Non-heap memory (metaspace, threads, native) also counts toward the limit
+- The JVM ignores limits
+- To save disk
+- Because of the garbage collector
+? Use MaxRAMPercentage around 70-75%.
+
+Q: What does a pod getting OOMKilled mean?
+= The container exceeded its memory limit and was killed by the kernel
+- It crashed due to CPU
+- It failed a probe
+- It lost network
+? Check heap settings and leaks.
+
+# Cloud and operations
+
+Q: What are IaaS, PaaS and SaaS?
+= Infrastructure, Platform and Software as a Service
+- Internal, Public, Shared Services
+- Integration, Platform, Security
+- Instances, Pods, Servers
+? The level of management by the provider increases from IaaS to SaaS.
+
+Q: What is the shared responsibility model in cloud?
+= The provider secures the cloud itself; the customer secures what they put in it
+- The provider secures everything
+- The customer secures everything
+- No one is responsible
+? Configuration and data are the customer's job.
+
+Q: What is a region and an availability zone (AZ)?
+= A region is a geographic area; AZs are isolated data centers within it
+- AZ is a country
+- Region is a server
+- They are identical
+? Deploy across AZs for high availability.
+
+Q: What is autoscaling?
+= Automatically adjusting capacity based on demand
+- Automatic billing
+- Automatic deployment
+- Automatic coding
+? Scale on metrics such as CPU or queue depth.
+
+Q: What is object storage like Amazon S3 best for?
+= Durable storage of unstructured files accessed by key over HTTP
+- Low-latency block storage for databases
+- Relational queries
+- In-memory caching
+? It is not a file system.
+
+Q: What is the difference between block, file and object storage?
+= Block is raw volumes, file is hierarchical shares, object is flat key-addressed data
+- They are identical
+- Object has directories
+- Block has keys
+? Choose by access pattern.
+
+Q: What is serverless computing like AWS Lambda?
+= Running functions on demand without managing servers, billed per execution
+- Computing with no code
+- A server without OS
+- A container
+? Cold starts affect latency.
+
+Q: What is a VPC?
+= A logically isolated virtual network in the cloud
+- A virtual private computer
+- A VPN
+- A load balancer
+? Subnets, route tables and security groups define traffic.
+
+Q: What is the difference between a security group and a network ACL (AWS)?
+= Security groups are stateful instance-level firewalls; NACLs are stateless subnet-level
+- Both are stateful
+- NACLs are instance level
+- They are identical
+? Return traffic is automatically allowed for stateful rules.
+
+Q: What is an IAM role?
+= A set of permissions assumed by services or users without long-term credentials
+- A user password
+- A group
+- A key pair
+? Prefer roles to access keys.
+
+Q: What is a managed database service's benefit?
+= Automated backups, patching and failover handled by the provider
+- Free queries
+- No latency
+- No schema
+? You still own schema design and tuning.
+
+Q: What is observability vs monitoring?
+= Monitoring tracks known signals; observability lets you ask new questions through rich telemetry
+- They are identical
+- Observability is logging only
+- Monitoring is tracing
+? Logs, metrics and traces together.
+
+Q: What are SLI, SLO and SLA?
+= Indicator (measure), Objective (target) and Agreement (contract with consequences)
+- Three kinds of databases
+- Security levels
+- Server types
+? SLOs guide error budgets.
+
+Q: What is an error budget?
+= The allowed amount of unreliability implied by an SLO
+- Money for bugs
+- Allowed number of tests
+- Budget for tools
+? When exhausted, focus shifts to reliability.
+
+Q: What is MTTR vs MTBF?
+= Mean time to recovery and mean time between failures
+- Maximum time to run, minimum time before failure
+- Mean test time ratio, mean build factor
+- Memory time to read, memory buffer free
+? Reducing MTTR is often more effective than avoiding all failures.
+
+Q: What is a postmortem?
+= A blameless review of an incident to learn and prevent recurrence
+- A medical exam
+- A deployment
+- A performance review
+? Focus on systems and process, not individuals.
+
+Q: What are structured logs and correlation IDs?
+= Machine-parseable logs and an ID propagated through requests to link entries across services
+- Logs in tables
+- Encrypted logs
+- Logs sorted by time
+? MDC in SLF4J carries them per thread.
+
+Q: What is the purpose of log levels?
+= Filtering messages by severity such as ERROR, WARN, INFO, DEBUG
+- Encrypting messages
+- Sorting messages
+- Formatting messages
+? Use INFO sparingly in hot paths.
+
+Q: What is Prometheus used for?
+= Collecting and querying time-series metrics by scraping endpoints
+- Tracing
+- Logging
+- Deployment
+? Grafana visualizes the data.
+
+Q: What is an alert's best practice?
+= Alert on symptoms users feel and make alerts actionable
+- Alert on every metric
+- Alert only by email
+- Never alert
+? Alert fatigue hides real incidents.
+
+Q: What is a runbook?
+= Documented steps for operating a system or handling an incident
+- A script to run builds
+- A run-time logger
+- A test plan
+? It reduces response time.
+
+Q: What is the 12-factor principle on logs?
+= Treat logs as event streams written to stdout and collected by the platform
+- Write to local files only
+- Rotate daily by the app
+- Store in the database
+? The platform routes and stores them.
+
+Q: What is a reverse proxy's role in zero-downtime deployments?
+= Shifting traffic gradually between old and new instances
+- Compiling code
+- Storing data
+- Running tests
+? Health checks protect against bad releases.
+
+Q: What is database migration strategy for zero downtime?
+= Backward-compatible changes in steps (expand, migrate, contract)
+- Dropping columns first
+- Locking the table
+- Renaming in place
+? Old and new app versions must work with the same schema during rollout.
+
+Q: What is secrets management best practice?
+= Store secrets in a dedicated manager, rotate them and avoid committing them
+- Commit them encrypted in Git without keys
+- Email them
+- Put them in images
+? Tools: Vault, AWS Secrets Manager.
+
+Q: What is a bastion host?
+= A hardened server providing controlled access to private network resources
+- A castle
+- A cache
+- A backup server
+? Many teams now use SSM or zero-trust proxies instead.
+
+Q: What is the principle of immutable infrastructure?
+= Replace servers with new versions rather than modifying them in place
+- Never deploy
+- Servers never fail
+- Use only VMs
+? It reduces configuration drift.

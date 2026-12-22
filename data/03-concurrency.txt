@@ -1,0 +1,537 @@
+# Threads and synchronization
+
+Q: What is the difference between a process and a thread?
+= A process has its own memory space; threads in a process share heap memory
+- Threads have separate heaps
+- Processes share memory by default
+- They are the same
+? Shared memory makes threads cheap but requires synchronization.
+
+Q: What are the two classic ways to create a thread?
+= Extend Thread or implement Runnable (or pass a Runnable/Callable to an executor)
+- Implement Serializable
+- Use the `new Process()` keyword
+- Annotate a method with @Thread
+? Runnable is preferred because it separates the task from the execution mechanism.
+
+Q: What does `thread.start()` do compared to `thread.run()`?
+= start launches a new thread that calls run; calling run directly executes on the current thread
+- They are identical
+- start runs on the current thread
+- run starts a new thread
+? Calling run() directly gives no concurrency.
+
+Q: What does the `synchronized` keyword guarantee?
+= Mutual exclusion and visibility of changes between threads using the same monitor
+- Only visibility
+- Only atomicity of reads
+- Faster execution
+? Entering and exiting a monitor establishes happens-before ordering.
+
+Q: What lock does a `synchronized` instance method use?
+= The monitor of `this`
+- The class object
+- A global JVM lock
+- No lock
+? A static synchronized method uses the Class object.
+
+Q: What does `volatile` guarantee?
+= Visibility and ordering of writes to a variable, but not atomic compound actions
+- Atomic increments
+- Mutual exclusion
+- Thread confinement
+? `count++` on a volatile is still not atomic.
+
+Q: Why is `count++` on a shared int not thread-safe?
+= It is a read-modify-write sequence of separate steps
+- It is atomic in Java
+- ints cannot be shared
+- It requires a final field
+? Use AtomicInteger, synchronized or locks.
+
+Q: What is a race condition?
+= Outcome depends on unsynchronized timing of threads accessing shared state
+- A thread finishing early
+- Slow code
+- A deadlock
+? Races cause nondeterministic bugs.
+
+Q: What is a deadlock?
+= Two or more threads wait forever for locks held by each other
+- A thread sleeping
+- A thread with high priority
+- A memory leak
+? Avoid by acquiring locks in a consistent global order or using timeouts.
+
+Q: Which are the four conditions necessary for deadlock?
+= Mutual exclusion, hold and wait, no preemption, circular wait
+- Starvation, livelock, race, leak
+- Priority, timing, caching, ordering
+- Read, write, lock, unlock
+? Breaking any one condition prevents deadlock.
+
+Q: What is livelock?
+= Threads keep reacting to each other and make no progress, but are not blocked
+- Threads blocked on I/O
+- A thread that never starts
+- A crashed thread
+? They are active but stuck, like two people stepping aside repeatedly.
+
+Q: What is thread starvation?
+= A thread cannot get CPU time or locks because others monopolize them
+- A thread has no memory
+- A thread is stopped by the JVM
+- A thread finishes too fast
+? Fair locks and proper priority use help.
+
+Q: What does `wait()` require?
+= The calling thread must hold the object's monitor
+- No lock
+- A volatile field
+- A daemon thread
+? Otherwise IllegalMonitorStateException is thrown.
+
+Q: Why should `wait()` be called inside a loop?
+= To recheck the condition after spurious wakeups or changed state
+- To improve speed
+- Because the compiler requires it
+- To avoid exceptions only
+? Use `while (!condition) wait();`.
+
+Q: What is the difference between `sleep()` and `wait()`?
+= sleep keeps held locks; wait releases the monitor while waiting
+- sleep releases the lock
+- wait is static
+- They are the same
+? wait is for coordination; sleep just pauses.
+
+Q: What does `notify()` do?
+= Wakes one thread waiting on the monitor
+- Wakes all waiting threads
+- Interrupts the current thread
+- Releases the lock
+? notifyAll wakes all waiters.
+
+Q: What does `Thread.interrupt()` do?
+= Sets the interrupt flag or wakes a blocking call with InterruptedException
+- Kills the thread immediately
+- Pauses the thread
+- Lowers priority
+? Cooperative cancellation: the target must check or handle the interrupt.
+
+Q: What should you do when catching InterruptedException and you cannot handle it?
+= Restore the flag with `Thread.currentThread().interrupt()` or propagate it
+- Ignore it
+- Print and continue
+- Call System.exit
+? Swallowing it hides cancellation requests from callers.
+
+Q: What is a daemon thread?
+= A background thread that does not prevent JVM exit
+- A thread with root rights
+- A thread that cannot be interrupted
+- A thread that restarts itself
+? The JVM exits when only daemon threads remain.
+
+Q: What does `thread.join()` do?
+= The caller waits until the target thread finishes
+- Starts the thread
+- Merges two threads
+- Interrupts the thread
+? It is used to wait for completion.
+
+Q: What is the Java Memory Model's happens-before relationship?
+= A guarantee that one action's results are visible to another
+- A thread ordering by creation time
+- A scheduling priority
+- A garbage collection rule
+? Examples: unlock before subsequent lock, volatile write before read, thread start before its actions.
+
+Q: What does a ThreadLocal provide?
+= Per-thread copies of a variable
+- Shared global state
+- Locking
+- Faster atomic operations
+? Remember to remove values in pooled threads to avoid leaks.
+
+Q: What is double-checked locking and what does it require to be correct?
+= Lazy initialization with a check before and after locking; the field must be volatile
+- Locking twice on one monitor
+- Checking two flags
+- Using two synchronized blocks on separate objects
+? Without volatile another thread may see a partially constructed object.
+
+Q: Which is the cleanest thread-safe lazy singleton without explicit locking?
+= An enum singleton or the holder-class idiom
+- A public static field set in a method without synchronization
+- A static method with an if null check
+- A volatile boolean flag
+? Class initialization is guaranteed thread-safe by the JVM.
+
+Q: What does a thread's `isAlive()` return?
+= true if started and not yet terminated
+- true if created
+- true if daemon
+- true if blocked only
+? Before start() and after termination it returns false.
+
+# java.util.concurrent
+
+Q: Why use an ExecutorService instead of creating threads manually?
+= Reuse threads, control concurrency and manage lifecycle
+- Executors are always faster than raw threads in all cases
+- They avoid needing synchronization
+- They remove the need for exception handling
+? Pools bound resource usage and decouple submission from execution.
+
+Q: What is the difference between `execute` and `submit` on an ExecutorService?
+= submit returns a Future and captures exceptions; execute returns nothing
+- execute returns a Future
+- submit works only with Runnable
+- There is no difference
+? Exceptions from submit tasks surface when calling Future.get().
+
+Q: What happens if you forget to shut down an ExecutorService with non-daemon threads?
+= The JVM may not exit
+- It shuts down automatically after 1 second
+- Nothing
+- Threads become daemons
+? Call shutdown() and awaitTermination.
+
+Q: What is the difference between `shutdown()` and `shutdownNow()`?
+= shutdown lets queued tasks finish; shutdownNow tries to stop running tasks and returns pending ones
+- They are identical
+- shutdownNow waits for tasks
+- shutdown cancels running tasks
+? shutdownNow interrupts workers.
+
+Q: What does `Executors.newFixedThreadPool(n)` use for its queue?
+= An unbounded LinkedBlockingQueue
+- A bounded queue of size n
+- A priority queue
+- No queue
+? An unbounded queue can hide overload and exhaust memory, so production code often builds ThreadPoolExecutor directly.
+
+Q: What are the key parameters of ThreadPoolExecutor?
+= Core size, maximum size, keep-alive, work queue, thread factory, rejection handler
+- Thread name only
+- CPU count only
+- Stack size and heap size
+? Understanding queue and max size interplay avoids surprises.
+
+Q: When does ThreadPoolExecutor create threads beyond the core size?
+= Only when the queue is full
+- Whenever a task arrives
+- When CPU is idle
+- Never
+? With an unbounded queue, the pool never grows past core size.
+
+Q: What does a rejection policy do?
+= Decides what happens when the pool and queue are saturated
+- Rejects invalid tasks
+- Blocks the JVM
+- Restarts threads
+? Options: AbortPolicy, CallerRunsPolicy, DiscardPolicy, DiscardOldestPolicy.
+
+Q: What does `CallerRunsPolicy` do?
+= Runs the rejected task on the submitting thread, slowing the producer
+- Discards the task
+- Throws RejectedExecutionException
+- Retries forever
+? It provides natural back-pressure.
+
+Q: What is a Callable?
+= A task that returns a result and may throw a checked exception
+- A task with no result
+- A thread subclass
+- A lock
+? Runnable returns nothing and cannot throw checked exceptions.
+
+Q: What does `Future.get()` do?
+= Blocks until the result is available or an exception occurs
+- Returns immediately with null
+- Cancels the task
+- Restarts the task
+? Use a timeout overload to avoid indefinite blocking.
+
+Q: What improvement does CompletableFuture offer over Future?
+= Non-blocking composition with thenApply, thenCompose and combination
+- Faster execution
+- Automatic retries
+- Guaranteed ordering
+? You can chain stages and handle errors with exceptionally or handle.
+
+Q: What is the difference between `thenApply` and `thenCompose`?
+= thenApply maps a value; thenCompose flattens a function that returns another CompletableFuture
+- thenCompose maps values only
+- They are identical
+- thenApply runs on a new thread always
+? thenCompose is like flatMap.
+
+Q: Which executor does `CompletableFuture.supplyAsync` use by default?
+= The common ForkJoinPool
+- A new thread each time
+- The caller thread
+- A fixed pool of 10
+? For blocking I/O pass your own executor to avoid starving the common pool.
+
+Q: What is the fork/join framework designed for?
+= Divide-and-conquer tasks with work stealing
+- Database access
+- UI event handling
+- Network sockets
+? Idle workers steal tasks from busy workers' queues.
+
+Q: What do parallel streams use under the hood?
+= The common ForkJoinPool
+- A dedicated thread per element
+- Virtual threads
+- The main thread only
+? Avoid blocking operations in parallel streams.
+
+Q: What is `AtomicInteger` used for?
+= Lock-free atomic updates of an int using CAS
+- Sleeping threads
+- Fixed-size arrays
+- Immutable numbers
+? Methods like incrementAndGet are atomic.
+
+Q: What is CAS (compare-and-swap)?
+= Atomically update a value only if it equals an expected value
+- Copy and sort
+- Cache and store
+- Create and start
+? CAS underpins lock-free algorithms and may retry under contention.
+
+Q: What is the ABA problem?
+= A value changes from A to B and back to A, so CAS cannot detect the change
+- A thread named ABA
+- A deadlock between A and B
+- Two threads writing A
+? AtomicStampedReference adds a version stamp to detect it.
+
+Q: When is `LongAdder` better than `AtomicLong`?
+= Under high contention when many threads update a counter and the sum is read rarely
+- When exact reads are needed on every update
+- In single-threaded code
+- For compare-and-set logic
+? It spreads updates across cells and sums on read.
+
+Q: What does `ReentrantLock` offer over `synchronized`?
+= tryLock, timed and interruptible locking, fairness and multiple Conditions
+- It is always faster
+- It releases automatically
+- It cannot deadlock
+? You must unlock in a finally block.
+
+Q: Where should `lock.unlock()` be called?
+= In a finally block
+- Right after lock
+- Inside the catch block only
+- Never
+? It guarantees release even if an exception occurs.
+
+Q: What is a ReadWriteLock?
+= A lock allowing many concurrent readers but exclusive writers
+- A lock only for files
+- A lock that reads before writing
+- A lock for databases only
+? It helps when reads vastly outnumber writes.
+
+Q: What is `StampedLock` known for?
+= Optimistic reads that avoid locking when no writer intervenes
+- Fairness
+- Reentrancy
+- Condition support
+? It is not reentrant and must be used carefully.
+
+Q: What is a CountDownLatch?
+= A one-time barrier where threads wait until a count reaches zero
+- A reusable barrier
+- A mutex
+- A thread pool
+? It cannot be reset.
+
+Q: What is the difference between CountDownLatch and CyclicBarrier?
+= CyclicBarrier is reusable and makes threads wait for each other; a latch is one-shot
+- Latch is reusable
+- They are the same
+- Barrier counts down by one thread only
+? Barriers fit repeated phases of parallel work.
+
+Q: What does a Semaphore control?
+= The number of threads that can access a resource at once
+- Memory allocation
+- Thread priority
+- Garbage collection
+? It holds permits that threads acquire and release.
+
+Q: What is a BlockingQueue used for?
+= Producer-consumer coordination where take() blocks when empty and put() blocks when full
+- Sorting data
+- Immutable storage
+- Lock-free maps
+? It removes the need for manual wait and notify.
+
+Q: What is `Exchanger` used for?
+= Two threads swapping objects at a rendezvous point
+- Currency conversion
+- Class loading
+- Thread cloning
+? It is a niche synchronization tool.
+
+Q: What does `ConcurrentLinkedQueue` provide?
+= A lock-free thread-safe unbounded queue
+- A blocking bounded queue
+- A sorted queue
+- A priority queue
+? It is non-blocking and based on CAS.
+
+Q: What does `ScheduledExecutorService.scheduleAtFixedRate` do?
+= Runs a task repeatedly at a fixed rate from the initial start time
+- Runs once
+- Runs after each task ends with a fixed delay only
+- Runs on random intervals
+? scheduleWithFixedDelay waits a delay after each run finishes.
+
+Q: What happens when a periodic task scheduled on a ScheduledExecutorService throws an exception?
+= Further executions are suppressed
+- It continues running
+- The pool shuts down
+- The task is retried
+? Catch exceptions inside the task if you want it to continue.
+
+Q: What is the thread-safety of `SimpleDateFormat`?
+= Not thread-safe; use DateTimeFormatter instead
+- Thread-safe
+- Thread-safe only when static
+- Thread-safe in Java 17+
+? DateTimeFormatter is immutable and thread-safe.
+
+Q: What does it mean for a class to be immutable and why does it help concurrency?
+= State cannot change after construction, so sharing needs no locking
+- It is final only
+- It is stored in read-only memory
+- It cannot be serialized
+? Immutable objects are inherently thread-safe.
+
+Q: What is thread confinement?
+= Restricting an object's access to a single thread
+- Limiting thread count
+- Pinning a thread to a CPU core
+- A thread priority
+? Examples: stack locals and ThreadLocal.
+
+# Virtual threads and advanced topics
+
+Q: What are virtual threads (Java 21)?
+= Lightweight threads managed by the JVM and mounted on a small pool of carrier threads
+- OS threads with higher priority
+- Green threads that require native code
+- A new type of daemon thread
+? They make thread-per-request practical for blocking I/O workloads.
+
+Q: How do you start a virtual thread?
+= Thread.ofVirtual().start(runnable) or Executors.newVirtualThreadPerTaskExecutor()
+- new VirtualThread()
+- Thread.virtual(runnable)
+- Runtime.spawn()
+? Do not pool virtual threads; create one per task.
+
+Q: What workload benefits most from virtual threads?
+= Many concurrent tasks that mostly wait on blocking I/O
+- CPU-bound number crunching
+- Single-task programs
+- Native memory management
+? CPU-bound tasks are limited by cores, not threads.
+
+Q: What can cause a virtual thread to be pinned to its carrier thread (before improvements in newer releases)?
+= Blocking while inside a synchronized block or a native call
+- Using volatile
+- Using Lists
+- Allocating memory
+? Prefer ReentrantLock in code that blocks, on versions where pinning matters.
+
+Q: What is structured concurrency?
+= Treating related tasks as a unit with a scoped lifetime and joint cancellation
+- Running tasks in a fixed order
+- A lock hierarchy
+- An annotation-based thread library
+? It keeps subtasks from outliving the scope that started them.
+
+Q: What is the actor model?
+= Concurrent entities that communicate by message passing instead of shared state
+- Threads sharing locks
+- A UI framework
+- A scheduling algorithm
+? Akka implements it on the JVM.
+
+Q: What is a reactive stream's back-pressure?
+= A mechanism by which a consumer signals how much data it can handle
+- Compressing data
+- Retrying on failure
+- Encrypting streams
+? It prevents fast producers from overwhelming slow consumers.
+
+Q: What is Amdahl's law about?
+= The speedup from parallelism is limited by the serial fraction of the work
+- Memory growth over time
+- Network latency
+- Lock contention only
+? If 10% is serial, the maximum speedup is 10x regardless of core count.
+
+Q: How many threads are generally a sensible size for a CPU-bound pool?
+= About the number of CPU cores
+- 1000
+- 10 times the core count
+- Always 1
+? More threads than cores add context switches without extra throughput.
+
+Q: How should you size a pool for tasks that spend most time waiting on I/O?
+= Larger than the core count, based on wait time to compute time ratio
+- Equal to core count
+- Exactly one thread
+- Zero
+? A common formula is cores x (1 + wait/compute).
+
+Q: What is false sharing?
+= Threads on different cores modify variables on the same cache line, causing contention
+- Two threads sharing a lock incorrectly
+- A false positive in a race detector
+- Duplicate thread names
+? Padding or @Contended separates hot fields.
+
+Q: Which statement about `Thread.stop()` is true?
+= It is deprecated and unsafe because it can leave objects inconsistent
+- It is the recommended way to cancel
+- It safely releases locks and finishes work
+- It only pauses a thread
+? Use cooperative interruption instead.
+
+Q: What is a memory visibility problem?
+= A thread does not see another thread's update because of caching or reordering
+- A thread cannot be seen in a profiler
+- A variable is private
+- A log line is missing
+? volatile, locks and atomics establish visibility.
+
+Q: What does the `Thread.yield()` hint do?
+= Suggests the scheduler may run another thread
+- Terminates the thread
+- Releases all locks
+- Sleeps for 1 second
+? It is only a hint and not reliable for correctness.
+
+Q: What is the effect of calling `submit` with a task that throws on a ThreadPoolExecutor?
+= The exception is captured in the Future and surfaces on get()
+- The pool crashes
+- The JVM exits
+- The exception is logged automatically
+? If nobody calls get, the failure can go unnoticed.
+
+Q: What is a happens-before edge created by `Thread.start()`?
+= Actions before start() are visible to the new thread
+- None
+- Only for daemon threads
+- Only for virtual threads
+? Likewise, all actions in a thread happen before another thread's successful join() on it.
