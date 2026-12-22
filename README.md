@@ -18,7 +18,13 @@ Free, no sign-up, works offline, and your progress stays in your own browser.
 | 📖 **Learn** | Studying a topic from scratch or revising | Answer one question, then read why. Bookmark ⭐ the ones you want to revisit |
 | 🎯 **Mock interview** | Practising under pressure | Timed (1 minute per question), no hints, then a score by topic and a review of everything you missed |
 
-Also: **retry missed**, **new questions only**, **bookmarks**, and **search** across every question and explanation.
+Also in the app:
+
+- **Full-width dashboard** with a topic sidebar, progress per topic, a daily goal and a day streak
+- **Question navigator** to jump between questions, flag ⚑ ones for review and see right/wrong at a glance
+- **Keyboard first**: `A`-`D` to answer, `Enter` to check or continue, `←` `→` to move, `S` to bookmark, `R` to flag, `Esc` to leave
+- **Retry missed**, **new questions only**, **bookmarks**, and **search** across every question and explanation
+- Light, dark or automatic theme, mobile-friendly layout, reduced-motion support, and a results screen with a score ring and a by-topic breakdown
 
 ## Topics
 
