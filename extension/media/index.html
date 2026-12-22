@@ -99,6 +99,12 @@ h2{font-size:1.05rem;margin:0 0 10px}
 .nav .seg{display:flex;width:100%}.nav .seg button{flex:1;padding:6px 4px;font-size:.8rem}
 .nav select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit}
 .nudge{display:flex;gap:10px;align-items:center;margin:6px 0;font-size:.85rem;color:var(--mute)}.nudge a{color:var(--acc2)}.lnk{background:none;border:0;color:var(--mute);cursor:pointer;text-decoration:underline;font:inherit;padding:2px 4px}
+.session{grid-template-columns:minmax(230px,290px) minmax(0,1fr)}.session>aside{order:-1}
+.sidecol{display:flex;flex-direction:column;max-height:calc(100vh - 130px);overflow:hidden}.sc-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.sidecol>*{flex-shrink:0}.sidecol .seg{display:grid;grid-template-columns:1fr 1fr}.sidecol .seg button{border-bottom:1px solid var(--line)}.sc-list{scrollbar-width:thin;scrollbar-color:var(--line) transparent;overflow:auto;flex-shrink:1!important;margin:0 -6px;padding:0 6px;flex:1;min-height:0}
+.sc-g{border-top:1px solid var(--line);padding:6px 0}.sc-g summary{display:flex;justify-content:space-between;gap:8px;cursor:pointer;font-size:.88rem;padding:4px 2px}.sc-t{font-weight:600}.sc-n{color:var(--mute);font-variant-numeric:tabular-nums}
+.sc-g .grid{max-height:none;overflow:visible;padding:0;margin:6px 0 4px;grid-template-columns:repeat(5,1fr)}
+@media(max-width:760px){.session{grid-template-columns:1fr}.session>aside{order:2;position:static;max-height:none}}
 .topic{display:flex;gap:10px;align-items:center;padding:8px 6px;border-radius:10px;cursor:pointer}
 .topic:hover{background:var(--panel2)}
 .topic input{width:18px;height:18px;accent-color:var(--acc)}
@@ -429,11 +435,13 @@ function qaRender(keep){
     <div class="bar" style="margin:10px 0"><i style="width:${100*(Q.i+1)/n}%"></i></div>
     ${Q.step===0?studyNudge(x):""}<ol class="steps" aria-label="Practice steps">${["Think","Hint","Answer"].map((t,i)=>`<li class="${Q.step===i?"on":Q.step>i?"done":""}">${t}</li>`).join("")}</ol><div class="mute">Question ${Q.i+1} of ${n}</div><p class="qtext">${esc(x.question)}</p>${x.run?chalHtml(x):""}${hint}${ans}${x.run?"":aiBlock(x)}${Q.items.every(y=>m[y.id]!==undefined)?`<div class="fin" role="status"><b>You rated every question in this set.</b> ${cnt.ok} nailed, ${cnt.bad} to revisit.<div class="actions" style="margin-top:8px">${cnt.bad?`<button class="btn" onclick="qaStart('revisit')">Practise the ${cnt.bad} to revisit</button>`:""}<button class="btn ghost" onclick="progressScreen()">See progress</button><button class="btn ghost" onclick="home()">Home</button></div></div>`:""}
     <div class="qbar"><button class="btn ghost" onclick="qaGo(-1)" ${Q.i?"":"disabled"}>← Back</button>${reveal}<button class="btn ${Q.step>=2?"":"ghost"}" onclick="qaGo(1)" ${Q.i<n-1?"":"disabled"}>Next →</button><span class="grow"></span><button class="btn ghost" onclick="qaLeave()">Leave</button></div>
-   </main><aside class="card nav"><div class="row" style="margin-bottom:8px"><b class="grow">${Q.kind==="path"?"Job prep path":"Questions"}</b><span class="mute">${cnt.ok} of ${n} nailed</span></div>
-    <div class="seg" role="group" style="margin-bottom:8px">${[["all","All"],["new","New "+cnt.new],["bad","Revisit "+cnt.bad],["ok","Nailed "+cnt.ok]].map(([k,l])=>`<button class="${Q.flt===k?"on":""}" onclick="Q.flt='${k}';qaRender(true)">${l}</button>`).join("")}</div>
-    ${tps.length>1?`<select aria-label="Filter by topic" style="width:100%;margin-bottom:8px" onchange="Q.ntp=this.value;qaRender(true)"><option value="">All topics</option>${tps.map(t=>`<option value="${t}" ${Q.ntp===t?"selected":""}>${esc(TOPICS[t])}</option>`).join("")}</select>`:""}
-    <div class="grid">${Q.items.map(dot).join("")}</div>
-    ${Q.items.some((y,i)=>!shown(y,i))&&!Q.items.some((y,i)=>i!==Q.i&&shown(y,i))?'<p class="mute">Nothing matches this filter.</p>':""}<div class="legend"><span>▢ new</span><span style="color:var(--ok)">■ nailed</span><span style="color:var(--bad)">■ revisit</span></div></aside></div>`; applyHL(); if(x.run){ edSync(); runOutShow(); } }
+   </main><aside class="card nav sidecol"><div class="sc-h"><b>${Q.kind==="path"?"Job prep path":"Questions"}</b><span class="mute">${cnt.ok} of ${n} nailed</span></div>
+    <div class="bar"><i style="width:${n?100*cnt.ok/n:0}%"></i></div>
+    <div class="seg" role="group" style="margin:10px 0">${[["all","All"],["new","New "+cnt.new],["bad","Revisit "+cnt.bad],["ok","Nailed "+cnt.ok]].map(([k,l])=>`<button class="${Q.flt===k?"on":""}" onclick="Q.flt='${k}';qaRender(true)">${l}</button>`).join("")}</div>
+    <div class="sc-list">${tps.map(t=>{ const idx=Q.items.map((y,i)=>[y,i]).filter(([y])=>y.topic===t), ok=idx.filter(([y])=>m[y.id]===1).length, vis=idx.filter(([y,i])=>shown(y,i)), has=idx.some(([,i])=>i===Q.i), op=(Q.open||{})[t];
+      if(!vis.length) return ""; return `<details class="sc-g" ${(op===undefined?has:op)?"open":""} ontoggle="Q.open=Q.open||{};Q.open['${t}']=this.open"><summary><span class="sc-t">${ICON[t]||""} ${esc(TOPICS[t])}</span><span class="sc-n">${ok}/${idx.length}</span></summary><div class="grid">${vis.map(([y,i])=>dot(y,i)).join("")}</div></details>`; }).join("")}</div>
+    ${!Q.items.some((y,i)=>shown(y,i)&&i!==Q.i)?'<p class="mute">Nothing matches this filter.</p>':""}
+    <div class="legend"><span>▢ new</span><span style="color:var(--ok)">■ nailed</span><span style="color:var(--bad)">■ revisit</span></div></aside></div>`; applyHL(); if(x.run){ edSync(); runOutShow(); } }
 function qaRun(){ const x=Q.items[Q.i], lang=x.run, f=[...x.answer.matchAll(/```(\w*)\n([\s\S]*?)```/g)].filter(m=>m[1]===lang).map(m=>m[2].trim());
   const code=lang==="sql"?f.join("\n\n"):f[f.length-1]||"";
   const url=lang==="sql"?"https://sqliteonline.com/":"https://onecompiler.com/java";

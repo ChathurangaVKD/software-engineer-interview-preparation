@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.5
+- Practice: the question list is now a left side column, grouped by topic with a nailed count per topic, five numbers per row, the current topic open, and a filter for New, Revisit and Nailed. It sits above the question on narrow panels.
+- The MCQ session's question panel moved to the left to match.
+
 ## 0.11.4
 - Practice: question numbers show five per row.
 
