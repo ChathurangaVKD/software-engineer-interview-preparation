@@ -62,6 +62,43 @@ h2{font-size:1.05rem;margin:0 0 10px}
 .seg{display:inline-flex;flex-wrap:wrap;max-width:100%;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{border:0;background:var(--panel2);padding:7px 14px;border-right:1px solid var(--line)}
 .seg button:last-child{border-right:0}.seg button.on{background:var(--acc);color:var(--acc-ink);font-weight:700}
+.hm{width:100%;min-width:0;box-sizing:border-box;max-width:1040px;margin:0 auto;padding:clamp(14px,3vw,36px);display:flex;flex-direction:column;gap:clamp(18px,3vw,30px)}
+.hm h1{margin:0}.hm h2{font-size:1.05rem;margin:0}.hm h3{font-size:.95rem;margin:0 0 4px;color:var(--mute);font-weight:600}
+.hm-h{display:flex;gap:24px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}.hm-h p{margin:0}
+.hm-g{min-width:min(200px,100%);font-size:.9rem;line-height:1.5}.hm-g>b{font-size:1.5rem}.hm-g .bar{margin-top:6px}
+.nu{display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:20px 24px;border-radius:var(--r);background:var(--acc);color:var(--acc-ink)}
+.nu h2{font-size:1.3rem}.nu p{margin:4px 0 0;opacity:.9;max-width:60ch}
+.nu .btn{background:var(--acc-ink);color:var(--acc);border-color:var(--acc-ink);font-weight:700}
+.rd-h{display:flex;gap:12px;align-items:baseline;margin-bottom:8px}.rd-h b{font-size:1.15rem}
+.rd-bar{display:flex;height:16px;border-radius:4px;overflow:hidden;background:var(--line);gap:2px}.rd-bar i{display:block;min-width:3px}
+.rd-l{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px;font-size:.85rem;color:var(--mute)}.rd-l u{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;text-decoration:none}
+.lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,3vw,36px)}
+.lanes h2{padding-bottom:6px;border-bottom:2px solid var(--line);margin-bottom:4px}.lanes ul{list-style:none;margin:0;padding:0}
+.lk{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px;color:inherit;cursor:pointer}
+.lk:hover:not(:disabled){background:var(--panel2)}.lk:focus-visible{outline:2px solid var(--acc);outline-offset:1px}.lk:disabled{opacity:.45;cursor:not-allowed}
+.lk-i{font-size:1.15rem;line-height:1.4}.lk-t b{display:block;font-size:.95rem}.lk-t small{color:var(--mute);font-size:.8rem}
+.tp-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px}.tp-h h2{margin-right:auto}.tp-h input{max-width:200px;min-width:0;flex:1 1 140px}
+.tp-n{margin:0 0 10px;font-size:.85rem}.tg{margin-bottom:14px}
+.trow{display:grid;grid-template-columns:20px minmax(150px,1.4fr) minmax(90px,.8fr) minmax(70px,.7fr) auto;gap:12px;align-items:center;padding:6px 4px;border-top:1px solid var(--line)}
+.trow input{width:17px;height:17px;accent-color:var(--acc)}.tn{display:flex;gap:8px;align-items:center}.tn b{font-size:.92rem;font-weight:600}
+.tc{font-size:.8rem;color:var(--mute)}.tb{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.tb i{display:block;height:100%;background:var(--ok)}
+.ta{display:flex;gap:4px}.ta .btn{padding:3px 10px;font-size:.8rem}
+.opt summary{cursor:pointer;font-weight:600}.opt-b{display:flex;flex-direction:column;gap:10px;margin-top:10px}.opt-b .row>span{min-width:140px}
+.hm-f{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:var(--mute);font-size:.85rem}
+@media(max-width:820px){.lanes{grid-template-columns:1fr}.trow{grid-template-columns:20px 1fr auto;grid-template-areas:"c n" ". t" ". b" ". a"}.ta{flex-wrap:wrap}.hm *{min-width:0}.trow>input{grid-area:c}.tn{grid-area:n}.tc{grid-area:t}.tb{grid-area:b}.ta{grid-area:a}}
+.single{max-width:1040px;margin-left:auto;margin-right:auto;box-sizing:border-box}
+.ph{margin:4px 0 6px}.ph h1{margin:0}.ph p{margin:4px 0 0;color:var(--mute);max-width:70ch}
+.srow{display:flex;gap:12px;align-items:center;padding:10px 4px;border-top:1px solid var(--line)}.srow .ti{font-size:1.3rem}.srow b{display:block}.srow small{display:block;color:var(--mute);font-size:.82rem;line-height:1.45}.srow .btn{white-space:nowrap}
+.nav .grid{grid-template-columns:repeat(5,1fr);gap:6px;max-height:50vh}
+@media(max-width:560px){.srow{flex-wrap:wrap}.srow .grow{flex-basis:calc(100% - 44px)}}
+.steps{display:flex;gap:6px;list-style:none;margin:6px 0 10px;padding:0;font-size:.82rem}
+.steps li{padding:2px 12px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}.steps li.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:700}.steps li.done{color:var(--ok);border-color:var(--ok)}
+.qbar{position:sticky;bottom:0;flex-wrap:wrap;display:flex;gap:8px;align-items:center;margin-top:22px;padding:10px 0;background:var(--panel);border-top:1px solid var(--line);z-index:5}
+.qbar .btn{white-space:nowrap}
+.fin{margin-top:16px;padding:12px 14px;border:1px solid var(--ok);border-radius:var(--r)}
+.nav .seg{display:flex;width:100%}.nav .seg button{flex:1;padding:6px 4px;font-size:.8rem}
+.nav select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit}
+.nudge{display:flex;gap:10px;align-items:center;margin:6px 0;font-size:.85rem;color:var(--mute)}.nudge a{color:var(--acc2)}.lnk{background:none;border:0;color:var(--mute);cursor:pointer;text-decoration:underline;font:inherit;padding:2px 4px}
 .topic{display:flex;gap:10px;align-items:center;padding:8px 6px;border-radius:10px;cursor:pointer}
 .topic:hover{background:var(--panel2)}
 .topic input{width:18px;height:18px;accent-color:var(--acc)}
@@ -115,7 +152,7 @@ mark.hl{border-radius:3px;color:inherit;padding:0 1px;cursor:pointer}mark.hl0{ba
 .hintbox{border-left:5px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--panel));border-radius:0 12px 12px 0;padding:12px 16px;margin-top:14px;animation:slide .25s}
 .fups{background:var(--panel2);border:1px dashed var(--line);border-radius:12px;padding:10px 16px;margin-top:14px}.fups ul{margin:.3em 0;padding-left:1.2em}
 .think{border:2px dashed var(--line);border-radius:12px;padding:16px;margin-top:14px;text-align:center}
-.nav .grid{max-height:60vh;overflow:auto;padding:3px}
+.nav .grid{overflow:auto;padding:3px}.nav .dot{height:34px;font-size:.78rem;border-radius:7px}
 .skt{border-collapse:collapse;width:100%;font-size:.92rem}.skt th,.skt td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left}.skt th{color:var(--mute);font-weight:600}
 .timer{font-variant-numeric:tabular-nums;font-size:1.9rem;font-weight:800}
 .timer.low{color:var(--bad);animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.55}}
@@ -185,52 +222,55 @@ function chips(){ const s=stats(); $("#chips").innerHTML = `<span class="chip" t
 
 function goHome(){ Q=null; if(S&&S.live&&!okay("Leave this session? Answers already checked are saved.")) return; if(S) clearInterval(S.t); S=null; home(); }
 function pool(){ return QS.filter(q=>sel.has(q.topic)); }
+const TGROUPS=[["Java",["01","02","03","04","05"]],["Spring",["06","07","08","09"]],["Data",["11","12"]],["Architecture and design",["10","13","14"]],["Computer science and testing",["15","16","18"]],["Cloud and delivery",["17","22","19"]],["AI",["23"]],["Coding challenges",["20","21"]]];
+function topicReady(k){ const qa=QA.filter(x=>x.topic===k); if(qa.length) return Math.round(100*qa.reduce((a,x)=>a+CONF_W[conf(x.id).lvl],0)/qa.length);
+  const qs=QS.filter(q=>q.topic===k), seen=store.get().seen||{}, d=qs.filter(q=>seen[q.id]!==undefined).length; return qs.length?Math.round(100*d/qs.length):0; }
+function nextUp(){ const st=store.get(), hist=st.hist||{}, og=openGaps().length, R=readiness(), studied=st.studied||{};
+  const anyAct=Object.keys(hist).length||Object.keys(st.seen||{}).length;
+  if(!anyAct){ const k=TKEYS.find(k=>!studied[k]&&!QA_ONLY_KEYS.has(k))||TKEYS[0]; return {t:"Start with the "+TOPICS[k]+" study guide",why:"You haven't practised yet. Read the guide first, then try its questions.",btn:"Open study guide",go:`studyTopic('${k}')`}; }
+  if(og) return {t:"Close "+og+" open gap"+(og===1?"":"s"),why:"These are points you missed in earlier answers. Cover them before moving on.",btn:"Start gap drill",go:"gapScreen()"};
+  const old=Date.now()-7*864e5, due=QA.filter(x=>{ const h=hist[x.id]; return conf(x.id).lvl>=3&&h&&h.length&&h[h.length-1].t<old; }).length;
+  if(due&&VSCODE) return {t:due+" confident answer"+(due===1?"":"s")+" to refresh",why:"You haven't practised these for a week. A quick pass keeps them fresh.",btn:"Smart practice",go:"qaSmart()"};
+  if(R.cnt[4]>=QA.length) return {t:"Everything is mastered",why:"Keep sharp with a mixed round.",btn:VSCODE?"Smart practice":"Mock interview",go:VSCODE?"qaSmart()":"start('interview')"};
+  return {t:"Continue where you stopped",why:R.cnt[0]+" of "+QA.length+" interview questions are still new.",btn:"Continue Q&A",go:"qaContinue()"}; }
+const QA_ONLY_KEYS=new Set(["19","20","21","22","23"]);
 function home(){
-  ttsStop(); chips(); const s=stats(), p=pool(), f=cfg.filter.toLowerCase();
-  const topics = TENT.filter(([k,t])=>!f||t.toLowerCase().includes(f)).map(([k,t])=>{
-    const qs=QS.filter(q=>q.topic===k), d=qs.filter(q=>s.seen[q.id]!==undefined), r=d.filter(q=>s.seen[q.id]).length;
-    return `<label class="topic"><input type="checkbox" ${sel.has(k)?"checked":""} onchange="tog('${k}',this.checked)">
-     <span style="font-size:1.2rem">${ICON[k]||"•"}</span><span class="grow"><b style="font-size:.95rem">${t}</b>
-     <div class="bar" style="margin-top:4px"><i style="width:${qs.length?100*d.length/qs.length:0}%"></i></div>
-     <button class="btn ghost" style="padding:1px 8px;font-size:.75rem;margin-top:3px" onclick="event.preventDefault();event.stopPropagation();studyTopic('${k}')">📖 Study guide${(store.get().studied||{})[k]?" ✓":""}</button><br><span class="mute" style="font-size:.78rem">${qs.length?`${d.length}/${qs.length} MCQ${d.length?` · ${Math.round(100*r/d.length)}% right`:""}`:""}${qs.length&&QAN[k]?" · ":""}${QAN[k]?`${QAN[k]} Q&amp;A`:""}</span></span></label>`; }).join("");
-  const goalPct=Math.min(100,100*s.todayN/GOAL);
+  ttsStop(); chips(); const s=stats(), p=pool(), f=cfg.filter.toLowerCase(), R=readiness(), nu=nextUp(), og=openGaps().length, studied=store.get().studied||{};
+  const row=(ic,lbl,sub,go,dis)=>`<li><button class="lk" onclick="${go}" ${dis?"disabled":""}><span class="lk-i">${ic}</span><span class="lk-t"><b>${lbl}</b><small>${sub}</small></span></button></li>`;
   const qaCount=QA.filter(x=>sel.has(x.topic)&&(!cfg.qaLevel||x.level===cfg.qaLevel)).length;
-  app.innerHTML = `<div class="page fade">
-  <aside class="card side"><div class="row" style="margin-bottom:8px"><h2 class="grow" style="margin:0">Topics</h2><button class="btn ghost" style="padding:4px 10px" onclick="all_(true)">All</button><button class="btn ghost" style="padding:4px 10px" onclick="all_(false)">None</button></div>
-   <input type="search" placeholder="Filter topics…" value="${esc(cfg.filter)}" oninput="cfg.filter=this.value;home()" id="tf" style="margin-bottom:8px">${topics||'<p class="mute">No topic matches.</p>'}</aside>
-  <main>
-   <section class="card hero"><h1>Ace your Java interview.</h1>
-    <p class="mute" style="margin:0;max-width:62ch">${QS.length} MCQs plus ${QA.length} open interview questions with model answers, on Java, Spring Boot, databases and system design. Learn, run a timed mock interview, or rehearse real answers. Free, offline, private.</p>
-    <div class="stats">
-     <div class="stat"><b>${p.length}</b><span class="mute">selected</span></div>
-     <div class="stat"><b>${s.a}</b><span class="mute">attempted</span></div>
-     <div class="stat"><b>${s.a?Math.round(100*s.r/s.a):0}%</b><span class="mute">accuracy</span></div>
-     <div class="stat"><b>🔥 ${s.streak}</b><span class="mute">day streak</span></div><div class="stat"><b>🏆 ${masteredCount()}</b><span class="mute">mastered</span></div><div class="stat" style="cursor:pointer" onclick="progressScreen()" title="Open the progress dashboard"><b>🎯 ${readiness().pct}%</b><span class="mute">ready</span></div></div>
-    ${gapBanner()}<div class="actions" style="margin-top:12px"><button class="btn" onclick="qaContinue()">▶ Continue Q&amp;A</button>${VSCODE?`<button class="btn ghost" onclick="qaSmart()" title="Picks what you most need next: open gaps, shaky and new questions, and old ones due for review">🧠 Smart practice</button>`:""}<button class="btn ghost" onclick="progressScreen()">📊 Progress</button><button class="btn ghost" onclick="gapScreen()">🎯 Gaps${openGaps().length?" ("+openGaps().length+")":""}</button><button class="btn ghost" onclick="jobPrep()">🧭 Prepare for a job</button><button class="btn ghost" onclick="mine()">📈 My answers</button>${VSCODE?`<button class="btn ghost" onclick="qaDaily()">🎲 Question of the day</button>`:""}</div>
-    <div style="margin-top:14px"><div class="row"><span class="mute grow">Daily goal: ${Math.min(s.todayN,GOAL)} of ${GOAL} questions</span>${s.todayN>=GOAL?'<span class="tag">Done! 🎉</span>':""}</div><div class="bar" style="margin-top:5px"><i style="width:${goalPct}%"></i></div></div></section>
-   <section class="card" style="margin-top:14px"><div class="row"><b>How many questions?</b>
-     <div class="seg" role="group">${[10,20,30,50,100,0].map(n=>`<button class="${cfg.n===n?"on":""}" onclick="cfg.n=${n};home()">${n||"All"}</button>`).join("")}</div>
-     <span class="mute">from ${p.length} in the selected topics</span></div></section>
-   <section class="card" style="margin-top:14px"><div class="row"><b>Interview Q&amp;A</b>
-     <span class="mute">Order:</span><div class="seg" role="group"><button class="${cfg.qaOrder==="course"?"on":""}" onclick="cfg.qaOrder='course';home()">A to Z course</button><button class="${cfg.qaOrder==="shuffle"?"on":""}" onclick="cfg.qaOrder='shuffle';home()">Shuffled</button></div>
-     <span class="mute">Level:</span><div class="seg" role="group">${["","Junior","Mid","Senior"].map(l=>`<button class="${cfg.qaLevel===l?"on":""}" onclick="cfg.qaLevel='${l}';home()">${l||"All"}</button>`).join("")}</div>
-     <span class="mute">${qaCount} questions</span></div></section>
-   <div class="modes">
-    <button class="mode" onclick="jobPrep()" style="border-color:var(--acc2)"><span class="ic">🧭</span><b>Job prep path <span class="tag">paste a job ad</span></b><span class="mute">Paste a job description and get the skills it asks for, a day-by-day question path and your gaps.${VSCODE?" Claude can coach you.":""}</span></button>
-    <button class="mode" onclick="studyHome()" style="border-color:var(--ok)"><span class="ic">📚</span><b>Study guides <span class="tag">learn first</span></b><span class="mute">Read each topic section by section before the questions. Key facts, key answers and Claude explanations.</span></button>
-    <button class="mode" onclick="mine()"><span class="ic">📈</span><b>My answers &amp; review <span class="tag">${Object.keys(store.get().log||{}).length} graded</span></b><span class="mute">Everything you answered, scores by topic, and a Claude skill review.</span></button>
-    <button class="mode" onclick="qaStart()" ${qaCount?"":"disabled"} style="border-color:var(--acc)"><span class="ic">💬</span><b>Interview Q&amp;A <span class="tag">${QA.length} short questions</span></b><span class="mute">Short interview questions in learning order. Think, reveal a hint, then a full structured answer.</span></button>
-    <button class="mode" onclick="start('learn')" ${p.length?"":"disabled"}><span class="ic">📖</span><b>Learn</b><span class="mute">See the explanation after every answer.</span></button>
-    <button class="mode" onclick="start('interview')" ${p.length?"":"disabled"}><span class="ic">🎯</span><b>Mock interview</b><span class="mute">Timed, no hints, scored report by topic.</span></button>
-    <button class="mode" onclick="start('unseen')" ${p.length?"":"disabled"}><span class="ic">✨</span><b>New questions</b><span class="mute">Only ones you haven't tried yet.</span></button>
-    <button class="mode" onclick="start('missed')" ${s.miss.length?"":"disabled"}><span class="ic">🔁</span><b>Retry missed (${s.miss.length})</b><span class="mute">Turn weak spots into strengths.</span></button>
-    <button class="mode" onclick="start('marked')" ${s.mark.length?"":"disabled"}><span class="ic">⭐</span><b>Bookmarks (${s.mark.length})</b><span class="mute">Questions you saved for later.</span></button>
-    <button class="mode" onclick="qaStart('revisit')" ${qaStats().rev?"":"disabled"}><span class="ic">🔂</span><b>Q&amp;A to revisit (${qaStats().rev})</b><span class="mute">Interview answers you marked for another pass.</span></button>
-    <button class="mode" onclick="browse()"><span class="ic">🔎</span><b>Browse &amp; search</b><span class="mute">Read every question with its answer.</span></button></div>
-   <p class="mute" style="margin-top:18px">Open source · MIT · <a href="https://github.com/ChathurangaVKD/software-engineer-interview-preparation">Contribute or report a wrong answer</a> · <button class="btn ghost" style="padding:2px 10px" onclick="if(okay('Clear all saved progress?')){const t=store.get().theme;store.set(t?{theme:t}:{});home()}">Reset progress</button></p>
-  </main></div>`;
+  const groups=TGROUPS.map(([g,ks])=>{ const rows=ks.filter(k=>TOPICS[k]&&(!f||TOPICS[k].toLowerCase().includes(f))).map(k=>{
+      const nq=QS.filter(q=>q.topic===k).length, na=QAN[k]||0, rd=topicReady(k);
+      return `<div class="trow"><input type="checkbox" aria-label="Include ${esc(TOPICS[k])} in MCQ sessions" ${sel.has(k)?"checked":""} onchange="tog('${k}',this.checked)">
+       <span class="tn"><span class="ti">${ICON[k]||"•"}</span><b>${TOPICS[k]}</b></span>
+       <span class="tc">${[nq?nq+" MCQ":"",na?na+" Q&amp;A":""].filter(Boolean).join(", ")}</span>
+       <span class="tb" title="${rd}% ready"><i style="width:${rd}%"></i></span>
+       <span class="ta"><button class="btn ghost" onclick="studyTopic('${k}')">${studied[k]?"Study again":"Study"}</button><button class="btn ghost" onclick="topicPractice('${k}')">Practise</button></span></div>`; }).join("");
+    return rows?`<div class="tg"><h3>${g}</h3>${rows}</div>`:""; }).join("");
+  const segs=R.cnt.map((n,i)=>n?`<i style="flex:${n};background:${CONF_BG[i]}" title="${CONF_LABEL[i]}: ${n}"></i>`:"").join("");
+  const legend=R.cnt.map((n,i)=>`<span><u style="background:${CONF_BG[i]}"></u>${CONF_LABEL[i]} ${n}</span>`).join("");
+  const goalPct=Math.min(100,100*s.todayN/GOAL);
+  app.innerHTML = `<div class="hm">
+  <header class="hm-h"><div><h1>Java interview prep</h1><p class="mute">${QS.length} multiple-choice and ${QA.length} open questions with model answers. Free, offline, private.</p></div>
+   <div class="hm-g"><b>${s.streak}</b> day streak<br><span class="mute">${Math.min(s.todayN,GOAL)} of ${GOAL} questions today</span><div class="bar"><i style="width:${goalPct}%"></i></div></div></header>
+  <section class="nu" aria-label="Recommended next step"><div class="nu-t"><h2>${nu.t}</h2><p>${nu.why}</p></div><button class="btn" onclick="${nu.go}">${nu.btn}</button></section>
+  <section class="rd" aria-label="Interview readiness"><div class="rd-h"><b>${R.pct}% ready</b><span class="mute">across all ${QA.length} interview questions</span></div>
+   <div class="rd-bar">${segs}</div><div class="rd-l">${legend}</div></section>
+  <div class="lanes">
+   <section><h2>Learn</h2><ul>${row("📚","Study guides","Read a topic before its questions","studyHome()")}${row("📖","Learn with MCQs","Explanation after every answer",`start('learn')`,!p.length)}</ul></section>
+   <section><h2>Practise</h2><ul>${row("💬","Interview Q&amp;A",qaCount+" questions, live voice conversation","qaStart()",!qaCount)}${VSCODE?row("🧠","Smart practice","Picks what you need most","qaSmart()"):""}${row("🎯","Mock interview","Timed, scored by topic",`start('interview')`,!p.length)}${row("🧭","Job prep path","Paste a job ad, get a plan","jobPrep()")}${row("✨","New questions","Only ones you haven't tried",`start('unseen')`,!p.length)}</ul></section>
+   <section><h2>Review</h2><ul>${row("🎯","Gaps",og?og+" open":"None open","gapScreen()")}${row("📊","Progress","Readiness by topic and trend","progressScreen()")}${row("📈","My answers",Object.keys(store.get().log||{}).length+" graded","mine()")}${row("🔁","Retry missed",s.miss.length+" questions",`start('missed')`,!s.miss.length)}${row("⭐","Bookmarks",s.mark.length+" saved",`start('marked')`,!s.mark.length)}${row("🔂","Q&amp;A to revisit",qaStats().rev+" marked",`qaStart('revisit')`,!qaStats().rev)}${row("🔎","Browse and search","Every question with its answer","browse()")}</ul></section>
+  </div>
+  <section class="tp"><div class="tp-h"><h2>Topics</h2><input type="search" placeholder="Filter topics" aria-label="Filter topics" value="${esc(cfg.filter)}" oninput="cfg.filter=this.value;home()" id="tf"><button class="btn ghost" onclick="all_(true)">Select all</button><button class="btn ghost" onclick="all_(false)">Clear</button></div>
+   <p class="mute tp-n">Ticked topics feed the MCQ modes and Interview Q&amp;A. ${p.length} MCQs selected.</p>
+   ${groups||'<p class="mute">No topic matches.</p>'}</section>
+  <details class="opt"><summary>Session options</summary><div class="opt-b">
+   <div class="row"><span>MCQs per session</span><div class="seg" role="group">${[10,20,30,50,100,0].map(n=>`<button class="${cfg.n===n?"on":""}" onclick="cfg.n=${n};home()">${n||"All"}</button>`).join("")}</div></div>
+   <div class="row"><span>Q&amp;A order</span><div class="seg" role="group"><button class="${cfg.qaOrder==="course"?"on":""}" onclick="cfg.qaOrder='course';home()">A to Z course</button><button class="${cfg.qaOrder==="shuffle"?"on":""}" onclick="cfg.qaOrder='shuffle';home()">Shuffled</button></div></div>
+   <div class="row"><span>Q&amp;A level</span><div class="seg" role="group">${["","Junior","Mid","Senior"].map(l=>`<button class="${cfg.qaLevel===l?"on":""}" onclick="cfg.qaLevel='${l}';home()">${l||"All"}</button>`).join("")}</div></div></div></details>
+  <footer class="hm-f"><a href="https://github.com/ChathurangaVKD/software-engineer-interview-preparation">Contribute or report a wrong answer</a><button class="btn ghost" onclick="if(okay('Clear all saved progress?')){const t=store.get().theme;store.set(t?{theme:t}:{});home()}">Reset progress</button></footer></div>`;
   if(f){ const t=$("#tf"); t.focus(); t.setSelectionRange(t.value.length,t.value.length); }
 }
+function topicPractice(k){ const hasQA=QA.some(x=>x.topic===k); if(hasQA){ sel=new Set([k]); qaStart(); } else { sel=new Set([k]); start("learn"); } }
 function tog(k,v){ v?sel.add(k):sel.delete(k); home(); }
 function all_(v){ sel=v?new Set(TKEYS):new Set(); home(); }
 
@@ -369,7 +409,11 @@ function qaStart0(kind){
   Q={items:(cfg.qaOrder==="shuffle"&&kind!=="revisit")?shuffle(qs):qs, i:first, step:0, kind:kind||"all"}; qaRender(); window.scrollTo(0,0); }
 function qaRender(keep){
   if(!keep) ttsStop(); stopRec(); chips(); const x=Q.items[Q.i], n=Q.items.length, m=qaStats().m, r=m[x.id];
-  const dot=(y,i)=>`<button class="dot ${i===Q.i?"cur":""} ${m[y.id]===1?"ok":m[y.id]===0?"bad":""}" onclick="qaJump(${i})" aria-label="Question ${i+1}">${i+1}</button>`;
+  Q.flt=Q.flt||"all"; Q.ntp=Q.ntp||"";
+  const stOf=y=>m[y.id]===1?"ok":m[y.id]===0?"bad":"new", shown=(y,i)=>i===Q.i||((Q.flt==="all"||stOf(y)===Q.flt)&&(!Q.ntp||y.topic===Q.ntp));
+  const cnt={ok:0,bad:0,new:0}; Q.items.forEach(y=>cnt[stOf(y)]++);
+  const tps=[...new Set(Q.items.map(y=>y.topic))];
+  const dot=(y,i)=>!shown(y,i)?"":`<button class="dot ${i===Q.i?"cur":""} ${m[y.id]===1?"ok":m[y.id]===0?"bad":""}" onclick="qaJump(${i})" aria-label="Question ${i+1}">${i+1}</button>`;
   const hint = Q.step>=1 ? `<div class="hintbox" role="status"><b>💡 Hint</b><br>${inl(x.hint)}</div>` : "";
   const runBtn = x.run ? `<div class="actions"><button class="btn blue" onclick="qaRun()">▶ Copy the reference solution and open an online ${x.run==="sql"?"SQL":"Java"} editor</button><span class="mute">${x.run==="sql"?"Paste it into the editor and press Run. Examples use standard SQL tested on SQLite.":"Paste it into the editor and press Run. Tested on Java 21."} Third-party site; nothing is sent by this app.</span></div>` : "";
   const ans = Q.step>=2 ? `<div class="card ans fade" id="ansbox" style="margin-top:14px;background:var(--panel2)"><div class="row"><b style="font-size:1.05rem" class="grow">📘 Model answer</b><span class="mute">${(hlOf(x.id)||[]).length?`🖍 ${hlOf(x.id).length} highlighted · `:""}select text to highlight</span></div><div id="ansbody">${md(ansText(x))}</div>${runBtn}</div>
@@ -378,17 +422,18 @@ function qaRender(keep){
      <button class="btn" style="background:var(--ok);color:#fff" onclick="qaRate(1)">✅ Nailed it <kbd>Y</kbd></button>
      <button class="btn ghost" onclick="qaRate(0)">🔁 Revisit <kbd>N</kbd></button>
      ${r!==undefined?`<span class="tag" style="color:var(--${r?"ok":"warn"})">${r?"Marked nailed":"Marked to revisit"}</span>`:""}</div>`:"";
-  const think = Q.step===0 ? `<div class="think"><b>Think first.</b><div class="mute">${x.run?"Read the problem, write your solution in the editor and press Run. Stuck? Take the hint.":"Answer out loud for 1 to 2 minutes, as in a real interview. Then check yourself."}</div>
-     <div class="actions" style="justify-content:center"><button class="btn" onclick="qaReveal()">💡 Show hint <kbd>Enter</kbd></button><button class="btn ghost" onclick="Q.step=2;qaRender(true)">Show full answer</button></div></div>`
-    : Q.step===1 ? `<div class="actions"><button class="btn" onclick="qaReveal()">Show full answer <kbd>Enter</kbd></button></div>` : "";
+  const reveal = Q.step===0 ? `<button class="btn" onclick="qaReveal()">💡 Show hint <kbd>Enter</kbd></button><button class="btn ghost" onclick="Q.step=2;qaRender(true)">Show full answer</button>`
+    : Q.step===1 ? `<button class="btn" onclick="qaReveal()">Show full answer <kbd>Enter</kbd></button>` : "";
   app.innerHTML=`<div class="session"><main class="card ${keep?"":"fade"}">
     <div class="row"><span class="tag">${ICON[x.topic]||""} ${TOPICS[x.topic]}</span><span class="tag">${x.level}</span><span class="tag">${Q.kind==="path"?"Job prep path":"Interview Q&amp;A"}</span></div>
     <div class="bar" style="margin:10px 0"><i style="width:${100*(Q.i+1)/n}%"></i></div>
-    ${Q.step===0?studyNudge(x):""}<div class="mute">Question ${Q.i+1} of ${n}</div><p class="qtext">${esc(x.question)}</p>${x.run?chalHtml(x):""}${hint}${think}${ans}${x.run?"":aiBlock(x)}
-    <div class="actions" style="margin-top:22px"><button class="btn ghost" onclick="qaGo(-1)" ${Q.i?"":"disabled"}>← Back</button><button class="btn ghost" onclick="qaGo(1)" ${Q.i<n-1?"":"disabled"}>Next →</button><button class="btn ghost" onclick="qaLeave()">Leave</button></div>
-   </main><aside class="card nav"><div class="row" style="margin-bottom:8px"><b class="grow">${Q.kind==="path"?"Job prep path":"Questions"}</b><span class="mute">${qaStats().done}/${QA.length} nailed</span></div>
+    ${Q.step===0?studyNudge(x):""}<ol class="steps" aria-label="Practice steps">${["Think","Hint","Answer"].map((t,i)=>`<li class="${Q.step===i?"on":Q.step>i?"done":""}">${t}</li>`).join("")}</ol><div class="mute">Question ${Q.i+1} of ${n}</div><p class="qtext">${esc(x.question)}</p>${x.run?chalHtml(x):""}${hint}${ans}${x.run?"":aiBlock(x)}${Q.items.every(y=>m[y.id]!==undefined)?`<div class="fin" role="status"><b>You rated every question in this set.</b> ${cnt.ok} nailed, ${cnt.bad} to revisit.<div class="actions" style="margin-top:8px">${cnt.bad?`<button class="btn" onclick="qaStart('revisit')">Practise the ${cnt.bad} to revisit</button>`:""}<button class="btn ghost" onclick="progressScreen()">See progress</button><button class="btn ghost" onclick="home()">Home</button></div></div>`:""}
+    <div class="qbar"><button class="btn ghost" onclick="qaGo(-1)" ${Q.i?"":"disabled"}>← Back</button>${reveal}<button class="btn ${Q.step>=2?"":"ghost"}" onclick="qaGo(1)" ${Q.i<n-1?"":"disabled"}>Next →</button><span class="grow"></span><button class="btn ghost" onclick="qaLeave()">Leave</button></div>
+   </main><aside class="card nav"><div class="row" style="margin-bottom:8px"><b class="grow">${Q.kind==="path"?"Job prep path":"Questions"}</b><span class="mute">${cnt.ok} of ${n} nailed</span></div>
+    <div class="seg" role="group" style="margin-bottom:8px">${[["all","All"],["new","New "+cnt.new],["bad","Revisit "+cnt.bad],["ok","Nailed "+cnt.ok]].map(([k,l])=>`<button class="${Q.flt===k?"on":""}" onclick="Q.flt='${k}';qaRender(true)">${l}</button>`).join("")}</div>
+    ${tps.length>1?`<select aria-label="Filter by topic" style="width:100%;margin-bottom:8px" onchange="Q.ntp=this.value;qaRender(true)"><option value="">All topics</option>${tps.map(t=>`<option value="${t}" ${Q.ntp===t?"selected":""}>${esc(TOPICS[t])}</option>`).join("")}</select>`:""}
     <div class="grid">${Q.items.map(dot).join("")}</div>
-    <div class="legend"><span>▢ new</span><span style="color:var(--ok)">■ nailed</span><span style="color:var(--bad)">■ revisit</span></div></aside></div>`; applyHL(); if(x.run){ edSync(); runOutShow(); } }
+    ${Q.items.some((y,i)=>!shown(y,i))&&!Q.items.some((y,i)=>i!==Q.i&&shown(y,i))?'<p class="mute">Nothing matches this filter.</p>':""}<div class="legend"><span>▢ new</span><span style="color:var(--ok)">■ nailed</span><span style="color:var(--bad)">■ revisit</span></div></aside></div>`; applyHL(); if(x.run){ edSync(); runOutShow(); } }
 function qaRun(){ const x=Q.items[Q.i], lang=x.run, f=[...x.answer.matchAll(/```(\w*)\n([\s\S]*?)```/g)].filter(m=>m[1]===lang).map(m=>m[2].trim());
   const code=lang==="sql"?f.join("\n\n"):f[f.length-1]||"";
   const url=lang==="sql"?"https://sqliteonline.com/":"https://onecompiler.com/java";
@@ -498,7 +543,7 @@ function jobRender(){ chips(); if($("#jd")) J.text=$("#jd").value; const r=J.res
     <div class="actions"><button class="btn blue" onclick="jobAI('plan')" ${J.busy?"disabled":""}>Tailored prep plan</button><button class="btn ghost" onclick="jobAI('gaps')" ${J.busy?"disabled":""}>Practice questions for my gaps</button><button class="btn ghost" onclick="mockStart()" ${J.busy?"disabled":""}>🎤 Mock interview</button></div>
     ${J.busy?'<p class="mute">Claude is thinking…</p>':""}${["plan","gaps"].filter(k=>J.ai[k]).map(k=>`<div class="card ans" style="background:var(--panel2);margin-top:10px">${J.ai[k].startsWith("⚠")?"":ttsBar(J.ai[k])}${md(J.ai[k])}</div>`).join("")}</section>`
     : "";
-  app.innerHTML=`<div class="single fade"><div class="row"><button class="btn ghost" onclick="goHome()">← Home</button><h1 style="margin:0">🧭 Job prep path</h1></div>
+  app.innerHTML=`<div class="single fade"><header class="ph"><h1>Job prep path</h1><p>Paste a job ad to get the skills it asks for and a question path.</p></header>
    <section class="card" style="margin-top:14px"><b>Paste the job description</b><p class="mute" style="margin:.2em 0 8px">The text stays in this app${VSCODE?" (and goes to Claude only if you press a Claude button)":" and in your browser"}. Nothing is uploaded.</p>
     <textarea id="jd" rows="9" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit" placeholder="Paste the full job ad here: responsibilities, requirements, tech stack…">${raw(J.text)}</textarea>
     <div class="actions"><button class="btn" onclick="jobAnalyse()">Analyse job</button><button class="btn ghost" onclick="jobClear()">Clear</button></div></section>
@@ -527,7 +572,7 @@ function saveLog(x,user,out){ const m=/Score:?\**\s*(\d+(?:\.\d+)?)\s*\/\s*10/i.
   const ids=Object.keys(st.log); if(ids.length>300){ ids.sort((a,b)=>st.log[a].t-st.log[b].t).slice(0,ids.length-300).forEach(k=>delete st.log[k]); } store.set(st); return st.log[x.id].s; }
 function confPanel(x){ const c=conf(x.id), n=note(x), og=openGaps().filter(g=>g.qid===x.id);
   const tr=c.trend.length?`Recent scores: ${c.trend.map(v=>v+"/10").join(" → ")}`:"Not attempted yet";
-  return `<div class="card" style="margin-top:8px;background:var(--panel2)"><p style="margin:0 0 .3em"><b>Answer by voice.</b> Press Live conversation and just talk: Claude asks, listens, replies, and <b>grades every answer automatically</b>, so there is nothing to type or submit.</p>
+  return `<div class="card" style="margin-top:8px;background:var(--panel2)">
    <p class="mute" style="margin:0">${c.n?`${c.n} attempt${c.n===1?"":"s"} · ${tr}`:tr}${c.lvl<4?` · ${c.lvl>=3?"one more strong attempt without gaps to master it":"keep practising until it feels easy"}`:" · mastered 🏆"}</p>
    ${og.length?`<div style="margin-top:8px"><b>Missing areas for this question</b><ul style="margin:.3em 0">${og.map(g=>`<li>${esc(g.text)} <span class="mute">(${g.streak||0}/2 passed)</span></li>`).join("")}</ul><button class="btn ghost" onclick="gapDrillStart()">🎯 Train these gaps</button></div>`:""}
    ${n.prev?`<details style="margin-top:6px"><summary class="mute">Your last answer${n.score!=null?" ("+n.score+"/10)":""}</summary><p style="white-space:pre-wrap;margin:.4em 0">${esc(n.prev)}</p></details>`:""}</div>`; }
@@ -586,7 +631,7 @@ function mine(){ ttsStop(); Q=null; if(S){ clearInterval(S.t); S=null; } chips()
   const trs=topics.map(([k,t])=>{ const a=t.sc?(t.sum/t.sc):null; return `<tr><td>${ICON[k]||""} ${esc(TOPICS[k])}</td><td>${t.n}</td><td>${a!=null?`<b style="color:var(--${a>=7?"ok":"warn"})">${a.toFixed(1)}</b>/10`:"–"}</td><td>${t.ok||0}/${t.r||0}</td><td><button class="btn ghost" style="padding:3px 10px" onclick="minePractice('${k}')">Practise</button></td></tr>`; }).join("");
   const list=d.rows.sort((a,b)=>b.l.t-a.l.t).map(r=>{ const id=r.x.id, o=MY.open[id]; return `<div class="card" style="margin-top:8px;background:var(--panel2)"><div class="row"><span class="tag" style="color:var(--${r.l.s==null?"mute":r.l.s>=7?"ok":"warn"})">${r.l.s==null?"graded":r.l.s+"/10"}</span>${confChip(r.x.id)}<a href="#" class="grow" onclick="MY.open['${id}']=!MY.open['${id}'];mine();return false">${esc(r.x.question)}</a><span class="mute">${new Date(r.l.t).toLocaleDateString()}</span><button class="btn ghost" style="padding:3px 10px" onclick="qaOpen('${id}')">Open</button></div>
     ${o?`<p style="white-space:pre-wrap;margin:.6em 0"><b>Your answer</b><br>${raw(r.l.a)}</p><div class="ans"><b>Claude's feedback</b>${md(r.l.f||"")}</div>`:""}</div>`; }).join("");
-  app.innerHTML=`<div class="single fade"><div class="row"><button class="btn ghost" onclick="home()">← Home</button><h1 style="margin:0">📈 My answers &amp; skill review</h1></div>
+  app.innerHTML=`<div class="single fade"><header class="ph"><h1>My answers &amp; skill review</h1><p>Everything you answered, scores by topic and a Claude review.</p></header>
    <section class="card" style="margin-top:14px"><div class="row"><b>${d.rows.length} answers graded</b><span class="mute">average ${d.avg!=null?d.avg.toFixed(1)+"/10":"–"}</span><span class="tag">${trend}</span><span class="mute">${qaStats().done} nailed · ${qaStats().rev} to revisit</span></div>
    ${VSCODE?`<p class="mute">Type your own answer under a question and press <b>Grade my answer</b>. Claude scores it and it is saved here. Then ask for a full review of your skills.</p>
     <div class="actions"><button class="btn" onclick="gapScreen()">🎯 Gap tracker (${openGaps().length} open)</button><button class="btn blue" onclick="mineReview()" ${MY.busy||!d.rows.length?"disabled":""}>🤖 Claude skill review</button></div>`:`<p class="mute">Grading and the skill review need the VS Code extension with Claude.</p>`}
@@ -787,11 +832,11 @@ const TOPIC_INTRO={
  "23":["AI and LLM engineering: how models work, RAG, agents, evaluation, security and running them in production.","How LLMs work, then prompting and RAG, then agents, evaluation and security.","Treating the model as an unreliable component you ground, constrain, test and monitor."]};
 function studySections(k){ const m={}, order=[]; QS.filter(q=>q.topic===k).forEach(q=>{ if(!m[q.sub]){ m[q.sub]=[]; order.push(q.sub); } m[q.sub].push(q); }); return order.map(s=>({sub:s,items:m[s]})); }
 function studyDone(k){ const st=store.get(); st.studied=st.studied||{}; if(st.studied[k]) delete st.studied[k]; else st.studied[k]=Date.now(); store.set(st); studyTopic(k); }
-function studyHome(){ ttsStop(); Q=null; if(S){ clearInterval(S.t); S=null; } chips(); const done=store.get().studied||{}, n=TENT.filter(([k])=>done[k]).length;
-  app.innerHTML=`<div class="single fade"><div class="row"><button class="btn ghost" onclick="home()">← Home</button><h1 style="margin:0">📖 Study guides</h1></div>
+function studyHome(){ ttsStop(); Q=null; if(S){ clearInterval(S.t); S=null; } chips(); const done=store.get().studied||{}, n=TENT.filter(([k])=>done[k]).length, firstTodo=TKEYS.find(k=>!done[k]);
+  app.innerHTML=`<div class="single fade"><header class="ph"><h1>Study guides</h1><p>Read a topic before its questions.</p></header>
    <section class="card" style="margin-top:14px"><b>Learn first, then practise.</b> <span class="mute">${n} of ${TENT.length} topics studied</span><p class="mute" style="margin:.4em 0 0">Each guide explains the topic section by section, lists the key facts and key answers from the question bank, and can write a Claude explanation for any section. Then start the questions.</p></section>`+
-   TENT.map(([k,t])=>{ const qs=QS.filter(q=>q.topic===k).length, qa=QAN[k]||0, d=done[k], g=(TOPIC_INTRO[k]||[""])[0];
-    return `<div class="card" style="margin-top:8px;background:var(--panel2)"><div class="row"><span style="font-size:1.3rem">${ICON[k]||"•"}</span><b class="grow">${esc(t)}</b>${d?'<span class="tag" style="color:var(--ok)">✓ studied</span>':'<span class="tag">not yet</span>'}<button class="btn ghost" onclick="studyTopic('${k}')">Open guide</button></div><p class="mute" style="margin:.3em 0 0">${esc(g)}</p><span class="mute" style="font-size:.8rem">${qs?qs+" MCQ · ":""}${qa} Q&amp;A</span></div>`; }).join("")+`</div>`; }
+   TGROUPS.map(([g,ks])=>`<div class="tg" style="margin-top:18px"><h3>${g}</h3>`+ks.filter(k=>TOPICS[k]).map(k=>{ const qs=QS.filter(q=>q.topic===k).length, qa=QAN[k]||0, d=done[k], gl=(TOPIC_INTRO[k]||[""])[0];
+    return `<div class="srow"><span class="ti">${ICON[k]||"•"}</span><span class="grow"><b>${esc(TOPICS[k])}</b><small>${esc(gl)}</small><small>${[qs?qs+" MCQ":"",qa?qa+" Q&amp;A":""].filter(Boolean).join(", ")}</small></span>${d?'<span class="tag" style="color:var(--ok)">Studied</span>':""}<button class="btn ${k===firstTodo?"":"ghost"}" onclick="studyTopic('${k}')">${d?"Read again":"Read guide"}</button></div>`; }).join("")+`</div>`).join("")+`</div>`; }
 function studyTopic(k){ ttsStop(); Q=null; if(S){ clearInterval(S.t); S=null; } chips(); window.ST=window.ST||{open:{},busy:{},err:{}}; const intro=TOPIC_INTRO[k]||["","",""], t=TOPICS[k], secs_=studySections(k), qa=QA.filter(x=>x.topic===k), done=(store.get().studied||{})[k], guides=store.get().guides||{};
   const fact=q=>`<li style="margin:.5em 0"><b>${inl(q.question)}</b><br>→ ${q.answer.map(i=>inl(q.options[i])).join("; ")}<br><span class="mute">${inl(q.why||"")}</span></li>`;
   const guide=(key)=>{ const g=guides[key]; return `${g?`<div class="card ans" style="margin-top:8px;background:var(--panel)">${ttsBar(g.text)}${md(g.text)}</div>`:""}${VSCODE?`<div class="actions"><button class="btn ${g?"ghost":"blue"}" onclick="studyExplain('${k}',${key.split("|")[1]===undefined?"-1":+key.split("|")[1]})" ${ST.busy[key]?"disabled":""}>${ST.busy[key]?"Claude is writing…":g?"↻ Rewrite explanation":"🤖 Explain this section"}</button></div>`:""}${ST.err[key]?`<p style="color:var(--bad)">${esc(ST.err[key])}</p>`:""}`; };
@@ -807,7 +852,7 @@ async function studyExplain(k,i){ const secs_=studySections(k), key=i<0?k:k+"|"+
   try{ const text=await askAI("studyGuide",{topic:TOPICS[k],section,facts}); const st=store.get(); st.guides=st.guides||{}; st.guides[key]={text,t:Date.now()}; store.set(st); }
   catch(e){ ST.err[key]=e.message; } ST.busy[key]=false; const h1=app.querySelector("h1"); if(!Q&&!S&&h1&&h1.textContent.includes(TOPICS[k])&&/Study material/.test(app.textContent)){ ST.open[i<0?k+"qa":k+i]=true; studyTopic(k); } }
 function studyNudge(x){ const d=(store.get().studied||{})[x.topic]; if(d||(store.get().studyHide||{})[x.topic]) return "";
-  return `<div class="card" style="margin:10px 0;background:var(--panel2);border-color:var(--acc2)"><div class="row"><b class="grow">📖 New topic? Read the ${esc(TOPICS[x.topic])} study guide first.</b><button class="btn blue" onclick="studyTopic('${x.topic}')">Open study guide</button><button class="btn ghost" onclick="studySkip('${x.topic}')">Already know it</button></div></div>`; }
+  return `<div class="nudge"><span class="grow">New topic. <a href="#" onclick="studyTopic('${x.topic}');return false">Read the ${esc(TOPICS[x.topic])} guide first</a></span><button class="lnk" onclick="studySkip('${x.topic}')" aria-label="Dismiss">Skip</button></div>`; }
 function studySkip(k){ const st=store.get(); st.studyHide=st.studyHide||{}; st.studyHide[k]=1; store.set(st); if(Q) qaRender(true); }
 /* ---------- Overall progress dashboard ---------- */
 const CONF_W=[0,.25,.5,.8,1], CONF_BG=["var(--line)","var(--bad)","var(--warn)","var(--acc2)","var(--ok)"];
@@ -826,7 +871,7 @@ function progressScreen(){ ttsStop(); Q=null; if(S){ clearInterval(S.t); S=null;
   if(weakest) steps.push(`Weakest topic: <b>${esc(TOPICS[weakest[0]]||weakest[0])}</b> (${Math.round(100*weakest[1].w/weakest[1].n)}%) <button class="btn ghost" style="padding:2px 10px" onclick="progressPractice('${weakest[0]}')">Practise it</button>`);
   if(R.cnt[0]) steps.push(`<b>${R.cnt[0]}</b> question${R.cnt[0]===1?" is":"s are"} still new <button class="btn ghost" style="padding:2px 10px" onclick="qaSmart()">Smart practice</button>`);
   const bar=R.cnt.map((c,i)=>c?`<i title="${CONF_LABEL[i]}: ${c}" style="display:inline-block;height:100%;width:${100*c/QA.length}%;background:${CONF_BG[i]}"></i>`:"").join("");
-  app.innerHTML=`<div class="single fade"><div class="row"><button class="btn ghost" onclick="home()">← Home</button><h1 style="margin:0">📊 My progress</h1></div>
+  app.innerHTML=`<div class="single fade"><header class="ph"><h1>My progress</h1><p>How ready you are, topic by topic.</p></header>
    <section class="card" style="margin-top:14px"><div class="row" style="align-items:flex-end"><div><div class="mute">Overall readiness</div><div style="font-size:2.6rem;font-weight:800;line-height:1;color:var(--${R.pct>=70?"ok":R.pct>=40?"warn":"bad"})">${R.pct}%</div></div><div class="grow"></div><div style="text-align:right"><div><b>${att}</b> of ${QA.length} questions attempted</div><div class="mute">${R.cnt[4]} mastered · ${R.cnt[3]} confident · ${trend||"not enough data for a trend"}</div><div class="mute">${TENT.filter(([k])=>(store.get().studied||{})[k]).length} of ${TENT.length} study guides read</div></div></div>
     <div style="height:14px;border-radius:8px;overflow:hidden;background:var(--line);margin-top:10px;display:flex;white-space:nowrap">${bar}</div>
     <div class="mute" style="margin-top:6px;display:flex;gap:12px;flex-wrap:wrap">${CONF_LABEL.map((l,i)=>`<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${CONF_BG[i]}"></span> ${l} ${R.cnt[i]}</span>`).join("")}</div>
@@ -872,7 +917,7 @@ function gapScreen(){ ttsStop(); Q=null; if(S){ clearInterval(S.t); S=null; } ch
   const by={}; all.forEach(g=>{ const t=by[g.topic]=by[g.topic]||{o:0,c:0}; g.status==="open"?t.o++:t.c++; });
   const rows=Object.entries(by).sort((a,b)=>b[1].o-a[1].o).map(([k,t])=>`<tr><td>${ICON[k]||""} ${esc(TOPICS[k]||k)}</td><td><b style="color:var(--${t.o?"warn":"ok"})">${t.o}</b></td><td>${t.c}</td></tr>`).join("");
   const list=open.sort((a,b)=>(b.n-a.n)||(b.last-a.last)).map(g=>`<div class="card" style="margin-top:8px;background:var(--panel2)"><div class="row"><span class="tag" style="color:var(--warn)">missed ${g.n}×</span><span class="tag">${g.streak||0}/2 passed</span><span class="grow"></span><span class="tag">${esc(TOPICS[g.topic]||"")}</span></div><p style="margin:.4em 0"><b>${esc(g.text)}</b></p><a href="#" class="mute" onclick="qaOpen('${g.qid}');Q.step=2;qaRender(true);return false">From: ${esc(g.q)}</a></div>`).join("");
-  app.innerHTML=`<div class="single fade"><div class="row"><button class="btn ghost" onclick="home()">← Home</button><h1 style="margin:0">🎯 Gap tracker</h1></div>
+  app.innerHTML=`<div class="single fade"><header class="ph"><h1>Gap tracker</h1><p>Points you missed. Each closes after two correct passes.</p></header>
    <section class="card" style="margin-top:14px"><div class="row"><b>${open.length} open</b><span class="mute">${cov.length} closed · ${store.get().gapSkips||0} times skipped</span></div>
    <p class="mute">Every graded answer and every live conversation adds the points you missed or got wrong. A gap closes only after you answer <b>two</b> different check questions on it correctly. A wrong answer resets it.</p>
    ${VSCODE?`<div class="actions"><button class="btn" onclick="gapDrillStart()" ${open.length?"":"disabled"}>🎯 Train my gaps (${open.length})</button></div>`:`<p class="mute">Training needs the VS Code extension with Claude.</p>`}</section>

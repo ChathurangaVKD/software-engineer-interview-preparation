@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.4
+- Practice: question numbers show five per row.
+
+## 0.11.3
+- Practice: the study-guide reminder is now one quiet line with a Skip link, the long "Answer by voice" explanation is gone, and the "Think first" box is replaced by Show hint / Show full answer buttons in the pinned bottom bar.
+
+## 0.11.2
+- Practice screen: Think / Hint / Answer steps, a pinned Back / Next bar, a question navigator you can filter by status (New, Revisit, Nailed) and topic, and a summary with next actions when you have rated every question in a set.
+
+## 0.11.1
+- Consistent page headers with a one-line description on Study guides, Progress, Gaps, My answers and Job prep (the nav bar replaces the "Home" buttons).
+- Study guides grouped by area as compact rows; the next unread guide is highlighted.
+- Pages share one readable width; the Q&A question navigator is more compact.
+
+## 0.11.0
+- Redesigned home page: one recommended next step (study guide, close gaps, refresh old answers, or continue), a readiness bar, Learn / Practise / Review lanes, topics grouped by area with per-topic readiness and Study / Practise buttons, and session options tucked into a collapsible section.
+
 ## 0.10.0
 - Navigation bar on every screen: Home, Study guides, Practice, Progress, Gaps (with a count of open gaps), My answers, Job prep and Browse. The current section is highlighted, and the bar scrolls sideways on narrow panels.
 - Back and forward, like a browser: ← and → buttons beside the logo, Alt+Left and Alt+Right, and the mouse back and forward buttons. Each screen you visit is remembered (up to 60). Going back to a question restores that exact question and whether its hint or answer was open. Going back and then opening something new drops the old forward history, as a browser does. Leaving a timed MCQ session still asks first.
