@@ -34,7 +34,7 @@ const vscodeMock = {
     activeTextEditor: undefined,
   },
   workspace: {
-    getConfiguration: () => ({ get: (k) => ({ model: "claude-sonnet-5-5", showStatusBar: true, claudeBackend: global.__backend || "apiKey" })[k] }),
+    getConfiguration: () => ({ get: (k) => ({ model: "claude-sonnet-5-5", showStatusBar: true, claudeBackend: global.__backend || "apiKey", javaHome: global.__javaHome || "", voiceEngine: global.__voiceEngine })[k] }),
     onDidChangeConfiguration: () => ({ dispose() {} }),
   },
   env: { openExternal: async (u) => shown.push("OPEN " + u.s), clipboard: { writeText: async (t) => shown.push("COPY " + t), readText: async () => "clipboard jd" } },
@@ -75,8 +75,8 @@ const context = {
   const topic = root.find((r) => r.topicKey === "01");
   const kids = trees["javaInterviewBank.study"].getChildren(topic);
   assert.ok(kids.length >= 5 && kids[0].command.command === "javaInterviewBank.openQuestion");
-  assert.ok(status.text.startsWith("$(book) 0/244"), status.text);
-  ok("study tree and status bar show 244 questions, 0 nailed");
+  assert.ok(status.text.startsWith("$(book) 0/279"), status.text);
+  ok("study tree and status bar show 279 questions, 0 nailed");
 
   // 3. open panel: CSP injected, ready handshake restores nothing, pending init delivered
   await cmds["javaInterviewBank.openQuestion"]("19-q1");
@@ -88,7 +88,7 @@ const context = {
 
   // 4. progress saved to VS Code state, tree and status update
   await recv({ type: "save", data: { qa: { "01-q1": 1, "01-q2": 0 } } });
-  assert.ok(status.text.startsWith("$(book) 1/244"), status.text);
+  assert.ok(status.text.startsWith("$(book) 1/279"), status.text);
   const kids2 = trees["javaInterviewBank.study"].getChildren(topic);
   assert.strictEqual(kids2[0].iconPath.id, "pass-filled");
   assert.strictEqual(kids2[1].iconPath.id, "debug-restart");
@@ -131,7 +131,7 @@ const context = {
   ok("Claude calls: missing key, success, and 401 without leaking the key");
 
   // 8. every task builds a valid request; mock interview always starts with a user turn
-  for (const task of ["grade", "explain", "ask", "jdPlan", "jdGaps", "mock", "explainSelection", "review"]) {
+  for (const task of ["grade", "explain", "ask", "jdPlan", "jdGaps", "mock", "converse", "gapQuestion", "gapJudge", "studyGuide", "explainSelection", "review"]) {
     const r = ext._test.buildRequest(task, { question: "q", modelAnswer: "a", userAnswer: "u", followUp: "f", jd: "Java job", skills: [{ label: "Java", priority: "Must", gap: true }], history: [{ role: "assistant", content: "Q1?" }, { role: "user", content: "A1" }], text: "code", days: 5, items: [{ topic: "Java", level: "Mid", question: "q", answer: "a", score: 6, feedback: "f" }], topics: [{ topic: "Java", graded: 1, avg: 6, nailed: 0, attempted: 1 }], avg: 6, total: 244, nailed: 0, revisit: 1 });
     assert.ok(r.system && r.messages.length && r.maxTokens > 0, task);
     assert.strictEqual(r.messages[0].role, "user", task);
@@ -178,19 +178,120 @@ const context = {
     vscodeMock.workspace.onDidCloseTextDocument = (f) => (closeCbs.push(f), { dispose() { closeCbs.length = 0; } });
     vscodeMock.window.showTextDocument = async () => ({});
     vscodeMock.window.createStatusBarItem = () => ({ show() {}, dispose() {}, set text(v) {}, get text() { return ""; } });
+    vscodeMock.commands.getCommands = async () => ["workbench.action.editorDictation.start"];
     vscodeMock.commands.executeCommand = async (c) => { execs.push(c); };
     vscodeMock.extensions = { getExtension: (id) => (id === "ms-vscode.vscode-speech" ? {} : undefined) };
     posted.length = 0;
+    global.__voiceEngine = "editor";
     await recv({ type: "voiceStart", base: "I think" });
     assert.ok(execs.includes("workbench.action.editorDictation.start"), "dictation started");
     assert.ok(execs.includes("setContext"));
     assert.ok(posted.some((m) => m.type === "voiceOpened" && m.dictating === true));
+    assert.ok(execs.includes("workbench.action.focusActiveEditorGroup"), "editor focused before dictation");
+    assert.ok(typeof cmds["javaInterviewBank.dictate"] === "function");
     text = "I think a hash map stores pairs"; changeCbs.forEach((f) => f({ document: doc }));
     assert.deepStrictEqual(posted.filter((m) => m.type === "voiceText").pop(), { type: "voiceText", text, done: false });
     await cmds["javaInterviewBank.finishVoice"]();
     assert.ok(posted.some((m) => m.type === "voiceText" && m.done === true && m.text === text));
     assert.ok(execs.includes("workbench.action.revertAndCloseActiveEditor"), "closes without a save prompt");
+    await cmds["javaInterviewBank.voiceDiagnostics"]();
+    global.__voiceEngine = undefined;
     ok("voice: answer editor opens beside, dictation starts, text mirrors live, finish closes it");
+  }
+
+  // 12. run Java and SQL challenges for real
+  {
+    global.__javaHome = "/Applications/WebStorm.app/Contents/jbr/Contents/Home";
+    const wait = (id) => new Promise((res) => { const t = setInterval(() => { const r = posted.find((m) => m.type === "runResult" && m.id === id); if (r) { clearInterval(t); res(r); } }, 20); });
+    const runIt = async (id, msg) => { recv(Object.assign({ type: "run", id }, msg)); return wait(id); };
+    const java = fs.existsSync(global.__javaHome + "/bin/java");
+    if (java) {
+      let r = await runIt("j1", { lang: "java", code: 'public class Main { public static void main(String[] a){ System.out.println(1+2); } }' });
+      assert.ok(r.ok && r.out.trim() === "3", JSON.stringify(r));
+      r = await runIt("j2", { lang: "java", code: 'public class Main { public static void main(String[] a){ int x = "s"; } }' });
+      assert.ok(!r.ok && /incompatible types|error/i.test(r.out), JSON.stringify(r));
+      r = await runIt("j3", { lang: "java", code: 'public class Main { public static void main(String[] a){ throw new IllegalStateException("boom"); } }' });
+      assert.ok(!r.ok && /boom/.test(r.out));
+    }
+    const setup = "CREATE TABLE t(id INTEGER, n TEXT); INSERT INTO t VALUES (1,'a'),(2,'b');";
+    let q = await runIt("s1", { lang: "sql", setup, code: "SELECT n FROM t WHERE id = 2;" });
+    assert.ok(q.ok && /^n\s*\n-+\s*\nb/m.test(q.out), JSON.stringify(q));
+    q = await runIt("s2", { lang: "sql", setup, code: "SELEC nope;" });
+    assert.ok(!q.ok && /error/i.test(q.out + q.note), JSON.stringify(q));
+    q = await runIt("s3", { lang: "evil", code: "x" });
+    assert.ok(!q.ok);
+    q = await runIt("s4", { lang: "sql", setup, code: "" });
+    assert.ok(!q.ok && /empty/.test(q.note));
+    global.__javaHome = "";
+    ok("run: Java and SQL execute for real, errors are reported, bad input is refused" + (java ? "" : " (Java skipped: no JDK)"));
+  }
+
+  // 13. native voice (macOS): build the helper, transcribe real synthesised speech, mirror it to the panel
+  if (process.platform === "darwin" && require("child_process").spawnSync("which", ["swiftc"]).status === 0) {
+    const os = require("os"), cp = require("child_process");
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "jib-test-"));
+    const aiff = path.join(tmp, "t.aiff");
+    cp.spawnSync("say", ["-v", "Samantha", "-o", aiff, "A hash map stores key value pairs"]);
+    const ctx = { extensionPath: ROOT, globalStorageUri: { fsPath: path.join(tmp, "storage") } };
+    const got = [];
+    const target = { webview: { postMessage: async (m) => { got.push(m); return true; } } };
+    await ext._test.startNativeVoice(ctx, target, "I think", aiff, "t1", ["HashMap", "hash map", "key value pairs"]);
+    for (let i = 0; i < 90 && !got.some((m) => m.type === "voiceText" && m.done) && !got.some((m) => m.type === "voiceError"); i++) await new Promise((r) => setTimeout(r, 1000));
+    const err = got.find((m) => m.type === "voiceError");
+    if (err && /permission|Speech Recognition|not available/i.test(err.error)) {
+      ok("native voice helper builds and starts (speech permission not granted here, transcription skipped: " + err.error.slice(0, 60) + ")");
+    } else {
+      assert.ok(!err, JSON.stringify(err));
+      const fin = got.filter((m) => m.type === "voiceText" && m.done).pop();
+      assert.ok(fin && /^I think /.test(fin.text) && /hash/i.test(fin.text) && /key value/i.test(fin.text), JSON.stringify(got));
+      ok("native voice: helper built, real speech transcribed (" + fin.text + ")");
+    }
+    if (!err && process.env.JIB_LIVE_MIC) {
+      // Live microphone (plays speech aloud): a pause then a second sentence must be appended, never replace the first.
+      const got2 = [];
+      const tg2 = { webview: { postMessage: async (m) => { got2.push(m); return true; } } };
+      await ext._test.startNativeVoice(ctx, tg2, "");
+      for (let i = 0; i < 60 && !got2.some((m) => m.type === "voiceOpened") && !got2.some((m) => m.type === "voiceError"); i++) await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 2500));
+      cp.spawnSync("say", ["-v", "Samantha", "A hash map stores key value pairs."]);
+      await new Promise((r) => setTimeout(r, 6000));
+      cp.spawnSync("say", ["-v", "Samantha", "A tree keeps its keys sorted."]);
+      await new Promise((r) => setTimeout(r, 2500));
+      await ext._test.stopNativeVoice();
+      const f2 = got2.filter((m) => m.type === "voiceText").pop();
+      assert.ok(f2 && /hash/i.test(f2.text) && /tree|sorted/i.test(f2.text), "earlier sentence lost: " + JSON.stringify(got2.map((m) => m.text || m.error)));
+      ok("native voice (live mic): second sentence after a pause is appended (" + f2.text + ")");
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  } else ok("native voice skipped (not macOS or no swiftc)");
+
+  // 14. read aloud: markdown is cleaned for speech, a real voice runs (to a file, silently), stop works
+  {
+    const sp = ext._test.speakable("## Verdict\nScore: 7/10\n- **Good** use of `HashMap`\n```java\nint x = 1;\n```\nSee [docs](http://x.y).");
+    assert.ok(/7 out of 10/.test(sp) && !/[*`#]/.test(sp) && !/int x/.test(sp) && /HashMap/.test(sp) && /docs/.test(sp) && !/http/.test(sp), sp);
+    assert.ok(ext._test.startsOver("a hash map stores pairs", "trees are sorted and balanced") === true);
+    assert.ok(ext._test.startsOver("a hash map stores", "a hash map stores pairs quickly") === false);
+    assert.ok(ext._test.startsOver("a hash", "a hash map") === false);
+    if (process.platform === "darwin") {
+      const os = require("os");
+      const out = path.join(os.tmpdir(), "jib-tts-" + process.pid + ".aiff");
+      const got = [];
+      const target = { webview: { postMessage: async (m) => { got.push(m); return true; } } };
+      ext._test.speakAloud(target, "a1", "This is a **short** review. Score: 8/10.", ["-o", out]);
+      for (let i = 0; i < 40 && !got.some((m) => m.type === "ttsDone"); i++) await new Promise((r) => setTimeout(r, 250));
+      assert.ok(got.some((m) => m.type === "ttsDone" && m.id === "a1"), JSON.stringify(got));
+      assert.ok(fs.existsSync(out) && fs.statSync(out).size > 5000, "voice produced no audio");
+      fs.rmSync(out, { force: true });
+      // stop: a long text must not report done once stopped
+      const got2 = [];
+      const t2 = { webview: { postMessage: async (m) => { got2.push(m); return true; } } };
+      ext._test.speakAloud(t2, "b1", "word ".repeat(2000), ["-o", out]);
+      ext._test.stopSpeaking();
+      await new Promise((r) => setTimeout(r, 600));
+      assert.ok(!got2.some((m) => m.type === "ttsDone"), "stop should not report done");
+      fs.rmSync(out, { force: true });
+    }
+    ok("read aloud: speech text cleaned, real voice ran, stop works, restart detection correct");
   }
 
   console.log("\nALL " + n + " CHECKS PASSED");

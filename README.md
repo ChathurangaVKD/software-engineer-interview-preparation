@@ -7,8 +7,8 @@ Prepare for Java and backend interviews inside VS Code. It is a VS Code extensio
 
 ## What you get
 
-- **244 interview Q&A** in A-to-Z course order. Think, reveal a hint, then read a detailed model answer: short answer, how it works, example, common mistakes, a 60-second spoken answer and follow-ups with answers. Rate yourself Nailed or Revisit.
-- **26 coding challenges** (13 Java, 13 SQL) with a solution, real captured output and a Run online button.
+- **279 interview Q&A** in A-to-Z course order. Think, reveal a hint, then read a detailed model answer: short answer, how it works, example, common mistakes, a 60-second spoken answer and follow-ups with answers. Rate yourself Nailed or Revisit.
+- **26 coding challenges** (13 Java, 13 SQL) with a built-in code editor and a **Run** button. Java runs on your JDK (11+), SQL on an in-memory SQLite database, and the output is checked against the expected result.
 - **Job prep path**: paste a job description and get matched skills, your gaps and a day-by-day plan built from the bank.
 - **Your answers, tracked**: speak or type your answer and get a detailed Claude grade (score, what was covered, what is missing, what is wrong, an improved answer, a likely follow-up). **My answers** shows scores by topic, your trend and a Claude skill review.
 - **Highlights**: select text in any model answer to highlight it in three colours. Saved and listed in My answers.
@@ -47,7 +47,7 @@ python3 tools/package_vsix.py   # writes dist/java-interview-bank-<version>.vsix
 | Path | What |
 |---|---|
 | `data/NN-*.txt` | MCQ source, one file per topic |
-| `data-qa/NN-*.txt` | Interview Q&A source (topics 19-21 are Q&A only) |
+| `data-qa/NN-*.txt` | Interview Q&A source (topics 19-23 are Q&A only) |
 | `tools/build.py` | Validates data, writes `extension/media/index.html` and `qa-index.json` |
 | `tools/webview-template.html` | The single-file app shown in the webview |
 | `tools/package_vsix.py` | Builds the `.vsix` with no npm tooling |

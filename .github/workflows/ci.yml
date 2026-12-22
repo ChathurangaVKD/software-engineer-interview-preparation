@@ -21,5 +21,11 @@ jobs:
         run: git diff --exit-code extension/media
       - name: Extension tests
         run: node extension/test/extension.test.js
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Run every Java and SQL challenge solution
+        run: node extension/test/challenges.test.js
       - name: Package VSIX
         run: python3 tools/package_vsix.py

@@ -9,10 +9,10 @@ pkg = json.loads((ext / "package.json").read_text())
 name, pub, ver = pkg["name"], pkg["publisher"], pkg["version"]
 
 files = ["package.json", "extension.js", "README.md", "CHANGELOG.md", "LICENSE"]
-files += sorted(str(p.relative_to(ext)) for p in (ext / "media").rglob("*") if p.is_file() and p.name != ".DS_Store")
+files += sorted(str(p.relative_to(ext)) for d in ("media", "native") for p in (ext / d).rglob("*") if p.is_file() and p.name != ".DS_Store")
 
 ctypes = {"json": "application/json", "js": "application/javascript", "md": "text/markdown",
-          "html": "text/html", "svg": "image/svg+xml", "": "text/plain"}
+          "html": "text/html", "svg": "image/svg+xml", "swift": "text/plain", "": "text/plain"}
 exts = sorted({f.rsplit(".", 1)[-1] if "." in f.rsplit("/", 1)[-1] else "" for f in files})
 content_types = ('<?xml version="1.0" encoding="utf-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
     + "".join(f'<Default Extension="{e}" ContentType="{ctypes.get(e, "application/octet-stream")}"/>' for e in exts if e)

@@ -2,7 +2,7 @@
   "name": "java-interview-bank",
   "displayName": "Java Interview Bank",
   "description": "Prepare for Java and backend interviews in VS Code: 1,200+ MCQs, 240+ short interview Q&A with model answers, coding challenges, a job-description prep path and an optional Claude coach.",
-  "version": "0.2.4",
+  "version": "0.10.0",
   "publisher": "chathurangavkd",
   "license": "MIT",
   "engines": {
@@ -29,7 +29,8 @@
   "activationEvents": [],
   "capabilities": {
     "untrustedWorkspaces": {
-      "supported": true
+      "supported": "limited",
+      "description": "Running Java and SQL challenges is disabled until the workspace is trusted."
     },
     "virtualWorkspaces": true
   },
@@ -51,6 +52,17 @@
         "command": "javaInterviewBank.explainSelection",
         "title": "Explain Selection as an Interview Answer (Claude)",
         "category": "Java Interview Bank"
+      },
+      {
+        "command": "javaInterviewBank.voiceDiagnostics",
+        "title": "Check Voice Setup",
+        "category": "Java Interview Bank"
+      },
+      {
+        "command": "javaInterviewBank.dictate",
+        "title": "Start Dictating Answer",
+        "category": "Java Interview Bank",
+        "icon": "$(mic)"
       },
       {
         "command": "javaInterviewBank.finishVoice",
@@ -98,6 +110,11 @@
     ],
     "menus": {
       "editor/title": [
+        {
+          "command": "javaInterviewBank.dictate",
+          "when": "javaInterviewBank.voiceActive",
+          "group": "navigation@0"
+        },
         {
           "command": "javaInterviewBank.finishVoice",
           "when": "javaInterviewBank.voiceActive",
@@ -147,6 +164,33 @@
             "Call the Anthropic API directly with your own API key."
           ],
           "description": "How the Claude coach talks to Claude."
+        },
+        "javaInterviewBank.voiceEngine": {
+          "type": "string",
+          "enum": ["auto", "editor"],
+          "default": "auto",
+          "enumDescriptions": [
+            "macOS: use Apple speech recognition through a small helper app built on first use. Other systems: use VS Code dictation.",
+            "Always use VS Code dictation (VS Code Speech extension) in a side editor."
+          ],
+          "description": "How the microphone button turns speech into text."
+        },
+        "javaInterviewBank.speechVoice": {
+          "type": "string",
+          "default": "",
+          "description": "Voice used to read Claude's reviews aloud. Empty: use the Female / Male choice next to the Listen button. On macOS that is a female Indian-English voice (Tara, Veena or Isha) if installed, then Samantha, otherwise the system voice. Male examples: Rishi, Aman, Daniel."
+        },
+        "javaInterviewBank.speechRate": {
+          "type": "number",
+          "default": 125,
+          "minimum": 80,
+          "maximum": 400,
+          "description": "Reading speed in words per minute."
+        },
+        "javaInterviewBank.javaHome": {
+          "type": "string",
+          "default": "",
+          "description": "JDK folder used to run Java challenges (needs JDK 11 or newer). Leave empty to use JAVA_HOME or java on your PATH."
         },
         "javaInterviewBank.claudePath": {
           "type": "string",

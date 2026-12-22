@@ -1,0 +1,708 @@
+Q: How does IAM decide whether a request is allowed?
+L: Mid
+H: Everything is denied by default; an explicit Deny anywhere always wins; otherwise at least one Allow must apply, and guardrails (SCPs, permission boundaries, session policies) can only narrow access.
+A:
+## Short answer
+IAM evaluates every request against all applicable policies. The default is an implicit deny. An explicit `Deny` in any policy overrides everything. If there is no explicit deny, the request is allowed only if some policy grants it and no guardrail (service control policy, permission boundary or session policy) removes it.
+
+## How it works
+- **Identity-based policies** attach to users, groups and roles and say what that principal may do.
+- **Resource-based policies** attach to the resource (S3 bucket, SQS queue, KMS key, Lambda). They can grant access to another account directly.
+- **Same account:** an Allow in either the identity policy or the resource policy is enough (except KMS, which needs the key policy to allow it).
+- **Cross account:** both sides must allow: the resource policy in the owning account and an identity policy in the caller's account.
+- **Guardrails:** an SCP (Organizations), a permission boundary, or a session policy sets the maximum permissions. They never grant access by themselves.
+- **Conditions:** policies can require MFA, a source IP or VPC endpoint, tags (ABAC) or a time window.
+
+## Example
+```json
+{
+  "Effect": "Allow",
+  "Action": ["s3:GetObject"],
+  "Resource": "arn:aws:s3:::reports-prod/*",
+  "Condition": { "StringEquals": { "aws:PrincipalTag/team": "analytics" } }
+}
+```
+This allows reads only for principals tagged `team=analytics`. A bucket policy with an explicit `Deny` for non-TLS requests would still win.
+
+## Common mistakes
+- Using `"Action": "*"` and `"Resource": "*"` and calling it done. Grant least privilege and tighten with IAM Access Analyzer.
+- Thinking an SCP grants permissions. It only limits what the accounts below it can be given.
+- Forgetting the resource side for cross-account access.
+
+## Say it in an interview
+> "Default deny, explicit deny always wins, and otherwise I need an allow from the right policy. Guardrails such as SCPs and permission boundaries only cap the maximum. For cross-account both accounts must agree."
+
+F: What is the difference between an IAM user and a role? A user has long-lived credentials. A role has no credentials of its own and is assumed through STS for temporary credentials, which is what workloads and cross-account access should use.
+F: What is a permission boundary? A managed policy that sets the maximum permissions an identity can ever have, even if its own policies grant more. It lets teams create roles safely without escalating privilege.
+F: How do EC2 instances or Lambda functions get AWS credentials? They assume an attached role (instance profile or execution role). The SDK reads short-lived credentials from the metadata service or environment automatically, so no keys are stored in code.
+---
+Q: What are the main S3 storage classes and when would you use each?
+L: Junior
+H: Standard for hot data, Standard-IA and One Zone-IA for infrequent access, Glacier classes for archives, Intelligent-Tiering when access patterns are unknown.
+A:
+## Short answer
+S3 classes trade storage price against retrieval cost, retrieval time and minimum storage duration. Use Standard for frequently read data, Standard-IA or One Zone-IA for data read rarely but needed instantly, the Glacier classes for archives, and Intelligent-Tiering when the access pattern is unpredictable.
+
+## How it works
+- **Standard:** low latency, highest storage price, no retrieval fee. Default for active data.
+- **Intelligent-Tiering:** moves objects between access tiers automatically for a small monitoring fee. No retrieval fees, good for unknown patterns.
+- **Standard-IA:** cheaper storage, per-GB retrieval fee, 30 day minimum, spread across three Availability Zones.
+- **One Zone-IA:** same idea in one AZ only, cheaper, data is lost if that AZ is lost. Use for re-creatable data.
+- **Glacier Instant Retrieval:** archive prices with millisecond access.
+- **Glacier Flexible Retrieval and Deep Archive:** lowest cost; retrieval takes minutes to hours (Deep Archive up to about half a day).
+- **Lifecycle rules** transition or expire objects automatically by age or prefix.
+
+## Example
+```json
+{ "Rules": [ { "ID": "logs", "Status": "Enabled", "Filter": { "Prefix": "logs/" },
+  "Transitions": [ { "Days": 30, "StorageClass": "STANDARD_IA" }, { "Days": 180, "StorageClass": "GLACIER" } ],
+  "Expiration": { "Days": 730 } } ] }
+```
+Logs stay hot for a month, cheap for six months, then archived and deleted after two years.
+
+## Common mistakes
+- Moving millions of tiny objects to IA or Glacier. Per-object overhead and minimum size charges can cost more than they save.
+- Ignoring minimum storage durations and retrieval fees when estimating savings.
+- Using One Zone-IA for the only copy of important data.
+
+## Say it in an interview
+> "I match the class to the access pattern: Standard for hot, IA for rare but instant, Glacier for archives, Intelligent-Tiering when I do not know. And I automate it with lifecycle rules, watching for small objects and minimum durations."
+
+F: Is S3 strongly consistent? Yes. Since December 2020 S3 gives strong read-after-write consistency for new objects, overwrites and deletes, and for list operations.
+F: How do you protect against accidental deletion? Turn on versioning, add MFA Delete or Object Lock for critical data, and use cross-region replication or backups for disaster recovery.
+F: How do you upload a very large file reliably? Use multipart upload: parts upload in parallel and failed parts retry independently. Recommended above about 100 MB and required above 5 GB.
+---
+Q: How do Security Groups differ from Network ACLs?
+L: Mid
+H: Security groups are stateful, allow-only and attached to network interfaces; NACLs are stateless, have allow and deny rules and apply to a whole subnet.
+A:
+## Short answer
+A security group is a stateful firewall around an instance or network interface that only has allow rules. A network ACL is a stateless firewall at the subnet boundary with numbered allow and deny rules. Most designs rely on security groups and keep NACLs at their default.
+
+## How it works
+- **Stateful:** if a security group allows an inbound request, the response is allowed automatically. A NACL must allow the return traffic (ephemeral ports) explicitly in both directions.
+- **Evaluation:** a security group evaluates all rules together and denies anything not allowed. A NACL checks rules in number order and stops at the first match.
+- **Scope:** security groups attach to ENIs (instances, load balancers, Lambda in a VPC, RDS). NACLs apply to every resource in a subnet.
+- **References:** a security group can allow traffic from another security group, so "app tier may talk to the database" does not depend on IP addresses.
+- **Blocking an IP:** only a NACL can deny a specific address.
+
+## Example
+```text
+sg-alb:  inbound 443 from 0.0.0.0/0
+sg-app:  inbound 8080 from sg-alb
+sg-db:   inbound 5432 from sg-app
+```
+Each tier only accepts traffic from the tier in front of it, so a leaked database address is still unreachable from the internet.
+
+## Common mistakes
+- Opening `0.0.0.0/0` on SSH or database ports.
+- Writing NACL rules without the return ephemeral port range, so connections hang.
+- Using IP lists where a security group reference would survive scaling.
+
+## Say it in an interview
+> "Security groups are stateful allow-lists on the instance, and I chain them tier to tier by reference. NACLs are stateless subnet filters with deny rules, which I use only for things like blocking an address range."
+
+F: What makes a subnet public? A route table entry that sends 0.0.0.0/0 to an internet gateway, plus instances that have public IPs. Private subnets route outbound traffic through a NAT gateway instead.
+F: How can a private instance call S3 without going through the internet? Use a VPC gateway endpoint for S3 (and DynamoDB), which is free, or an interface endpoint (PrivateLink) for most other services.
+F: What is a NAT gateway for? It lets instances in private subnets start outbound connections to the internet while blocking inbound connections. It is managed, per-AZ, and billed per hour and per GB.
+---
+Q: When would you choose Lambda, ECS on Fargate, EKS or EC2?
+L: Senior
+H: Lambda for event-driven short work, Fargate for containers without servers to manage, EKS when you need Kubernetes, EC2 for full control or special hardware.
+A:
+## Short answer
+Pick the least operational burden that still meets the requirements. Lambda fits short, event-driven or spiky work. ECS on Fargate runs long-running containers without managing hosts. EKS is for teams that need Kubernetes portability and its ecosystem. EC2 gives full control, GPUs or very steady high utilisation.
+
+## How it works
+- **Lambda:** pay per request and duration, scales to zero, limits of 15 minutes per invocation and up to 10 GB memory. Cold starts affect latency, especially for the JVM.
+- **ECS on Fargate:** you define tasks and services; AWS runs the compute. Good default for APIs and workers.
+- **ECS or EKS on EC2:** you manage the nodes, which can be cheaper at steady high load and allows special instance types.
+- **EKS:** managed Kubernetes control plane. More power (operators, service mesh, portability) and more to learn and operate.
+- **Decision factors:** traffic shape, run time, startup latency, team skills, portability needs, cost at scale.
+
+## Example
+```text
+Image resize on S3 upload   -> Lambda (event-driven, bursty)
+Spring Boot REST API        -> ECS Fargate behind an ALB
+Platform with many teams    -> EKS with shared tooling
+ML inference with GPUs      -> EC2 (or ECS/EKS on GPU nodes)
+```
+
+## Common mistakes
+- Using Lambda for long, steady CPU-bound work where containers are cheaper.
+- Choosing Kubernetes because it is popular, then spending months operating it.
+- Ignoring JVM cold starts. Mitigate with SnapStart, provisioned concurrency, smaller dependencies or GraalVM native images.
+
+## Say it in an interview
+> "I start from the simplest compute that fits: Lambda for events, Fargate for services, EKS only when Kubernetes itself is a requirement, EC2 for special hardware. Then I check cold starts, cost at scale and what the team can run."
+
+F: How do you reduce Java cold starts on Lambda? Enable SnapStart, use provisioned concurrency for latency-critical paths, trim dependencies and reflection, tune memory (more memory means more CPU), or compile to a native image.
+F: What is the difference between ECS task roles and execution roles? The execution role lets ECS pull the image and write logs. The task role is what your application code assumes to call AWS APIs.
+F: How does Lambda scale? It runs one request per execution environment and adds environments as concurrency grows, up to account and burst limits. Reserved concurrency caps a function so it cannot starve others.
+---
+Q: How do you design a DynamoDB table and choose keys?
+L: Senior
+H: Start from the access patterns, pick a partition key with high cardinality to spread load, use the sort key for range queries, and add GSIs for other patterns.
+A:
+## Short answer
+DynamoDB is designed around access patterns, not entities. List the queries first, then choose a partition key that spreads traffic evenly and a sort key that supports the range or ordering you need. Extra access patterns use global secondary indexes. Often several entity types share one table.
+
+## How it works
+- **Partition key** is hashed to a physical partition. A low-cardinality key (such as `status`) creates hot partitions and throttling.
+- **Sort key** orders items within a partition and supports `begins_with`, `between` and range queries.
+- **Query vs Scan:** `Query` reads one partition efficiently. `Scan` reads everything and should be avoided on large tables.
+- **GSI:** alternate partition and sort keys, eventually consistent, with their own throughput. **LSI:** same partition key, different sort key, must be created with the table.
+- **Capacity:** on-demand (pay per request, good for unknown traffic) or provisioned with auto scaling (cheaper for steady load).
+- **Item limit:** 400 KB. Large payloads belong in S3 with a pointer in DynamoDB.
+
+## Example
+```text
+PK = CUSTOMER#42        SK = ORDER#2026-01-15#1001   -> customer's orders in date order
+PK = CUSTOMER#42        SK = PROFILE                 -> the customer record
+GSI1: PK = STATUS#SHIPPED  SK = ORDER#2026-01-15#1001 -> orders by status (add a shard suffix if it is hot)
+```
+
+## Common mistakes
+- Modelling like a relational database and then needing scans and joins.
+- A hot key such as one celebrity or one date. Add a random or calculated suffix to spread writes.
+- Expecting GSIs to be strongly consistent or free of extra write cost.
+
+## Say it in an interview
+> "I list the access patterns first, choose a high-cardinality partition key, use the sort key for ordering and ranges, add GSIs for the other queries, and watch for hot partitions. If I cannot define the access patterns, a relational database may fit better."
+
+F: What are eventually consistent and strongly consistent reads? Eventually consistent reads (default) may briefly miss a recent write and cost half. Strongly consistent reads return the latest committed write, are only available on the table and LSIs, and cost double.
+F: How do you do transactions or conditional writes? Use condition expressions for optimistic checks and `TransactWriteItems` for all-or-nothing writes across up to 100 items, at roughly twice the cost.
+F: What are DynamoDB Streams used for? An ordered log of item changes, available for 24 hours. Typical uses are triggering Lambda, keeping search indexes in sync and building event-driven flows.
+---
+Q: What is the difference between RDS Multi-AZ and read replicas, and where does Aurora fit?
+L: Mid
+H: Multi-AZ is a synchronous standby for failover and availability; read replicas are asynchronous copies for read scaling; Aurora uses shared distributed storage with fast failover.
+A:
+## Short answer
+Multi-AZ improves availability: a standby in another Availability Zone is kept in sync and takes over automatically, but you do not read from it (in the classic setup). Read replicas improve read throughput: they copy data asynchronously and serve queries, with some lag. Aurora separates compute from a shared storage layer replicated six ways across three AZs.
+
+## How it works
+- **Multi-AZ instance deployment:** synchronous replication to a standby, automatic DNS failover in about a minute or two. The standby is not readable.
+- **Multi-AZ cluster (some engines):** two readable standbys with faster failover.
+- **Read replicas:** asynchronous, can be in another Region, can be promoted to a standalone database. Applications must send read queries to the replica endpoint and accept lag.
+- **Aurora:** up to 15 replicas share one storage volume, so replica lag is typically milliseconds and failover is quick. Aurora Serverless v2 scales capacity in small steps.
+- **Backups:** automated backups and point-in-time recovery are separate from Multi-AZ. Multi-AZ is not a backup.
+
+## Example
+```text
+writer endpoint  -> orders-cluster.cluster-xxxx.eu-west-1.rds.amazonaws.com
+reader endpoint  -> orders-cluster.cluster-ro-xxxx.eu-west-1.rds.amazonaws.com
+```
+The Spring service uses a read-write datasource for the writer and a read-only datasource for reports.
+
+## Common mistakes
+- Treating a read replica as a failover target and ignoring lag.
+- Reading your own write from a replica immediately after saving.
+- Assuming Multi-AZ protects against accidental data deletion or bad migrations.
+
+## Say it in an interview
+> "Multi-AZ is for availability, replicas are for read scale, and neither replaces backups. With Aurora the replicas share storage, so lag is tiny and failover is fast. In the app I route reads to the reader endpoint and avoid read-your-own-write there."
+
+F: How would you do a disaster-recovery setup across regions? Cross-region read replicas or Aurora Global Database for the data, plus infrastructure as code to recreate the stack. The strategy (backup and restore, pilot light, warm standby, active-active) depends on the RTO and RPO.
+F: What is RDS Proxy for? It pools and shares database connections, which protects the database from connection storms (common with Lambda) and shortens failover for clients.
+F: How do you scale writes? A single writer has limits. Options are a bigger instance, caching, sharding in the application, or a different store such as DynamoDB.
+---
+Q: What is the difference between SQS, SNS, EventBridge and Kinesis?
+L: Mid
+H: SQS is a queue for decoupling and work distribution; SNS is pub/sub fan-out; EventBridge routes events with rules from many sources; Kinesis is an ordered replayable stream.
+A:
+## Short answer
+SQS holds messages until a consumer processes them. SNS pushes one message to many subscribers. EventBridge is an event bus with content-based routing and SaaS and AWS service sources. Kinesis Data Streams is an ordered, replayable stream for high-volume data with multiple independent readers.
+
+## How it works
+- **SQS standard:** at-least-once delivery, best-effort ordering, nearly unlimited throughput. **FIFO:** exactly-once processing within a message group and strict order, with lower throughput limits.
+- **Visibility timeout:** a received message is hidden while being processed. If it is not deleted in time, it reappears, so consumers must be idempotent. Failed messages go to a **dead-letter queue** after a retry limit.
+- **SNS:** topics with many subscribers (SQS, Lambda, HTTP, email). Filter policies deliver only matching messages.
+- **SNS plus SQS fan-out:** publish once, each consumer service gets its own durable queue.
+- **EventBridge:** rules match on event content and send to targets; supports schemas, archive and replay, and scheduling.
+- **Kinesis:** shards give ordered records per partition key, retention from 24 hours up to 365 days, and replay. Consumers track their own position.
+
+## Example
+```text
+OrderPlaced -> SNS topic -> SQS billing-queue  -> Billing service
+                         -> SQS shipping-queue -> Shipping service
+                         -> SQS email-queue    -> Notification service
+```
+If shipping is down, its queue simply grows and drains later.
+
+## Common mistakes
+- Assuming SQS standard never duplicates or reorders.
+- No dead-letter queue, so one poison message retries forever.
+- Setting a visibility timeout shorter than the processing time.
+
+## Say it in an interview
+> "Queue for work distribution, topic for fan-out, event bus for routing events between systems by content, stream when I need ordering, replay and many independent readers. SNS plus SQS gives durable fan-out, and every consumer must be idempotent."
+
+F: How do you make a consumer idempotent? Store a processed message or business ID and skip repeats, or make the operation naturally idempotent (an upsert or a conditional write).
+F: What is long polling? A receive call waits up to 20 seconds for messages, which cuts empty responses and cost compared with short polling.
+F: When would you choose Kafka (MSK) instead? When you need very high throughput, long retention, strong ecosystem tooling (Kafka Streams, Connect) or already run Kafka. SQS and Kinesis are simpler to operate.
+---
+Q: How does API Gateway work with Lambda, and how do you secure and throttle an API?
+L: Mid
+H: API Gateway fronts your functions, handles auth, throttling, caching and request validation; secure it with IAM, Cognito or Lambda authorizers and add usage plans for limits.
+A:
+## Short answer
+API Gateway is a managed front door that maps HTTP routes to integrations such as Lambda, containers or other AWS services. It can authenticate callers, validate requests, throttle traffic, cache responses and log everything, so the function only contains business logic.
+
+## How it works
+- **Types:** HTTP APIs (cheaper, simpler, JWT authorizers), REST APIs (more features: usage plans, API keys, request validation, caching, WAF) and WebSocket APIs.
+- **Integrations:** Lambda proxy passes the whole request to the function. Others include HTTP backends, private VPC services via a VPC link, and direct AWS service calls.
+- **Authentication:** IAM (SigV4) for service callers, Amazon Cognito or any OIDC JWT for users, or a custom Lambda authorizer for your own logic.
+- **Throttling:** account-level and per-route limits using a token bucket (rate and burst). Usage plans and API keys apply per-client quotas on REST APIs. Callers over the limit get `429`.
+- **Protection and visibility:** AWS WAF in front, access logs and metrics in CloudWatch, X-Ray tracing.
+
+## Example
+```yaml
+# AWS SAM
+Events:
+  GetOrder:
+    Type: HttpApi
+    Properties:
+      Path: /orders/{id}
+      Method: get
+      Auth: { Authorizer: JwtAuthorizer }
+```
+
+## Common mistakes
+- Treating API keys as authentication. They identify clients for quotas, they do not prove who a user is.
+- Forgetting the 29 second integration timeout for REST APIs and trying long synchronous work.
+- Returning raw exceptions from Lambda so clients see 502 instead of a clear error.
+
+## Say it in an interview
+> "I put API Gateway in front of Lambda for auth, throttling and validation, use JWT or IAM authorizers, add WAF, and keep long work asynchronous by returning 202 and processing through a queue."
+
+F: REST API or HTTP API? HTTP APIs are cheaper and faster for most JWT-protected backends. Choose REST APIs when you need usage plans, API keys, request validation, caching or private endpoints.
+F: How do you handle a long-running operation? Return `202 Accepted` with a job ID, process it asynchronously (SQS and Lambda or Step Functions) and let the client poll or receive a callback.
+F: What is a Lambda authorizer? A function that receives the token or request, decides allow or deny, and returns an IAM policy. Results can be cached to cut latency and cost.
+---
+Q: What is the difference between Secrets Manager, SSM Parameter Store and KMS?
+L: Mid
+H: KMS manages encryption keys; Secrets Manager stores and rotates secrets; Parameter Store holds configuration and simple secrets more cheaply.
+A:
+## Short answer
+KMS creates and controls encryption keys and performs cryptographic operations. Secrets Manager stores secrets such as database passwords, with built-in rotation. Systems Manager Parameter Store stores configuration and (encrypted) secrets at lower cost, without automatic rotation for most cases. Secrets in both are encrypted with KMS keys.
+
+## How it works
+- **KMS:** keys never leave the service. You call `Encrypt`, `Decrypt` or `GenerateDataKey`. Key policies and grants control who can use a key, and every use is logged in CloudTrail.
+- **Envelope encryption:** KMS gives a data key; the data is encrypted locally with it, and only the encrypted data key is stored beside the data. This is how S3, EBS and RDS encryption work and it avoids sending large data to KMS.
+- **Secrets Manager:** versioned secrets, automatic rotation through Lambda (native for RDS), cross-Region replication, resource policies. Billed per secret and per call.
+- **Parameter Store:** hierarchical names such as `/prod/orders/db-url`, standard tier is free, `SecureString` encrypts with KMS.
+- **Access:** applications get permission through an IAM role, so no secret is baked into code or images.
+
+## Example
+```java
+// Spring Boot: the secret is read at startup through the task role
+spring.config.import=aws-secretsmanager:prod/orders/db
+```
+
+## Common mistakes
+- Putting secrets in environment variables in plain text in the task definition or in the repository.
+- Using one KMS key and one broad policy for everything.
+- Forgetting rotation, so a leaked password stays valid for years.
+
+## Say it in an interview
+> "KMS holds the keys, Secrets Manager stores and rotates credentials, and Parameter Store is my cheaper place for config. The app reads them with an IAM role at runtime, and I rely on envelope encryption for bulk data."
+
+F: What is a customer managed key versus an AWS managed key? AWS managed keys are created and rotated for you per service with a fixed policy. Customer managed keys give you control over the policy, rotation, grants and deletion, at a small monthly cost.
+F: How is a secret rotated without downtime? Rotation creates a new credential, tests it, then switches the current version. Clients that fetch the secret on each connection or refresh it periodically pick up the change.
+F: Why does KMS appear in S3 access errors? With SSE-KMS the caller also needs permission to use the key. Missing `kms:Decrypt` shows up as `AccessDenied` on `GetObject`.
+---
+Q: What are the six pillars of the AWS Well-Architected Framework?
+L: Junior
+H: Operational excellence, security, reliability, performance efficiency, cost optimization and sustainability.
+A:
+## Short answer
+The Well-Architected Framework is AWS's set of best practices for judging an architecture. Its six pillars are operational excellence, security, reliability, performance efficiency, cost optimization and sustainability. A review compares a workload against questions in each pillar and lists risks to fix.
+
+## How it works
+- **Operational excellence:** infrastructure as code, small frequent changes, runbooks, observability, learning from incidents.
+- **Security:** identity and least privilege, traceability, encryption in transit and at rest, protecting every layer, incident readiness.
+- **Reliability:** recover automatically, scale horizontally, test recovery, use multiple Availability Zones, manage quotas and change.
+- **Performance efficiency:** choose the right resource types, use serverless and managed services, measure and experiment.
+- **Cost optimization:** pay only for what you use, right-size, use Savings Plans and Spot where suitable, tag and measure spend.
+- **Sustainability:** reduce resource use and the energy a workload needs.
+- **Trade-offs:** the pillars compete. Multi-Region active-active improves reliability and raises cost and complexity.
+
+## Example
+```text
+Workload review finding:
+  Reliability  - database is single-AZ            -> enable Multi-AZ
+  Security     - S3 bucket allows public read     -> block public access, use CloudFront OAC
+  Cost         - idle dev instances run overnight -> schedule stop, use Savings Plans for prod
+```
+
+## Common mistakes
+- Treating the framework as a one-time checklist rather than an ongoing review.
+- Optimising one pillar and ignoring the cost of the others.
+- Skipping operational excellence, then having no way to see or fix problems.
+
+## Say it in an interview
+> "I use the six pillars as a lens: how it runs, how it is secured, how it fails over, how it performs, what it costs and its footprint. The skill is explaining the trade-off I chose for the business requirement."
+
+F: What is the shared responsibility model? AWS secures the cloud itself (hardware, facilities, managed service internals). You secure what you put in it: IAM, data, network configuration, guest OS patches for EC2 and application code.
+F: How do you decide a Region? Compliance and data residency first, then latency to users, service availability and price.
+F: What does multi-AZ achieve that multi-Region does not, and the reverse? Multi-AZ survives a data centre failure at low latency and modest cost. Multi-Region survives a regional outage and serves distant users, at much higher complexity and cost.
+---
+Q: How do you design for high availability and disaster recovery on AWS?
+L: Senior
+H: Spread across Availability Zones for high availability; for disaster recovery pick backup and restore, pilot light, warm standby or active-active based on RTO and RPO.
+A:
+## Short answer
+High availability means the system keeps working through a component or Availability Zone failure, usually by running redundant copies across at least two AZs behind a load balancer. Disaster recovery covers losing a whole Region. The strategy is chosen from the recovery time objective (RTO) and recovery point objective (RPO) and the budget.
+
+## How it works
+- **HA inside a Region:** Auto Scaling groups or ECS services across AZs, an ALB with health checks, Multi-AZ databases, stateless application servers, sessions in a shared store.
+- **Backup and restore:** cheapest, RPO and RTO in hours. Data is backed up and infrastructure is rebuilt from code.
+- **Pilot light:** the data is replicated and the core is running minimally; the rest is switched on during a disaster. RTO in tens of minutes.
+- **Warm standby:** a scaled-down but fully working copy that is scaled up on failover. RTO in minutes.
+- **Active-active:** full capacity in several Regions serving traffic. Best RTO and RPO, highest cost and hardest data consistency.
+- **Traffic switch:** Route 53 health checks and failover or latency routing, or Global Accelerator.
+- **Test it:** untested failover is a hope. Run game days.
+
+## Example
+```text
+Region A (primary)          Region B (DR, warm standby)
+ALB -> ECS (6 tasks)        ALB -> ECS (1 task, scales on failover)
+Aurora writer               Aurora Global Database secondary (replication lag ~1s)
+Route 53 failover record ---> switches to Region B when A health checks fail
+```
+
+## Common mistakes
+- Calling Multi-AZ "disaster recovery".
+- Replicating data but not the secrets, configuration, DNS or IAM needed to run the stack.
+- Never testing restore or failover.
+
+## Say it in an interview
+> "I first ask for the RTO and RPO, then use multi-AZ and stateless services for high availability and choose the cheapest DR pattern that meets those numbers, automate the infrastructure with code, and rehearse the failover."
+
+F: How do you define RTO and RPO? RTO is how long the service may be down. RPO is how much recent data you can afford to lose, which sets the replication or backup frequency.
+F: How does Route 53 failover routing work? A health check marks the primary endpoint unhealthy and Route 53 starts answering with the secondary record. Keep the TTL low, but remember client DNS caching.
+F: What stops a deployment from taking everything down? Rolling, blue-green or canary releases, automatic rollback on alarms, and deploying one AZ or Region at a time.
+---
+Q: What is infrastructure as code on AWS and how do CloudFormation, CDK and Terraform compare?
+L: Mid
+H: Describe infrastructure in versioned files; CloudFormation is AWS-native templates, CDK generates them from real code, Terraform is a multi-cloud tool with its own state.
+A:
+## Short answer
+Infrastructure as code defines resources in files that are reviewed, versioned and applied repeatably. CloudFormation is AWS's native, declarative service. The AWS CDK lets you write the same thing in TypeScript, Java or Python and synthesises CloudFormation. Terraform uses HCL and a state file and works across many providers.
+
+## How it works
+- **CloudFormation:** templates become stacks. It computes a change set, creates, updates and rolls back resources, and tracks state for you. Drift detection finds manual changes.
+- **CDK:** constructs give high-level defaults (for example, a whole VPC or a Fargate service in a few lines). `cdk diff` shows changes, `cdk deploy` runs CloudFormation.
+- **Terraform:** `plan` then `apply` against a state file you store remotely (S3 with locking). Large provider ecosystem and modules.
+- **Practices:** one pipeline deploys; no console edits; separate stacks for stable and fast-changing parts; parameters per environment; policy checks in CI.
+
+## Example
+```java
+// AWS CDK (Java)
+Queue queue = Queue.Builder.create(this, "Orders")
+    .visibilityTimeout(Duration.seconds(60))
+    .deadLetterQueue(DeadLetterQueue.builder().maxReceiveCount(5).queue(dlq).build())
+    .build();
+```
+
+## Common mistakes
+- Making manual console changes that cause drift.
+- Keeping Terraform state in a laptop or without locking.
+- Putting everything in one huge stack that is slow and risky to change.
+
+## Say it in an interview
+> "Everything is code, reviewed and deployed by a pipeline. CDK is my pick for AWS-only work because I use a real language, CloudFormation underneath gives safe rollbacks, and I would choose Terraform if the team is multi-cloud already."
+
+F: What is drift and how do you handle it? Drift is a difference between the real resource and the declared one. Detect it with CloudFormation drift detection or `terraform plan`, then fix by reapplying the code or importing the change.
+F: How do you handle secrets in templates? Reference Secrets Manager or Parameter Store at deploy or run time. Never write secret values into templates or state files.
+F: What does a change set do? It previews what CloudFormation would add, modify or replace before you apply, so you spot a destructive replacement early.
+---
+Q: How do you secure a three-tier application on AWS?
+L: Senior
+H: Layer the defences: public ALB with WAF, private app and data subnets, security groups chained by reference, encryption with KMS, least-privilege roles, logging and detection.
+A:
+## Short answer
+Defend in layers. Only the load balancer is public. Application and database tiers sit in private subnets reachable only through security groups from the tier above. Everything is encrypted, access uses roles with least privilege, secrets live in a secrets service, and logs and detection services watch for abuse.
+
+## How it works
+- **Edge:** CloudFront and AWS WAF filter bots, injection and rate limits. Shield protects against DDoS.
+- **Network:** VPC with public subnets for the ALB, private subnets for app and database, NAT or VPC endpoints for outbound traffic, no public IPs on workloads.
+- **Identity:** roles for workloads, SSO and MFA for people, no long-lived access keys, permission boundaries and SCPs at the organisation level.
+- **Data:** TLS in transit, KMS encryption at rest for S3, EBS and RDS, S3 Block Public Access, backups.
+- **Secrets:** Secrets Manager or Parameter Store read through the role.
+- **Detection and response:** CloudTrail for API activity, VPC Flow Logs, GuardDuty for threats, Security Hub and Config for posture, alarms that page someone.
+
+## Example
+```text
+Internet -> CloudFront + WAF -> ALB (public subnet)
+         -> ECS tasks (private subnet, sg allows only the ALB)
+         -> Aurora (private subnet, sg allows only the tasks, KMS encrypted)
+```
+
+## Common mistakes
+- Putting databases in public subnets for convenience.
+- Wide `*` IAM policies and shared long-lived keys.
+- Enabling logs but never alerting on them.
+
+## Say it in an interview
+> "Minimal exposure, layered controls and verifiable posture: WAF and ALB in front, private tiers chained by security groups, roles not keys, encryption everywhere, and CloudTrail, GuardDuty and Config so I can detect and prove what happened."
+
+F: What does GuardDuty do? It analyses CloudTrail, VPC flow and DNS logs with threat intelligence and machine learning to flag suspicious behaviour such as crypto mining or credential misuse.
+F: How do you give developers access without sharing keys? Federate with IAM Identity Center (SSO), give short-lived role sessions and require MFA, and log every action in CloudTrail.
+F: What is the principle of least privilege in practice? Start with no access, add only the actions and resources needed, then use IAM Access Analyzer and last-accessed data to remove unused permissions.
+---
+Q: How do you monitor and troubleshoot a service on AWS?
+L: Mid
+H: Use CloudWatch metrics, logs and alarms plus X-Ray tracing; define SLOs, alert on symptoms and use structured logs with correlation IDs.
+A:
+## Short answer
+Combine metrics, logs and traces. CloudWatch collects metrics and logs and drives alarms, X-Ray or OpenTelemetry traces show where a request spends time, and CloudTrail records API activity. Alert on user-visible symptoms such as error rate and latency, then use logs and traces to find the cause.
+
+## How it works
+- **Metrics:** built-in service metrics (CPU, 5xx, queue depth, Lambda errors and duration) plus custom metrics. Alarms use thresholds or anomaly detection and notify SNS or PagerDuty.
+- **Logs:** CloudWatch Logs groups with retention settings. Logs Insights queries structured JSON logs quickly.
+- **Traces:** X-Ray, or OpenTelemetry through the AWS Distro, link a request across services with a trace ID.
+- **Correlation:** put the trace or request ID in every log line.
+- **Dashboards and SLOs:** track availability and latency percentiles (p95, p99), not averages.
+- **Health:** load balancer health checks and synthetic canaries detect failures before customers do.
+
+## Example
+```text
+fields @timestamp, requestId, level, message
+| filter level = "ERROR" and service = "orders"
+| stats count() by bin(5m)
+```
+This Logs Insights query charts error volume over time for one service.
+
+## Common mistakes
+- Alerting on CPU only and missing real errors.
+- Unbounded log retention costs, or logging secrets and personal data.
+- No correlation ID, so tracing a request across services is guesswork.
+
+## Say it in an interview
+> "I alert on symptoms like error rate and p99 latency, keep structured logs with a correlation ID, and use traces to find which hop is slow. Then runbooks and a post-incident review so it does not repeat."
+
+F: What is the difference between CloudWatch and CloudTrail? CloudWatch is about operational metrics, logs and alarms. CloudTrail records who called which AWS API and when, for audit and security.
+F: Why look at p99 and not the average? Averages hide slow tail requests. Users and downstream timeouts feel the tail, so percentiles reflect real experience.
+F: How would you debug intermittent 5xx errors behind an ALB? Check target health and ALB metrics, compare 5xx from targets versus from the ALB, review application logs and traces for the failing requests, and look at timeouts, deployments and dependency errors around those times.
+---
+Q: How do you control and reduce AWS costs?
+L: Mid
+H: Measure and tag first, right-size, use Savings Plans or Reserved capacity for steady load, Spot for fault-tolerant work, and remove idle resources and expensive data transfer.
+A:
+## Short answer
+Make cost visible, then remove waste, then commit for steady usage. Tag resources by team and service, review Cost Explorer and budgets, right-size, turn off idle resources, choose cheaper storage and architectures, and buy Savings Plans for predictable baseline load.
+
+## How it works
+- **Visibility:** cost allocation tags, AWS Budgets alerts, Cost Explorer, the Cost and Usage Report.
+- **Right-sizing:** use CloudWatch and Compute Optimizer to pick smaller or newer (often Graviton) instance types.
+- **Pricing models:** On-Demand for unknown load, Savings Plans or Reserved Instances for steady baseline (large discount for a 1 or 3 year commitment), Spot for interruptible batch, CI or stateless workers.
+- **Scaling:** autoscale and schedule non-production environments off at night.
+- **Storage and data:** lifecycle rules, EBS snapshot cleanup, delete unattached volumes and old logs.
+- **Data transfer:** cross-AZ and internet egress add up. Use VPC endpoints, keep chatty services in one AZ where safe, and use CloudFront.
+- **Architecture:** serverless for spiky load, managed services over self-run clusters when staff time matters.
+
+## Example
+```text
+Before: 20 x m5.2xlarge On-Demand, 24x7, avg CPU 12%
+After : 10 x m7g.xlarge (Graviton) + Savings Plan for the baseline + autoscaling for peaks
+Result: typically a large reduction, verified in Cost Explorer after a month
+```
+
+## Common mistakes
+- Buying commitments before right-sizing.
+- Ignoring NAT gateway and cross-AZ data charges.
+- No tags, so nobody owns the bill.
+
+## Say it in an interview
+> "First visibility with tags and budgets, then right-size and remove waste, then commit for the steady baseline with Savings Plans and use Spot for fault-tolerant work. I also watch data transfer, because it is the cost people forget."
+
+F: What is the difference between a Savings Plan and a Reserved Instance? Both trade a 1 or 3 year commitment for a discount. Compute Savings Plans are flexible across instance families, Regions, Fargate and Lambda. Reserved Instances are tied to specific instance attributes.
+F: When is Spot a bad idea? For stateful or latency-critical work that cannot tolerate a two-minute interruption notice. It suits batch, CI, stateless workers and data processing with checkpoints.
+F: Why can a NAT gateway be expensive? It charges per hour and per GB processed. Heavy traffic to S3 or DynamoDB through it is avoidable with gateway endpoints.
+---
+Q: What is the difference between an Application Load Balancer, a Network Load Balancer and Route 53?
+L: Mid
+H: ALB routes HTTP by content at layer 7, NLB forwards TCP or UDP at layer 4 with very high performance and static IPs, Route 53 is DNS that routes users to endpoints.
+A:
+## Short answer
+An Application Load Balancer understands HTTP and routes by host, path, header or query string. A Network Load Balancer works at the connection level for TCP, UDP and TLS with very low latency and fixed IP addresses. Route 53 is the DNS service that decides which endpoint a name resolves to, including health-based and geographic routing.
+
+## How it works
+- **ALB:** listeners with rules, target groups (instances, IPs, Lambda), WebSockets, HTTP/2, authentication with OIDC or Cognito, WAF integration, sticky sessions.
+- **NLB:** preserves source IP, handles millions of requests per second, supports static or Elastic IPs and PrivateLink services.
+- **Health checks:** unhealthy targets receive no traffic, which drives self-healing with Auto Scaling.
+- **Route 53 policies:** simple, weighted (canary or A/B), latency, failover, geolocation and multi-value answer. Alias records point a name at AWS resources without extra cost and work at the zone apex.
+- **Connection draining:** deregistration delay lets in-flight requests finish during deployments.
+
+## Example
+```text
+api.example.com  -> Route 53 alias -> ALB
+  /orders/*  -> target group orders-service
+  /users/*   -> target group users-service
+  header X-Beta: true -> target group canary (10% weight)
+```
+
+## Common mistakes
+- Using an NLB when you need path-based routing.
+- Setting health check paths that depend on the database, so a database blip removes every target.
+- High DNS TTLs that slow failover.
+
+## Say it in an interview
+> "ALB for HTTP routing and microservice paths, NLB for raw TCP or fixed IPs and extreme throughput, and Route 53 above them for DNS with health-based or weighted routing. I keep health checks shallow and TTLs low where failover matters."
+
+F: What is sticky sessions and should you use them? The load balancer pins a client to one target with a cookie. It is a workaround for in-memory sessions. Prefer stateless services with sessions in Redis or a token.
+F: How would you do a canary release? Route 53 weighted records or ALB weighted target groups send a small share of traffic to the new version, watch metrics and increase gradually, or roll back.
+F: What is a CNAME versus an alias record? A CNAME cannot exist at the zone apex and costs a DNS query. An alias is Route 53-specific, works at the apex and points directly to AWS resources.
+---
+Q: How would you set up a CI/CD pipeline for a Java service on AWS?
+L: Mid
+H: Build and test in CodeBuild or GitHub Actions, push the image to ECR, deploy through CodeDeploy, ECS or CloudFormation with blue-green or rolling updates and automatic rollback.
+A:
+## Short answer
+A pipeline checks out the code, builds and tests it, scans it, produces an immutable artifact (a container image in ECR or a JAR), and deploys it to environments in order with approvals and automatic rollback. On AWS this can use CodePipeline, CodeBuild and CodeDeploy, or GitHub Actions with OIDC to assume an AWS role.
+
+## How it works
+- **Source:** every push or pull request triggers the pipeline.
+- **Build and test:** Maven or Gradle compile, unit and integration tests (Testcontainers), static analysis and dependency scanning.
+- **Artifact:** build once, tag with the commit SHA, push to ECR. The same image is promoted through environments.
+- **Deploy:** ECS rolling or blue-green via CodeDeploy, Lambda aliases with weighted traffic shifting, or CloudFormation and CDK stacks.
+- **Safety:** health checks, CloudWatch alarms that trigger rollback, manual approval before production.
+- **Credentials:** GitHub Actions uses OIDC federation to assume a role, so no long-lived keys sit in the repository.
+- **Config:** environment values from Parameter Store and Secrets Manager, not baked into the image.
+
+## Example
+```yaml
+# GitHub Actions
+- uses: aws-actions/configure-aws-credentials@v4
+  with: { role-to-assume: arn:aws:iam::123456789012:role/deploy, aws-region: eu-west-1 }
+- run: ./mvnw -B verify
+- run: docker build -t $ECR/orders:${{ github.sha }} . && docker push $ECR/orders:${{ github.sha }}
+- run: aws ecs update-service --cluster prod --service orders --force-new-deployment
+```
+
+## Common mistakes
+- Rebuilding a different artifact for each environment, so production runs untested code.
+- Long-lived access keys stored as repository secrets.
+- No rollback path or health gate.
+
+## Say it in an interview
+> "Build once, test, push an immutable image tagged by commit, and promote the same artifact through environments. Deploy gradually with health checks and alarm-based rollback, and let the pipeline assume a role through OIDC rather than holding keys."
+
+F: What is blue-green deployment? Run the new version beside the old one, shift traffic when it is healthy, and keep the old environment for instant rollback. It costs double capacity during the switch.
+F: How do you handle database migrations in a deployment? Make them backward compatible (expand, migrate, contract) so the old and new application versions both work during the rollout, and run them with a tool such as Flyway or Liquibase.
+F: What belongs in a Dockerfile for a Spring Boot service? A small base image, layered JAR for caching, a non-root user, a health check and JVM memory flags that respect container limits.
+---
+Q: How do Step Functions and Lambda help build reliable workflows?
+L: Senior
+H: Step Functions orchestrates steps as a state machine with retries, branching, waits and error handling, so individual Lambdas stay small and the workflow state is durable.
+A:
+## Short answer
+AWS Step Functions models a workflow as a state machine. It stores the state between steps, retries failed steps, branches on results, waits, runs steps in parallel and handles errors, while each step does one small job in Lambda, ECS or another service. That makes long or multi-service processes visible and reliable.
+
+## How it works
+- **States:** Task, Choice, Parallel, Map (run for each item), Wait, Succeed and Fail.
+- **Retry and Catch:** per-state retry with exponential backoff and jitter, and catch blocks that route failures to compensation steps.
+- **Standard vs Express:** Standard workflows run up to a year, are exactly-once and record full history. Express workflows are for high-volume, short (up to 5 minutes), at-least-once work.
+- **Integrations:** call over 200 AWS services directly, wait for a callback token (human approval) or run `.sync` jobs.
+- **Saga pattern:** if a later step fails, run compensating actions such as refunding a payment.
+- **Idempotency:** steps can run more than once, so each must be safe to retry.
+
+## Example
+```json
+{ "StartAt": "ChargeCard", "States": {
+  "ChargeCard": { "Type": "Task", "Resource": "arn:aws:states:::lambda:invoke",
+    "Retry": [ { "ErrorEquals": ["States.TaskFailed"], "MaxAttempts": 3, "BackoffRate": 2 } ],
+    "Catch": [ { "ErrorEquals": ["States.ALL"], "Next": "NotifyFailure" } ],
+    "Next": "ReserveStock" },
+  "ReserveStock": { "Type": "Task", "Resource": "arn:aws:lambda:...:reserve", "End": true },
+  "NotifyFailure": { "Type": "Fail" } } }
+```
+
+## Common mistakes
+- Chaining Lambdas by calling each other directly. Failures and state are then hidden.
+- Passing large payloads between states instead of storing them in S3 and passing the key.
+- Forgetting idempotency when a retry repeats a side effect.
+
+## Say it in an interview
+> "I use Step Functions to orchestrate multi-step processes: retries, branching and compensation are declared once, state is durable and every execution is visible. Each task is small and idempotent."
+
+F: Orchestration or choreography? Orchestration (Step Functions) gives one place to see and control the flow. Choreography (events between services) reduces coupling but makes the overall flow harder to follow. Use orchestration for a clear business process.
+F: What is the Lambda payload size limit? 6 MB for synchronous invocation and 256 KB for asynchronous. Step Functions state input is limited to 256 KB, so pass references to large data.
+F: How do you make a Lambda idempotent? Use an idempotency key stored with a conditional write (for example in DynamoDB), or Powertools for AWS Lambda idempotency, so repeated deliveries do not repeat side effects.
+---
+Q: How does CloudFront work and how would you use it with S3 or an API?
+L: Mid
+H: CloudFront is a CDN that caches content at edge locations; use origin access control for private S3 buckets, cache policies for control, and it can also accelerate APIs.
+A:
+## Short answer
+CloudFront is a content delivery network. Requests go to a nearby edge location, which serves a cached copy or fetches it from the origin (S3, an ALB, API Gateway or any HTTP server) and caches it. It lowers latency and origin load, adds TLS and DDoS protection, and can sit in front of dynamic APIs as well.
+
+## How it works
+- **Distribution and behaviours:** path patterns route to different origins with their own cache and security settings.
+- **Cache key and TTL:** the cache policy decides which headers, cookies and query strings split the cache. Fewer values mean a better hit ratio. Respect or override `Cache-Control`.
+- **Private S3:** use origin access control (OAC) so the bucket allows only CloudFront, not the public internet.
+- **Invalidation:** remove paths from the cache on demand, or better, use versioned file names so you rarely need to.
+- **Security:** HTTPS with ACM certificates, AWS WAF, signed URLs or cookies for private content, geo restrictions.
+- **Edge compute:** CloudFront Functions and Lambda@Edge for redirects, header changes and simple auth.
+
+## Example
+```text
+https://www.example.com/assets/*  -> S3 (OAC), cache 1 year, files named app.3f2a1c.js
+https://www.example.com/api/*     -> ALB, caching disabled, forward Authorization header
+```
+
+## Common mistakes
+- Putting cookies or auth headers in the cache key for static files, which kills the hit ratio.
+- Relying on invalidations instead of versioned asset names.
+- Leaving the S3 bucket public as well.
+
+## Say it in an interview
+> "Static assets from a private S3 bucket through CloudFront with OAC and long-lived versioned files, and the API behind it with caching off but WAF and TLS on. I tune the cache key to keep the hit ratio high."
+
+F: How do you serve private content to paying users only? Signed URLs or signed cookies with an expiry, issued by your backend after it checks entitlement.
+F: What does a cache hit ratio tell you? How much traffic the edge answers without going to the origin. A low ratio usually means an overly specific cache key or short TTLs.
+F: What is the difference between Lambda@Edge and CloudFront Functions? CloudFront Functions are lightweight JavaScript at the edge for very fast header and URL manipulation. Lambda@Edge supports more runtimes and longer, heavier logic at a higher cost.
+---
+Q: How do you run a Spring Boot application on ECS Fargate behind an ALB?
+L: Mid
+H: Containerise the app, push to ECR, define a task and service with a task role, put it in private subnets behind an ALB, and scale on metrics with health checks.
+A:
+## Short answer
+Package the application as a container image, push it to ECR, describe it as an ECS task definition (CPU, memory, ports, environment, task role), and run it as a service with several tasks across Availability Zones in private subnets. An Application Load Balancer sends traffic to healthy tasks, and autoscaling adjusts the task count.
+
+## How it works
+- **Image:** multi-stage Dockerfile, small JRE base, non-root user. Spring Boot layered JARs or buildpacks keep rebuilds fast.
+- **Task definition:** `cpu`, `memory`, port mapping, log driver `awslogs`, secrets pulled from Secrets Manager or Parameter Store, and the two roles: execution role and task role.
+- **Service:** desired count, deployment configuration (rolling or blue-green), subnets and security groups. The service replaces unhealthy tasks.
+- **ALB:** target group health check on `/actuator/health`, deregistration delay for graceful shutdown.
+- **Scaling:** target tracking on CPU, memory or ALB requests per target.
+- **JVM in containers:** use `-XX:MaxRAMPercentage`, set memory below the task limit, and shut down gracefully on `SIGTERM`.
+
+## Example
+```yaml
+# application.yml
+server:
+  shutdown: graceful
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+```
+
+## Common mistakes
+- A health check that fails during a slow start, so tasks are killed in a loop. Use a start period.
+- JVM heap set larger than the container memory, causing out-of-memory kills.
+- Storing local state on the task, which disappears when it is replaced.
+
+## Say it in an interview
+> "Immutable image in ECR, stateless Fargate tasks in private subnets behind an ALB, secrets from Secrets Manager via the task role, graceful shutdown, health checks that match startup time, and autoscaling on request count."
+
+F: How do tasks reach the database securely? They run in private subnets with a security group that the database security group allows by reference. Credentials come from Secrets Manager, ideally with IAM authentication or rotation.
+F: How do you do zero-downtime deployments? Rolling update with minimum healthy percent 100 or blue-green through CodeDeploy, with health checks and a rollback alarm.
+F: Fargate or EC2 launch type? Fargate removes server management and bills per task. EC2 can be cheaper at steady scale or when you need special instance types, but you patch and scale the hosts.

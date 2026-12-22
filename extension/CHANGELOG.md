@@ -1,5 +1,82 @@
 # Changelog
 
+## 0.10.0
+- Navigation bar on every screen: Home, Study guides, Practice, Progress, Gaps (with a count of open gaps), My answers, Job prep and Browse. The current section is highlighted, and the bar scrolls sideways on narrow panels.
+- Back and forward, like a browser: ← and → buttons beside the logo, Alt+Left and Alt+Right, and the mouse back and forward buttons. Each screen you visit is remembered (up to 60). Going back to a question restores that exact question and whether its hint or answer was open. Going back and then opening something new drops the old forward history, as a browser does. Leaving a timed MCQ session still asks first.
+
+## 0.9.0
+- 📚 Study guides: learn each topic before the interview questions. Home has a Study guides card, and every topic row has a 📖 Study guide button. A guide shows what the topic covers, a suggested study order and what interviewers look for, then the study material section by section: the key facts (each question with its correct answer and why) and the key interview answers in short form with a link to the full answer. With Claude connected, 🤖 Explain this section writes a teaching explanation (plain-words idea, mental model, key points, traps, self-check questions) that is saved so you can reread it, listened to with Listen, or rewritten.
+- Study first: a question from a topic you have not studied shows a banner with Open study guide or Already know it. Mark a topic as studied from its guide, and the Progress dashboard counts the guides you have read. All the practice questions are unchanged; the guide ends with buttons to start the interview questions or MCQs for that topic.
+
+## 0.8.0
+- AWS and AI interview preparation. Two new Q&A topics with full model answers (short answer, how it works, example, common mistakes, say it in an interview, follow-ups): **AWS for Backend Engineers** (20 questions: IAM evaluation, S3 classes, security groups vs NACLs, Lambda vs Fargate vs EKS, DynamoDB key design, RDS Multi-AZ vs replicas vs Aurora, SQS/SNS/EventBridge/Kinesis, API Gateway, KMS and secrets, Well-Architected, high availability and disaster recovery, infrastructure as code, securing a three-tier app, monitoring, cost control, load balancers and Route 53, CI/CD, Step Functions, CloudFront, Spring Boot on ECS Fargate) and **AI and LLM Engineering** (15 questions: how LLMs work, prompt engineering, RAG, embeddings and vector search, tool calling and agents, evaluation, prompting vs RAG vs fine-tuning, prompt injection and security, cost and latency, Amazon Bedrock, a document chatbot on AWS, AI APIs from Spring Boot, MLOps, ML basics, making LLM output reliable). The job-prep path now maps AWS and AI skills to these topics.
+- 📊 Progress dashboard (Home, Progress button or the Ready tile): overall readiness percentage from the confidence of every question, a New to Mastered breakdown, what to do next, gap closure, the last 14 days of activity, a score trend, and a per-topic table with the weakest first and a Practise button.
+
+## 0.7.0
+- Voice only, graded automatically. On macOS the answer box and the Grade button are gone from the question coach. You answer by talking in a Live conversation, and Claude grades your answers in the background after every turn (a live "Score so far" and the number of missing areas show on the call). When the call ends you get the final grade, the missing areas go into the Gap tracker, and the full feedback is saved. Other systems keep typing and the Grade button.
+- Confidence over repeated practice. Every graded attempt is kept (last 12 per question). Each question shows a level: New, Shaky, Building, Confident or Mastered. Mastered needs 3 or more attempts, the last two at 8 or more, and no open gaps. Open gaps cap a question at Building. The question page lists its attempts, recent scores and missing areas with a Train these gaps button.
+- 🧠 Smart practice on Home picks what you most need next: questions with open gaps, shaky and new ones, and confident ones that are due for review after a few days. Home also shows how many questions are mastered, and My answers shows the confidence level next to every answer.
+- The spoken verdict now announces the same score as the saved grade.
+
+## 0.6.0
+- Gap tracker. Every graded answer (the "Missing" and "Incorrect or unclear" points) and every live-conversation verdict now records what you missed. Open it from Home (🎯 Gaps) or My answers.
+- Forced mastery: press Train my gaps and Claude writes a fresh check question for each gap. A gap closes only after you answer two different check questions correctly; a wrong answer resets it and you must retry with a new question (or study the full answer first).
+- Starting new questions (Continue, Question of the day, topic start) is gated while you have 3 or more open gaps: train now, or skip for 30 minutes (skips are counted). Home shows a banner with the number of open gaps.
+
+## 0.5.4
+- Live conversations are saved. Every call is stored on your computer with the full transcript, the verdict and the score (saved after each reply, so nothing is lost if you close the call early). Open My answers, then My conversations, to read one back, listen to it again (Female / Male voice), practise the same question again, or delete it. The last 60 are kept.
+
+## 0.5.3
+- Fix: the answer box no longer starts filled with your previous answer. A question always opens with an empty box; the saved answer and its score stay available under "Your last answer", with an Edit button.
+
+## 0.5.2
+- The mock interview page no longer has a separate microphone button either.
+
+## 0.5.1
+- Live conversation is now the only voice mode in the question coach. The "Speak your answer" button is removed (typing and Grade still work).
+- More accurate recognition: the technical terms of the question (HashMap, ConcurrentHashMap, String pool and so on) are passed to Apple's recogniser as hints, punctuation is switched on, and Claude is told to quietly correct speech-recognition slips such as "hash app" for HashMap instead of penalising them.
+- Smarter pause detection: it waits about 2 seconds after a finished sentence, about 4 seconds when you stop on a word like "and" or "because", and about 2.8 seconds otherwise.
+
+## 0.5.0
+- Live conversation (macOS): a hands-free voice call like a voice chat. Press 🗣 Live conversation on an interview question. Claude reads the question aloud, you simply talk, and when you pause for about three seconds it answers aloud (a short reaction plus one follow-up question), then listens again. No typing, Submit, Review or Listen clicks. Say "end the call" or press End call & get verdict to hear a spoken verdict with a score, which is saved to My answers like a graded answer. The microphone is off while Claude speaks, so it never hears itself.
+
+## 0.4.2
+- Same changes as listed under 0.4.1 below, rebuilt as a clean new version so VS Code loads the latest code: read aloud (female default, Female / Male choice, slow and natural), voice answers keep earlier sentences, and late messages from an old voice session can no longer freeze the live text.
+
+## 0.4.1
+- Read aloud: every Claude answer (grade, explanation, follow-up, job plan and gaps, skill review, mock interviewer) shows as text and has a 🔊 Listen / ⏹ Stop reading button. A checkbox reads new reviews aloud automatically. It uses the system voice (`say` on macOS, PowerShell on Windows, espeak on Linux) and falls back to the browser voice. Code blocks are skipped and "7/10" is spoken as "7 out of 10". The default voice is a natural Indian-English voice (female: Tara, falling back to Veena, Isha or Samantha on macOS) at a slow 125 words per minute with short pauses between sentences. A Female / Male voice choice next to the Listen button is remembered, and the panel shows which voice is reading. Settings: `javaInterviewBank.speechVoice` and `javaInterviewBank.speechRate`.
+- Fix: voice answers no longer drop sentences you already said. After a pause Apple's recogniser could start a new transcript and replace the old one. The helper now keeps what was heard, starts a fresh recognition after about 2.5 seconds of quiet, and the extension has a second guard. Verified on the live microphone with a pause between two sentences.
+
+## 0.4.0
+- Voice answers rebuilt for macOS. VS Code's own dictation started but never produced text on some machines, so the microphone button now uses Apple's speech recognition (on-device when your Mac supports it) through a small helper app, "Java Interview Bank Voice". The extension builds it once from `native/VoiceHelper.swift` (needs the Xcode command line tools). The first time, macOS asks to allow Microphone and Speech Recognition for that app. Press the button to start, press it again (Stop) to finish; your words appear in the answer box live.
+- Other systems, or `javaInterviewBank.voiceEngine` set to `editor`, keep using VS Code dictation in a side editor.
+- Verified by building the helper and transcribing real speech, both from an audio file and live through the microphone.
+
+## 0.3.4
+- Fix: text already in the answer box was doubled when you started voice dictation.
+- The panel shows a live word count while you speak.
+- Voice steps are now logged to the "Java Interview Bank" output channel (counts only, never your words), and a closed panel can no longer cause an unhandled error.
+
+## 0.3.3
+- New command **Java Interview Bank: Check Voice Setup** and an "Java Interview Bank" output channel that explain why dictation may not start (extension installed and active, command registered, editor focus, microphone permission).
+- Removed an editor call that logged "Illegal argument: TextEditor" warnings on every voice attempt.
+- The answer box now says how to dictate straight into it with system dictation (macOS Fn twice, Windows Win+H).
+
+## 0.3.2
+- Fix voice answers: dictation was started before the answer editor had keyboard focus, so it silently did nothing. The editor is now focused first and the start is retried. The extension waits for the VS Code Speech extension to finish installing and activates it.
+- New mic buttons (top right of the answer editor and in the status bar) to start dictation again at any time.
+- If dictation still cannot start, the app now says why and what to check (microphone permission for Visual Studio Code).
+
+## 0.3.1
+- Fix: the cursor in the code editor was invisible (wrong colour variable). The editor also had no working undo, because edits replaced the text directly.
+- Editor upgrades: working Undo/Redo, auto-closing brackets and quotes (with skip-over, wrap-selection and pair delete), smart Enter between braces, Tab/Shift+Tab on several lines, Ctrl/Cmd+/ comment toggle, Alt+Up/Down move line, Shift+Alt+Up/Down copy line, smart Home, soft-tab backspace, current-line highlight, Ln/Col status bar, A-/A+ text size (remembered), Copy, Clear, a resizable editor and Esc to leave the editor with the keyboard.
+- SQL: select part of the script and press Run to run only the selection.
+
+## 0.3.0
+- Coding challenges now have a real code editor with syntax colouring, line numbers, Tab indent, auto-indent, starter code, saved drafts and a **Run** button (Ctrl/Cmd+Enter). The problem and sample data are shown above the editor; the reference solution is revealed with the answer.
+- Java runs on your JDK 11+ (found via the javaHome setting, JAVA_HOME, PATH or common install folders). SQL runs on a fresh in-memory SQLite database with the sample data loaded. 15 second limit, capped output, one-time consent, disabled in untrusted workspaces.
+- The output panel says whether your result matches the expected output. All 26 reference solutions are run and checked by an automated test.
+
 ## 0.2.4
 - Highlight model answers: select any text in an answer and pick yellow, green or pink. Highlights are saved, come back whenever you reopen the question, and can be removed by clicking them. **My answers** has a new "My highlights" list across all questions.
 

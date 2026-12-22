@@ -53,6 +53,8 @@ QA_ONLY = {  # topics that only have interview Q&A (data-qa/), no MCQs
     "19": "Job Skills: Tools and Platforms",
     "20": "Java Coding Challenges",
     "21": "SQL Coding Challenges",
+    "22": "AWS for Backend Engineers",
+    "23": "AI and LLM Engineering",
 }
 
 

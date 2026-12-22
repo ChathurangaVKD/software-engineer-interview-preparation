@@ -31,6 +31,7 @@ a{color:var(--acc2)}
 .chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);background:var(--panel2);border-radius:99px;padding:3px 11px;font-size:.85rem;white-space:nowrap}
 .iconbtn{border:1px solid var(--line);background:var(--panel2);border-radius:10px;width:38px;height:38px;display:grid;place-items:center}
 .iconbtn:hover{border-color:var(--acc)}
+.iconbtn:disabled{opacity:.35;cursor:default}.iconbtn:disabled:hover{border-color:var(--line)}
 .page{display:grid;grid-template-columns:minmax(260px,320px) 1fr;gap:clamp(12px,2vw,28px);padding:clamp(12px,2.5vw,32px);width:100%}
 .session{display:grid;grid-template-columns:1fr minmax(240px,320px);gap:clamp(12px,2vw,28px);padding:clamp(12px,2.5vw,32px);width:100%;align-items:start}
 .single{padding:clamp(12px,2.5vw,32px);width:100%}
@@ -96,7 +97,21 @@ pre.code code{background:none;border:0;padding:0;color:inherit}
 .ans table{border-collapse:collapse;width:100%;font-size:.9rem;margin:.6em 0;display:block;overflow:auto}.ans th,.ans td{border:1px solid var(--line);padding:6px 10px;text-align:left}.ans th{background:var(--panel2)}
 mark.hl{border-radius:3px;color:inherit;padding:0 1px;cursor:pointer}mark.hl0{background:rgba(255,213,74,.45)}mark.hl1{background:rgba(74,222,128,.4)}mark.hl2{background:rgba(244,114,182,.4)}
 #hlbar{position:fixed;z-index:60;display:none;gap:4px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 6px;box-shadow:0 6px 24px rgba(0,0,0,.35)}
-#hlbar button{border:0;border-radius:6px;padding:4px 8px;cursor:pointer;color:var(--text);background:transparent;font:inherit}#hlbar button:hover{background:var(--sel)}#hlbar .sw{width:20px;height:20px;border-radius:50%;padding:0;border:2px solid var(--line)}
+#hlbar button{border:0;border-radius:6px;padding:4px 8px;cursor:pointer;color:var(--ink);background:transparent;font:inherit}#hlbar button:hover{background:var(--sel)}#hlbar .sw{width:20px;height:20px;border-radius:50%;padding:0;border:2px solid var(--line)}
+
+.session>main,.session>aside{min-width:0}.ans pre.code{max-width:100%;overflow:auto}.ide{margin-top:12px;--efs:13px}.edwrap{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel2);font:var(--efs)/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.edwrap:focus-within{border-color:var(--acc2);box-shadow:0 0 0 1px var(--acc2)}
+.gut{padding:10px 8px 10px 10px;text-align:right;color:var(--mute);user-select:none;white-space:pre;overflow:hidden;border-right:1px solid var(--line);min-width:2.8em}
+.edscroll{position:relative;flex:1;min-width:0;height:300px;min-height:150px;max-height:80vh;resize:vertical;overflow:hidden}
+.edscroll pre,.edscroll textarea{position:absolute;inset:0;margin:0;padding:10px 12px;border:0;font:inherit;line-height:inherit;tab-size:4;white-space:pre;letter-spacing:0;word-spacing:0}
+.edscroll pre{overflow:hidden;pointer-events:none;color:var(--ink)}
+.edscroll textarea{overflow:auto;background:transparent;color:transparent;caret-color:var(--ink);resize:none;outline:none}
+.edscroll textarea::selection{background:color-mix(in srgb,var(--acc2) 40%,transparent);color:transparent}
+.edline{position:absolute;left:0;right:0;pointer-events:none;background:color-mix(in srgb,var(--ink) 7%,transparent);display:none}
+.edstat{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:.8rem;color:var(--mute)}.edstat button{padding:1px 8px}
+.tk-k{color:var(--acc2);font-weight:600}.tk-s{color:#e6a35a}.tk-c{color:var(--mute);font-style:italic}.tk-n{color:#7fc8a9}.tk-t{color:#6cb6ff}
+.runout{margin-top:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}.runout .rh{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.runout pre{margin:0;padding:10px 12px;overflow:auto;max-height:280px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre}
 .hintbox{border-left:5px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--panel));border-radius:0 12px 12px 0;padding:12px 16px;margin-top:14px;animation:slide .25s}
 .fups{background:var(--panel2);border:1px dashed var(--line);border-radius:12px;padding:10px 16px;margin-top:14px}.fups ul{margin:.3em 0;padding-left:1.2em}
 .think{border:2px dashed var(--line);border-radius:12px;padding:16px;margin-top:14px;text-align:center}
@@ -115,14 +130,23 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 @media(max-width:600px){.logo span{display:none}.chip{font-size:.78rem;padding:2px 8px}.top{gap:8px}}
 canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:60}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.top{flex-wrap:wrap}
+.topnav{order:9;flex:0 0 100%;display:flex;gap:4px;overflow-x:auto;padding-top:6px;scrollbar-width:thin}
+.topnav button{flex:none;background:transparent;color:var(--mute);border:1px solid transparent;border-radius:999px;padding:5px 12px;font-weight:600;font-size:.88rem;cursor:pointer;white-space:nowrap}
+.topnav button:hover{color:var(--ink);border-color:var(--line)}
+.topnav button.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+html.vsc .topnav button.on{background:var(--vscode-button-background);color:var(--vscode-button-foreground);border-color:transparent}
+.topnav .cnt{display:inline-block;min-width:1.3em;margin-left:4px;padding:0 5px;border-radius:999px;background:var(--warn);color:#fff;font-size:.75rem;text-align:center}
 </style>
 </head>
 <body>
 <header class="top">
+  <button class="iconbtn" id="navback" title="Back (Alt+Left)" aria-label="Back" onclick="navBack()" disabled>←</button><button class="iconbtn" id="navfwd" title="Forward (Alt+Right)" aria-label="Forward" onclick="navForward()" disabled>→</button>
   <button class="logo" onclick="goHome()" aria-label="Home">☕ <span>Java Interview Bank</span></button>
   <div class="chips" id="chips"></div>
   <button class="iconbtn" id="themebtn" title="Toggle theme" aria-label="Toggle theme" onclick="cycleTheme()">🌓</button>
   <button class="iconbtn" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" onclick="document.querySelector('#help').showModal()">⌨️</button>
+  <nav class="topnav" id="nav" aria-label="Main navigation"></nav>
 </header>
 <div id="app"></div>
 <dialog id="help"><h2>Keyboard shortcuts</h2>
@@ -139,7 +163,7 @@ const TOPICS = DATA.topics, QA = DATA.qa||[], QS = DATA.questions, BYID = Object
 const TKEYS = Object.keys(TOPICS).sort(), TENT = TKEYS.map(k=>[k,TOPICS[k]]);
 const QAN = QA.reduce((m,x)=>(m[x.topic]=(m[x.topic]||0)+1,m),{});
 const L = "ABCDEFGH", GOAL = 20, $ = s => document.querySelector(s), app = $("#app");
-const ICON = {"01":"☕","02":"📚","03":"🧵","04":"⚙️","05":"✨","06":"🌱","07":"🚀","08":"🗄️","09":"🔐","10":"🕸️","11":"🧮","12":"⚡","13":"🏗️","14":"🧩","15":"🌳","16":"🧪","17":"📦","18":"🌐","19":"💼","20":"🧑‍💻","21":"🗃️"};
+const ICON = {"01":"☕","02":"📚","03":"🧵","04":"⚙️","05":"✨","06":"🌱","07":"🚀","08":"🗄️","09":"🔐","10":"🕸️","11":"🧮","12":"⚡","13":"🏗️","14":"🧩","15":"🌳","16":"🧪","17":"📦","18":"🌐","19":"💼","20":"🧑‍💻","21":"🗃️","22":"☁️","23":"🤖"};
 const esc = t => String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])).replace(/`([^`]+)`/g,"<code>$1</code>");
 const shuffle = a => { a=[...a]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]} return a; };
 const VSCODE = typeof acquireVsCodeApi==="function" ? acquireVsCodeApi() : null;
@@ -162,13 +186,13 @@ function chips(){ const s=stats(); $("#chips").innerHTML = `<span class="chip" t
 function goHome(){ Q=null; if(S&&S.live&&!okay("Leave this session? Answers already checked are saved.")) return; if(S) clearInterval(S.t); S=null; home(); }
 function pool(){ return QS.filter(q=>sel.has(q.topic)); }
 function home(){
-  chips(); const s=stats(), p=pool(), f=cfg.filter.toLowerCase();
+  ttsStop(); chips(); const s=stats(), p=pool(), f=cfg.filter.toLowerCase();
   const topics = TENT.filter(([k,t])=>!f||t.toLowerCase().includes(f)).map(([k,t])=>{
     const qs=QS.filter(q=>q.topic===k), d=qs.filter(q=>s.seen[q.id]!==undefined), r=d.filter(q=>s.seen[q.id]).length;
     return `<label class="topic"><input type="checkbox" ${sel.has(k)?"checked":""} onchange="tog('${k}',this.checked)">
      <span style="font-size:1.2rem">${ICON[k]||"•"}</span><span class="grow"><b style="font-size:.95rem">${t}</b>
      <div class="bar" style="margin-top:4px"><i style="width:${qs.length?100*d.length/qs.length:0}%"></i></div>
-     <span class="mute" style="font-size:.78rem">${qs.length?`${d.length}/${qs.length} MCQ${d.length?` · ${Math.round(100*r/d.length)}% right`:""}`:""}${qs.length&&QAN[k]?" · ":""}${QAN[k]?`${QAN[k]} Q&amp;A`:""}</span></span></label>`; }).join("");
+     <button class="btn ghost" style="padding:1px 8px;font-size:.75rem;margin-top:3px" onclick="event.preventDefault();event.stopPropagation();studyTopic('${k}')">📖 Study guide${(store.get().studied||{})[k]?" ✓":""}</button><br><span class="mute" style="font-size:.78rem">${qs.length?`${d.length}/${qs.length} MCQ${d.length?` · ${Math.round(100*r/d.length)}% right`:""}`:""}${qs.length&&QAN[k]?" · ":""}${QAN[k]?`${QAN[k]} Q&amp;A`:""}</span></span></label>`; }).join("");
   const goalPct=Math.min(100,100*s.todayN/GOAL);
   const qaCount=QA.filter(x=>sel.has(x.topic)&&(!cfg.qaLevel||x.level===cfg.qaLevel)).length;
   app.innerHTML = `<div class="page fade">
@@ -181,8 +205,8 @@ function home(){
      <div class="stat"><b>${p.length}</b><span class="mute">selected</span></div>
      <div class="stat"><b>${s.a}</b><span class="mute">attempted</span></div>
      <div class="stat"><b>${s.a?Math.round(100*s.r/s.a):0}%</b><span class="mute">accuracy</span></div>
-     <div class="stat"><b>🔥 ${s.streak}</b><span class="mute">day streak</span></div></div>
-    <div class="actions" style="margin-top:12px"><button class="btn" onclick="qaContinue()">▶ Continue Q&amp;A</button><button class="btn ghost" onclick="jobPrep()">🧭 Prepare for a job</button><button class="btn ghost" onclick="mine()">📈 My answers</button>${VSCODE?`<button class="btn ghost" onclick="qaDaily()">🎲 Question of the day</button>`:""}</div>
+     <div class="stat"><b>🔥 ${s.streak}</b><span class="mute">day streak</span></div><div class="stat"><b>🏆 ${masteredCount()}</b><span class="mute">mastered</span></div><div class="stat" style="cursor:pointer" onclick="progressScreen()" title="Open the progress dashboard"><b>🎯 ${readiness().pct}%</b><span class="mute">ready</span></div></div>
+    ${gapBanner()}<div class="actions" style="margin-top:12px"><button class="btn" onclick="qaContinue()">▶ Continue Q&amp;A</button>${VSCODE?`<button class="btn ghost" onclick="qaSmart()" title="Picks what you most need next: open gaps, shaky and new questions, and old ones due for review">🧠 Smart practice</button>`:""}<button class="btn ghost" onclick="progressScreen()">📊 Progress</button><button class="btn ghost" onclick="gapScreen()">🎯 Gaps${openGaps().length?" ("+openGaps().length+")":""}</button><button class="btn ghost" onclick="jobPrep()">🧭 Prepare for a job</button><button class="btn ghost" onclick="mine()">📈 My answers</button>${VSCODE?`<button class="btn ghost" onclick="qaDaily()">🎲 Question of the day</button>`:""}</div>
     <div style="margin-top:14px"><div class="row"><span class="mute grow">Daily goal: ${Math.min(s.todayN,GOAL)} of ${GOAL} questions</span>${s.todayN>=GOAL?'<span class="tag">Done! 🎉</span>':""}</div><div class="bar" style="margin-top:5px"><i style="width:${goalPct}%"></i></div></div></section>
    <section class="card" style="margin-top:14px"><div class="row"><b>How many questions?</b>
      <div class="seg" role="group">${[10,20,30,50,100,0].map(n=>`<button class="${cfg.n===n?"on":""}" onclick="cfg.n=${n};home()">${n||"All"}</button>`).join("")}</div>
@@ -193,6 +217,7 @@ function home(){
      <span class="mute">${qaCount} questions</span></div></section>
    <div class="modes">
     <button class="mode" onclick="jobPrep()" style="border-color:var(--acc2)"><span class="ic">🧭</span><b>Job prep path <span class="tag">paste a job ad</span></b><span class="mute">Paste a job description and get the skills it asks for, a day-by-day question path and your gaps.${VSCODE?" Claude can coach you.":""}</span></button>
+    <button class="mode" onclick="studyHome()" style="border-color:var(--ok)"><span class="ic">📚</span><b>Study guides <span class="tag">learn first</span></b><span class="mute">Read each topic section by section before the questions. Key facts, key answers and Claude explanations.</span></button>
     <button class="mode" onclick="mine()"><span class="ic">📈</span><b>My answers &amp; review <span class="tag">${Object.keys(store.get().log||{}).length} graded</span></b><span class="mute">Everything you answered, scores by topic, and a Claude skill review.</span></button>
     <button class="mode" onclick="qaStart()" ${qaCount?"":"disabled"} style="border-color:var(--acc)"><span class="ic">💬</span><b>Interview Q&amp;A <span class="tag">${QA.length} short questions</span></b><span class="mute">Short interview questions in learning order. Think, reveal a hint, then a full structured answer.</span></button>
     <button class="mode" onclick="start('learn')" ${p.length?"":"disabled"}><span class="ic">📖</span><b>Learn</b><span class="mute">See the explanation after every answer.</span></button>
@@ -334,7 +359,8 @@ function md(src){
     const p=[]; while(i<L.length&&L[i].trim()&&!SPECIAL(L[i])) p.push(L[i++].trim()); o.push(`<p>${inl(p.join(" "))}</p>`); }
   return o.join(""); }
 function qaStats(){ const m=store.get().qa||{}, ids=QA.map(x=>x.id); return {done:ids.filter(k=>m[k]===1).length, rev:ids.filter(k=>m[k]===0).length, m}; }
-function qaStart(kind){
+function qaStart(kind){ if(kind==="revisit") return qaStart0(kind); gapGate(()=>qaStart0(kind)); }
+function qaStart0(kind){
   const m=qaStats().m; let qs=QA.filter(x=>kind==="revisit"?m[x.id]===0:sel.has(x.topic)&&(!cfg.qaLevel||x.level===cfg.qaLevel));
   if(!qs.length){ toast("No Q&A in the selected topics."); return; }
   if(S) clearInterval(S.t); S=null;
@@ -342,27 +368,27 @@ function qaStart(kind){
   if(cfg.qaOrder==="course"&&kind!=="revisit"){ first=qs.findIndex(x=>m2[x.id]===undefined); if(first<0) first=0; }
   Q={items:(cfg.qaOrder==="shuffle"&&kind!=="revisit")?shuffle(qs):qs, i:first, step:0, kind:kind||"all"}; qaRender(); window.scrollTo(0,0); }
 function qaRender(keep){
-  stopRec(); chips(); const x=Q.items[Q.i], n=Q.items.length, m=qaStats().m, r=m[x.id];
+  if(!keep) ttsStop(); stopRec(); chips(); const x=Q.items[Q.i], n=Q.items.length, m=qaStats().m, r=m[x.id];
   const dot=(y,i)=>`<button class="dot ${i===Q.i?"cur":""} ${m[y.id]===1?"ok":m[y.id]===0?"bad":""}" onclick="qaJump(${i})" aria-label="Question ${i+1}">${i+1}</button>`;
   const hint = Q.step>=1 ? `<div class="hintbox" role="status"><b>💡 Hint</b><br>${inl(x.hint)}</div>` : "";
-  const runBtn = x.run ? `<div class="actions"><button class="btn blue" onclick="qaRun()">▶ Copy code and open online ${x.run==="sql"?"SQL":"Java"} editor</button><span class="mute">${x.run==="sql"?"Paste it into the editor and press Run. Examples use standard SQL tested on SQLite.":"Paste it into the editor and press Run. Tested on Java 21."} Third-party site; nothing is sent by this app.</span></div>` : "";
-  const ans = Q.step>=2 ? `<div class="card ans fade" id="ansbox" style="margin-top:14px;background:var(--panel2)"><div class="row"><b style="font-size:1.05rem" class="grow">📘 Model answer</b><span class="mute">${(hlOf(x.id)||[]).length?`🖍 ${hlOf(x.id).length} highlighted · `:""}select text to highlight</span></div><div id="ansbody">${md(x.answer)}</div>${runBtn}</div>
+  const runBtn = x.run ? `<div class="actions"><button class="btn blue" onclick="qaRun()">▶ Copy the reference solution and open an online ${x.run==="sql"?"SQL":"Java"} editor</button><span class="mute">${x.run==="sql"?"Paste it into the editor and press Run. Examples use standard SQL tested on SQLite.":"Paste it into the editor and press Run. Tested on Java 21."} Third-party site; nothing is sent by this app.</span></div>` : "";
+  const ans = Q.step>=2 ? `<div class="card ans fade" id="ansbox" style="margin-top:14px;background:var(--panel2)"><div class="row"><b style="font-size:1.05rem" class="grow">📘 Model answer</b><span class="mute">${(hlOf(x.id)||[]).length?`🖍 ${hlOf(x.id).length} highlighted · `:""}select text to highlight</span></div><div id="ansbody">${md(ansText(x))}</div>${runBtn}</div>
     ${x.follow.length?`<div class="fups"><b>🎤 Be ready for follow-ups</b><ul>${x.follow.map(f=>`<li>${inl(f)}</li>`).join("")}</ul></div>`:""}
     <div class="actions"><span class="mute">How did you do?</span>
      <button class="btn" style="background:var(--ok);color:#fff" onclick="qaRate(1)">✅ Nailed it <kbd>Y</kbd></button>
      <button class="btn ghost" onclick="qaRate(0)">🔁 Revisit <kbd>N</kbd></button>
      ${r!==undefined?`<span class="tag" style="color:var(--${r?"ok":"warn"})">${r?"Marked nailed":"Marked to revisit"}</span>`:""}</div>`:"";
-  const think = Q.step===0 ? `<div class="think"><b>Think first.</b><div class="mute">Answer out loud for 1 to 2 minutes, as in a real interview. Then check yourself.</div>
+  const think = Q.step===0 ? `<div class="think"><b>Think first.</b><div class="mute">${x.run?"Read the problem, write your solution in the editor and press Run. Stuck? Take the hint.":"Answer out loud for 1 to 2 minutes, as in a real interview. Then check yourself."}</div>
      <div class="actions" style="justify-content:center"><button class="btn" onclick="qaReveal()">💡 Show hint <kbd>Enter</kbd></button><button class="btn ghost" onclick="Q.step=2;qaRender(true)">Show full answer</button></div></div>`
     : Q.step===1 ? `<div class="actions"><button class="btn" onclick="qaReveal()">Show full answer <kbd>Enter</kbd></button></div>` : "";
   app.innerHTML=`<div class="session"><main class="card ${keep?"":"fade"}">
     <div class="row"><span class="tag">${ICON[x.topic]||""} ${TOPICS[x.topic]}</span><span class="tag">${x.level}</span><span class="tag">${Q.kind==="path"?"Job prep path":"Interview Q&amp;A"}</span></div>
     <div class="bar" style="margin:10px 0"><i style="width:${100*(Q.i+1)/n}%"></i></div>
-    <div class="mute">Question ${Q.i+1} of ${n}</div><p class="qtext">${esc(x.question)}</p>${hint}${think}${ans}${aiBlock(x)}
+    ${Q.step===0?studyNudge(x):""}<div class="mute">Question ${Q.i+1} of ${n}</div><p class="qtext">${esc(x.question)}</p>${x.run?chalHtml(x):""}${hint}${think}${ans}${x.run?"":aiBlock(x)}
     <div class="actions" style="margin-top:22px"><button class="btn ghost" onclick="qaGo(-1)" ${Q.i?"":"disabled"}>← Back</button><button class="btn ghost" onclick="qaGo(1)" ${Q.i<n-1?"":"disabled"}>Next →</button><button class="btn ghost" onclick="qaLeave()">Leave</button></div>
    </main><aside class="card nav"><div class="row" style="margin-bottom:8px"><b class="grow">${Q.kind==="path"?"Job prep path":"Questions"}</b><span class="mute">${qaStats().done}/${QA.length} nailed</span></div>
     <div class="grid">${Q.items.map(dot).join("")}</div>
-    <div class="legend"><span>▢ new</span><span style="color:var(--ok)">■ nailed</span><span style="color:var(--bad)">■ revisit</span></div></aside></div>`; applyHL(); }
+    <div class="legend"><span>▢ new</span><span style="color:var(--ok)">■ nailed</span><span style="color:var(--bad)">■ revisit</span></div></aside></div>`; applyHL(); if(x.run){ edSync(); runOutShow(); } }
 function qaRun(){ const x=Q.items[Q.i], lang=x.run, f=[...x.answer.matchAll(/```(\w*)\n([\s\S]*?)```/g)].filter(m=>m[1]===lang).map(m=>m[2].trim());
   const code=lang==="sql"?f.join("\n\n"):f[f.length-1]||"";
   const url=lang==="sql"?"https://sqliteonline.com/":"https://onecompiler.com/java";
@@ -386,8 +412,8 @@ window.addEventListener("message",e=>{ const m=e.data||{};
   else if(m.type==="restore"){ try{ localStorage.setItem("jqb",JSON.stringify(m.data||{})); }catch{} if(!Q&&!S&&!J&&!M) home(); }
   else if(m.type==="init"){ if(m.action==="jobPrep") jobPrep(m.jd||""); else if(m.action==="openQA") qaOpen(m.id); else if(m.action==="continue") qaContinue(); else if(m.action==="daily") qaDaily(); } });
 function qaOpen(id){ const i=QA.findIndex(x=>x.id===id); if(i<0) return; if(S){ clearInterval(S.t); S=null; } Q={items:QA,i,step:0,kind:"all",notes:{}}; qaRender(); window.scrollTo(0,0); }
-function qaContinue(){ const m=qaStats().m; let i=QA.findIndex(x=>m[x.id]===undefined); if(i<0) i=0; qaOpen(QA[i].id); }
-function qaDaily(){ const m=qaStats().m, pool=QA.filter(x=>m[x.id]===undefined), p=pool.length?pool:QA; qaOpen(p[Math.floor(Math.random()*p.length)].id); }
+function qaContinue(){ gapGate(()=>{ const m=qaStats().m; let i=QA.findIndex(x=>m[x.id]===undefined); if(i<0) i=0; qaOpen(QA[i].id); }); }
+function qaDaily(){ gapGate(()=>{ const m=qaStats().m, pool=QA.filter(x=>m[x.id]===undefined), p=pool.length?pool:QA; qaOpen(p[Math.floor(Math.random()*p.length)].id); }); }
 
 // label, regex, whole topics to draw from, search terms for individual questions
 const SKILLS = [
@@ -402,12 +428,12 @@ const SKILLS = [
  ["Event-driven and messaging","event.driven|messaging|asynchronous|pub/sub|message queue",[],["event","saga","outbox","queue","message"]],
  ["Kafka","kafka",[],["kafka"]],
  ["RabbitMQ","rabbitmq",[],["rabbitmq"]],
- ["AWS messaging (SQS, SNS, EventBridge)","\\bsqs\\b|\\bsns\\b|eventbridge",[],["sqs","sns","eventbridge"]],
+ ["AWS messaging (SQS, SNS, EventBridge)","\\bsqs\\b|\\bsns\\b|eventbridge",["22","10"],["sqs","sns","eventbridge"]],
  ["SQL and relational databases","\\bsql\\b|relational|postgres|mysql|mariadb|oracle|stored procedure|schema design",["11","21"],[]],
  ["NoSQL (MongoDB, DynamoDB)","mongo|nosql|dynamodb|documentdb|cassandra",["12"],["mongodb","nosql","dynamodb"]],
  ["Caching and Redis","redis|\\bcach(?:e|ing)",[],["cache","redis","caching"]],
  ["Search (OpenSearch, Elasticsearch)","opensearch|elasticsearch|\\bkibana\\b",[],["opensearch","elasticsearch"]],
- ["AWS","\\baws\\b|\\blambda\\b|\\becs\\b|\\beks\\b|fargate|\\bs3\\b|cloudformation|\\bcdk\\b",[],["aws","lambda","fargate","iam","sqs","cloudformation"]],
+ ["AWS","\\baws\\b|\\blambda\\b|\\becs\\b|\\beks\\b|fargate|\\bs3\\b|cloudformation|\\bcdk\\b",["22","17"],["aws","lambda","fargate","iam","sqs","cloudformation"]],
  ["Azure and GCP","azure|\\bgcp\\b|google cloud|\\bgke\\b|pub/sub",[],["gke","pub/sub","gcp"]],
  ["Docker and Kubernetes","docker|kubernetes|\\bk8s\\b|\\bhelm\\b|openshift|container",["17"],["kubernetes","helm","docker"]],
  ["Infrastructure as code","terraform|cloudformation|\\bcdk\\b|infrastructure as code|\\biac\\b|pulumi",[],["terraform","cloudformation","cdk"]],
@@ -426,7 +452,7 @@ const SKILLS = [
  ["GraalVM native image","graalvm|native image",[],["graalvm","native image"]],
  ["Python and FastAPI","python|fastapi|pydantic",[],["python","fastapi","pydantic","gil"]],
  ["Stream processing (Flink)","flink|stream processing|streaming|data.intensive",[],["flink","watermark","stream processing","stateful"]],
- ["AI, LLMs and agentic engineering","\\bai\\b|\\bllm|agentic|\\brag\\b|genai|machine learning|prompt|copilot|\\bmcp\\b|guardrail|ai.assisted|ai tool",[],["llm","rag","ai coding","gateway","guardrail","mcp","ai-assisted"]],
+ ["AI, LLMs and agentic engineering","\\bai\\b|\\bllm|agentic|\\brag\\b|genai|machine learning|prompt|copilot|\\bmcp\\b|guardrail|ai.assisted|ai tool",["23"],["llm","rag","ai coding","gateway","guardrail","mcp","ai-assisted"]],
  ["Networking, HTTP and TLS","\\bhttps?\\b|\\btcp\\b|\\btls\\b|\\bdns\\b|network",["18"],[]],
  ["Billing, payments and idempotency","billing|payment|idempoten|ledger|invoice|reconcil",[],["billing","idempoten","ledger"]],
  ["Multi-tenancy and modular monolith","multi.tenant|modular monolith|monolith",[],["multi-tenant","modular monolith"]],
@@ -470,7 +496,7 @@ function jobRender(){ chips(); if($("#jd")) J.text=$("#jd").value; const r=J.res
   const gaps=r?r.skills.filter(s=>s.gap):[];
   const ai = VSCODE&&r ? `<section class="card" style="margin-top:14px"><div class="row"><b>🤖 Claude coach</b><span class="mute grow">Sends this job description to Anthropic using your API key.</span></div>
     <div class="actions"><button class="btn blue" onclick="jobAI('plan')" ${J.busy?"disabled":""}>Tailored prep plan</button><button class="btn ghost" onclick="jobAI('gaps')" ${J.busy?"disabled":""}>Practice questions for my gaps</button><button class="btn ghost" onclick="mockStart()" ${J.busy?"disabled":""}>🎤 Mock interview</button></div>
-    ${J.busy?'<p class="mute">Claude is thinking…</p>':""}${["plan","gaps"].filter(k=>J.ai[k]).map(k=>`<div class="card ans" style="background:var(--panel2);margin-top:10px">${md(J.ai[k])}</div>`).join("")}</section>`
+    ${J.busy?'<p class="mute">Claude is thinking…</p>':""}${["plan","gaps"].filter(k=>J.ai[k]).map(k=>`<div class="card ans" style="background:var(--panel2);margin-top:10px">${J.ai[k].startsWith("⚠")?"":ttsBar(J.ai[k])}${md(J.ai[k])}</div>`).join("")}</section>`
     : "";
   app.innerHTML=`<div class="single fade"><div class="row"><button class="btn ghost" onclick="goHome()">← Home</button><h1 style="margin:0">🧭 Job prep path</h1></div>
    <section class="card" style="margin-top:14px"><b>Paste the job description</b><p class="mute" style="margin:.2em 0 8px">The text stays in this app${VSCODE?" (and goes to Claude only if you press a Claude button)":" and in your browser"}. Nothing is uploaded.</p>
@@ -492,24 +518,31 @@ function pathMcq(k){ const ids=new Set(k===undefined?J.res.mcq:J.res.skills[k].m
 function qaLeave(){ if(Q&&Q.kind==="path"&&J){ Q=null; jobRender(); window.scrollTo(0,0); } else goHome(); }
 async function jobAI(kind){ J.busy=kind; jobRender(); const r=J.res;
   try{ J.ai[kind]=await askAI(kind==="plan"?"jdPlan":"jdGaps",{jd:J.text,skills:r.skills.map(s=>({label:s.label,priority:s.priority,gap:s.gap})),days:Math.max(3,Math.ceil(r.plan.length/6))}); }
-  catch(e){ J.ai[kind]="⚠ "+e.message; } J.busy=null; jobRender(); }
+  catch(e){ J.ai[kind]="⚠ "+e.message; } J.busy=null; jobRender(); if(!J.ai[kind].startsWith("⚠")) ttsAutoPlay(J.ai[kind]); }
 function logOf(id){ return (store.get().log||{})[id]; }
-function note(x){ Q.notes=Q.notes||{}; if(!Q.notes[x.id]){ const l=logOf(x.id); Q.notes[x.id]=l?{user:l.a||"",out:l.f||"",score:l.s,old:true}:{}; } return Q.notes[x.id]; }
+function note(x){ Q.notes=Q.notes||{}; if(!Q.notes[x.id]){ const l=logOf(x.id); Q.notes[x.id]=l?{user:"",prev:l.a||"",out:l.f||"",score:l.s,old:true}:{}; } return Q.notes[x.id]; }
 function saveLog(x,user,out){ const m=/Score:?\**\s*(\d+(?:\.\d+)?)\s*\/\s*10/i.exec(out||""); const st=store.get(); st.log=st.log||{};
   st.log[x.id]={a:user.slice(0,3000),s:m?Math.min(10,+m[1]):null,f:(out||"").slice(0,2500),t:Date.now()};
+  st.hist=st.hist||{}; (st.hist[x.id]=st.hist[x.id]||[]).push({t:Date.now(),s:st.log[x.id].s}); if(st.hist[x.id].length>12) st.hist[x.id]=st.hist[x.id].slice(-12);
   const ids=Object.keys(st.log); if(ids.length>300){ ids.sort((a,b)=>st.log[a].t-st.log[b].t).slice(0,ids.length-300).forEach(k=>delete st.log[k]); } store.set(st); return st.log[x.id].s; }
+function confPanel(x){ const c=conf(x.id), n=note(x), og=openGaps().filter(g=>g.qid===x.id);
+  const tr=c.trend.length?`Recent scores: ${c.trend.map(v=>v+"/10").join(" → ")}`:"Not attempted yet";
+  return `<div class="card" style="margin-top:8px;background:var(--panel2)"><p style="margin:0 0 .3em"><b>Answer by voice.</b> Press Live conversation and just talk: Claude asks, listens, replies, and <b>grades every answer automatically</b>, so there is nothing to type or submit.</p>
+   <p class="mute" style="margin:0">${c.n?`${c.n} attempt${c.n===1?"":"s"} · ${tr}`:tr}${c.lvl<4?` · ${c.lvl>=3?"one more strong attempt without gaps to master it":"keep practising until it feels easy"}`:" · mastered 🏆"}</p>
+   ${og.length?`<div style="margin-top:8px"><b>Missing areas for this question</b><ul style="margin:.3em 0">${og.map(g=>`<li>${esc(g.text)} <span class="mute">(${g.streak||0}/2 passed)</span></li>`).join("")}</ul><button class="btn ghost" onclick="gapDrillStart()">🎯 Train these gaps</button></div>`:""}
+   ${n.prev?`<details style="margin-top:6px"><summary class="mute">Your last answer${n.score!=null?" ("+n.score+"/10)":""}</summary><p style="white-space:pre-wrap;margin:.4em 0">${esc(n.prev)}</p></details>`:""}</div>`; }
 function aiBlock(x){ if(!VSCODE) return ""; const n=note(x);
-  return `<section class="card" style="margin-top:14px"><div class="row"><b>🤖 Claude coach</b>${n.score!=null?`<span class="tag" style="color:var(--${n.score>=7?"ok":"warn"})">${n.old?"Last score":"Score"} ${n.score}/10</span>`:""}<span class="mute">Runs through your Claude Code login. Only what you click is sent.</span></div>
-   <textarea id="aiu" rows="4" style="width:100%;margin-top:8px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit" placeholder="Speak (🎤) or type your answer here, then ask Claude to grade it…" oninput="note(Q.items[Q.i]).user=this.value">${raw(n.user||"")}</textarea>
-   <div class="actions"><button class="btn" id="micbtn" onclick="speak('aiu')">🎤 Speak your answer</button><button class="btn blue" onclick="aiDo('grade')" ${n.busy?"disabled":""}>Grade my answer</button><button class="btn ghost" onclick="aiDo('explain')" ${n.busy?"disabled":""}>Explain differently</button>
+  return `<section class="card" style="margin-top:14px"><div class="row"><b>🤖 Claude coach</b>${confChip(x.id)}${n.score!=null?`<span class="tag" style="color:var(--${n.score>=7?"ok":"warn"})">${n.old?"Last score":"Score"} ${n.score}/10</span>`:""}<span class="mute">Runs through your Claude Code login. Only what you click is sent.</span></div>
+   ${IS_MAC?confPanel(x):""}${IS_MAC?"":`<textarea id="aiu" rows="4" style="width:100%;margin-top:8px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit" placeholder="Type your answer here, or press 🗣 Live conversation to talk it through…" oninput="note(Q.items[Q.i]).user=this.value">${raw(n.user||"")}</textarea>`}
+   <div class="actions">${IS_MAC?`<button class="btn" onclick="convStart()" title="Hands-free voice call: Claude asks, you talk, Claude answers aloud and grades you as you go">🗣 Live conversation</button>`:`<button class="btn blue" onclick="aiDo('grade')" ${n.busy?"disabled":""}>Grade my answer</button>`}<button class="btn ghost" onclick="aiDo('explain')" ${n.busy?"disabled":""}>Explain differently</button>
     <input id="aiq" placeholder="Ask a follow-up…" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px" onkeydown="if(event.key==='Enter')aiDo('ask')"><button class="btn ghost" onclick="aiDo('ask')" ${n.busy?"disabled":""}>Ask</button></div>
-   <p class="mute" id="vmsg" role="status"></p>${n.busy?'<p class="mute">Claude is thinking…</p>':""}${n.err?`<p style="color:var(--bad)">${esc(n.err)}</p>`:""}${n.out?`<div class="card ans" style="background:var(--panel2);margin-top:8px">${md(n.out)}</div>`:""}</section>`; }
+   ${n.busy?'<p class="mute">Claude is thinking…</p>':""}${n.err?`<p style="color:var(--bad)">${esc(n.err)}</p>`:""}${n.out?`<div class="card ans" style="background:var(--panel2);margin-top:8px">${ttsBar(n.out)}${md(n.out)}</div>`:""}</section>`; }
 async function aiDo(kind){ const x=Q.items[Q.i], n=note(x); const base={question:x.question,modelAnswer:x.answer};
   let task=kind, payload=base;
   if(kind==="grade"){ if(!(n.user||"").trim()){ toast("Type your answer first."); return; } payload={...base,userAnswer:n.user}; }
   if(kind==="ask"){ const v=($("#aiq")||{}).value||""; if(!v.trim()){ toast("Type a question first."); return; } payload={...base,followUp:v}; }
   n.busy=true; n.err=""; qaRender(true);
-  try{ n.out=await askAI(task,payload); n.old=false; if(kind==="grade"){ n.score=saveLog(x,n.user,n.out); toast(n.score!=null?"Saved: "+n.score+"/10":"Graded and saved"); } }catch(e){ n.err=e.message; n.out=""; } n.busy=false; if(Q&&Q.items[Q.i]===x) qaRender(true); }
+  try{ n.out=await askAI(task,payload); n.old=false; if(kind==="grade"){ n.score=saveLog(x,n.user,n.out); const ng=addGaps(x,parseGaps(n.out),"answer"); toast((n.score!=null?"Saved: "+n.score+"/10":"Graded and saved")+(ng?" · "+ng+" new gap"+(ng===1?"":"s")+" tracked":"")); } }catch(e){ n.err=e.message; n.out=""; } n.busy=false; if(Q&&Q.items[Q.i]===x){ qaRender(true); ttsAutoPlay(n.out); } }
 /* ---------- Highlights in model answers (saved) ---------- */
 const HLCOL=["#ffd54a","#4ade8f","#f472b6"], HLN=["Yellow","Green","Pink"];
 function hlOf(id){ return (store.get().hl||{})[id]; }
@@ -547,21 +580,28 @@ function mineData(){ const log=store.get().log||{}, m=qaStats().m, by={};
   const scored=rows.filter(r=>r.l.s!=null).sort((a,b)=>a.l.t-b.l.t), avg=a=>a.length?a.reduce((q,r)=>q+r.l.s,0)/a.length:null;
   const recent=scored.slice(-5), before=scored.slice(0,-5);
   return {rows,by,m,scored,avg:avg(scored),recent:avg(recent),before:avg(before)}; }
-function mine(){ Q=null; if(S){ clearInterval(S.t); S=null; } chips(); const d=mineData(), st=store.get(), rev=st.review;
+function mine(){ ttsStop(); Q=null; if(S){ clearInterval(S.t); S=null; } chips(); const d=mineData(), st=store.get(), rev=st.review;
   const trend=d.before!=null&&d.recent!=null?(d.recent>d.before+.4?"📈 improving":d.recent<d.before-.4?"📉 dipping":"➡️ steady"):"";
   const topics=Object.entries(d.by).sort((a,b)=>((a[1].sc?a[1].sum/a[1].sc:11)-(b[1].sc?b[1].sum/b[1].sc:11)));
   const trs=topics.map(([k,t])=>{ const a=t.sc?(t.sum/t.sc):null; return `<tr><td>${ICON[k]||""} ${esc(TOPICS[k])}</td><td>${t.n}</td><td>${a!=null?`<b style="color:var(--${a>=7?"ok":"warn"})">${a.toFixed(1)}</b>/10`:"–"}</td><td>${t.ok||0}/${t.r||0}</td><td><button class="btn ghost" style="padding:3px 10px" onclick="minePractice('${k}')">Practise</button></td></tr>`; }).join("");
-  const list=d.rows.sort((a,b)=>b.l.t-a.l.t).map(r=>{ const id=r.x.id, o=MY.open[id]; return `<div class="card" style="margin-top:8px;background:var(--panel2)"><div class="row"><span class="tag" style="color:var(--${r.l.s==null?"mute":r.l.s>=7?"ok":"warn"})">${r.l.s==null?"graded":r.l.s+"/10"}</span><a href="#" class="grow" onclick="MY.open['${id}']=!MY.open['${id}'];mine();return false">${esc(r.x.question)}</a><span class="mute">${new Date(r.l.t).toLocaleDateString()}</span><button class="btn ghost" style="padding:3px 10px" onclick="qaOpen('${id}')">Open</button></div>
+  const list=d.rows.sort((a,b)=>b.l.t-a.l.t).map(r=>{ const id=r.x.id, o=MY.open[id]; return `<div class="card" style="margin-top:8px;background:var(--panel2)"><div class="row"><span class="tag" style="color:var(--${r.l.s==null?"mute":r.l.s>=7?"ok":"warn"})">${r.l.s==null?"graded":r.l.s+"/10"}</span>${confChip(r.x.id)}<a href="#" class="grow" onclick="MY.open['${id}']=!MY.open['${id}'];mine();return false">${esc(r.x.question)}</a><span class="mute">${new Date(r.l.t).toLocaleDateString()}</span><button class="btn ghost" style="padding:3px 10px" onclick="qaOpen('${id}')">Open</button></div>
     ${o?`<p style="white-space:pre-wrap;margin:.6em 0"><b>Your answer</b><br>${raw(r.l.a)}</p><div class="ans"><b>Claude's feedback</b>${md(r.l.f||"")}</div>`:""}</div>`; }).join("");
   app.innerHTML=`<div class="single fade"><div class="row"><button class="btn ghost" onclick="home()">← Home</button><h1 style="margin:0">📈 My answers &amp; skill review</h1></div>
    <section class="card" style="margin-top:14px"><div class="row"><b>${d.rows.length} answers graded</b><span class="mute">average ${d.avg!=null?d.avg.toFixed(1)+"/10":"–"}</span><span class="tag">${trend}</span><span class="mute">${qaStats().done} nailed · ${qaStats().rev} to revisit</span></div>
    ${VSCODE?`<p class="mute">Type your own answer under a question and press <b>Grade my answer</b>. Claude scores it and it is saved here. Then ask for a full review of your skills.</p>
-    <div class="actions"><button class="btn blue" onclick="mineReview()" ${MY.busy||!d.rows.length?"disabled":""}>🤖 Claude skill review</button></div>`:`<p class="mute">Grading and the skill review need the VS Code extension with Claude.</p>`}
+    <div class="actions"><button class="btn" onclick="gapScreen()">🎯 Gap tracker (${openGaps().length} open)</button><button class="btn blue" onclick="mineReview()" ${MY.busy||!d.rows.length?"disabled":""}>🤖 Claude skill review</button></div>`:`<p class="mute">Grading and the skill review need the VS Code extension with Claude.</p>`}
    ${MY.busy?'<p class="mute">Claude is reviewing your answers…</p>':""}${MY.err?`<p style="color:var(--bad)">${esc(MY.err)}</p>`:""}
-   ${rev?`<div class="card ans" style="background:var(--panel2);margin-top:8px"><b>Skill review</b> <span class="mute">${new Date(rev.t).toLocaleString()}</span>${md(rev.text)}</div>`:""}</section>
+   ${rev?`<div class="card ans" style="background:var(--panel2);margin-top:8px"><b>Skill review</b> <span class="mute">${new Date(rev.t).toLocaleString()}</span>${ttsBar(rev.text)}${md(rev.text)}</div>`:""}</section>
    ${trs?`<section class="card" style="margin-top:14px"><b>By topic</b> <span class="mute">weakest first</span><div class="ans"><table><tr><th>Topic</th><th>Graded</th><th>Avg score</th><th>Nailed</th><th></th></tr>${trs}</table></div></section>`:""}
+   ${convSection()}
    ${hlSection()}
    ${list?`<section class="card" style="margin-top:14px"><b>Your answers</b>${list}</section>`:`<section class="card" style="margin-top:14px"><p class="mute">No graded answers yet. Open an Interview Q&amp;A question, write your answer in the Claude coach box and press Grade my answer.</p></section>`}</div>`; }
+function convText(c){ return c.turns.map(t=>(t.role==="user"?"You said: ":"Claude said: ")+t.content).join("\n\n")+(c.verdict?"\n\nVerdict. "+c.verdict:""); }
+function convSection(){ const cs=store.get().convs||[]; if(!cs.length) return ""; MY.cv=MY.cv||{};
+  return `<section class="card" style="margin-top:14px"><b>🗣 My conversations</b> <span class="mute">${cs.length} saved on this computer</span>`+cs.map(c=>{ const o=MY.cv[c.id], n=c.turns.filter(t=>t.role==="user").length;
+   return `<div class="card" style="margin-top:8px;background:var(--panel2)"><div class="row"><span class="tag" style="color:var(--${c.score==null?"mute":c.score>=7?"ok":"warn"})">${c.score==null?(c.done?"done":"unfinished"):c.score+"/10"}</span><a href="#" class="grow" onclick="MY.cv['${c.id}']=!MY.cv['${c.id}'];mine();return false"><b>${esc(c.q)}</b></a><span class="mute">${new Date(c.t).toLocaleString()} · ${n} answer${n===1?"":"s"}</span></div>`+
+    (o?`${ttsBar(convText(c))}`+c.turns.map(t=>`<div class="turn" style="margin:6px 0;padding:8px 12px;border-radius:10px;border:1px solid var(--line);${t.role==="user"?"background:var(--sel);margin-left:8%":""}"><b>${t.role==="user"?"You":"Claude"}</b><p style="margin:.3em 0;white-space:pre-wrap">${esc(t.content)}</p></div>`).join("")+(c.verdict?`<div class="card ans"><b>Verdict</b>${md(c.verdict)}</div>`:"")+`<div class="actions"><button class="btn ghost" onclick="qaOpen('${c.qid}')">Practise this question again</button><button class="btn ghost" onclick="convDelete('${c.id}')">Delete</button></div>`:"")+`</div>`; }).join("")+`</section>`; }
+function convDelete(id){ const st=store.get(); st.convs=(st.convs||[]).filter(c=>c.id!==id); store.set(st); mine(); toast("Conversation deleted"); }
 function hlSection(){ const hl=store.get().hl||{}, ids=Object.keys(hl).filter(id=>QA.some(q=>q.id===id)); if(!ids.length) return "";
   const total=ids.reduce((a,id)=>a+hl[id].length,0);
   return `<section class="card" style="margin-top:14px"><b>🖍 My highlights</b> <span class="mute">${total} in ${ids.length} question${ids.length===1?"":"s"}</span>`+
@@ -570,23 +610,377 @@ function hlSection(){ const hl=store.get().hl||{}, ids=Object.keys(hl).filter(id
      hl[id].map((h,i)=>`<div class="row" style="margin-top:6px"><span style="width:12px;height:12px;border-radius:50%;background:${HLCOL[h.c||0]};flex:none"></span><span class="grow">${esc(h.t)}</span><button class="btn ghost" style="padding:2px 8px" onclick="hlDelete('${id}',${i})" aria-label="Remove highlight">✕</button></div>`).join("")+`</div>`; }).join("")+`</section>`; }
 function minePractice(k){ const m=qaStats().m, items=QA.filter(x=>x.topic===k); const log=store.get().log||{};
   items.sort((a,b)=>((log[a.id]?log[a.id].s:-1)??-1)-((log[b.id]?log[b.id].s:-1)??-1)); startQAList(items,0); }
-async function mineReview(){ const d=mineData(); if(!d.rows.length) return; MY.busy=true; MY.err=""; mine();
+async function mineReview(){ let ttsNew=""; const d=mineData(); if(!d.rows.length) return; MY.busy=true; MY.err=""; mine();
   const items=d.rows.sort((a,b)=>b.l.t-a.l.t).slice(0,40).map(r=>({topic:TOPICS[r.x.topic],level:r.x.level,question:r.x.question,answer:(r.l.a||"").slice(0,700),score:r.l.s,feedback:(r.l.f||"").slice(0,300)}));
   const topics=Object.entries(d.by).map(([k,t])=>({topic:TOPICS[k],graded:t.n,avg:t.sc?+(t.sum/t.sc).toFixed(1):null,nailed:t.ok||0,attempted:t.r||0}));
-  try{ const text=await askAI("review",{items,topics,avg:d.avg,total:QA.length,nailed:qaStats().done,revisit:qaStats().rev}); const st=store.get(); st.review={text,t:Date.now()}; store.set(st); }
-  catch(e){ MY.err=e.message; } MY.busy=false; if(!Q&&!S) mine(); }
+  try{ const text=await askAI("review",{items,topics,avg:d.avg,total:QA.length,nailed:qaStats().done,revisit:qaStats().rev}); const st=store.get(); st.review={text,t:Date.now()}; store.set(st); ttsNew=text; }
+  catch(e){ MY.err=e.message; } MY.busy=false; if(!Q&&!S){ mine(); ttsAutoPlay(ttsNew); } }
+
+/* ---------- Coding challenges: editor + Run ---------- */
+const CODE={}, RUNS={}, RUNP={};
+function secs(a){ const o={}; let k="", buf=[]; a.split("\n").forEach(l=>{ const m=/^## (.*)/.exec(l); if(m){ if(k) o[k]=buf.join("\n").trim(); k=m[1].trim(); buf=[]; } else buf.push(l); }); if(k) o[k]=buf.join("\n").trim(); return o; }
+function blocks(t,lang){ return [...(t||"").matchAll(/```(\w*)\n([\s\S]*?)```/g)].filter(m=>!lang||m[1]===lang).map(m=>m[2].replace(/\n$/,"")); }
+const CH={};
+function chal(x){ if(CH[x.id]) return CH[x.id]; const S=secs(x.answer), lang=x.run;
+  const setup=lang==="sql"?blocks(S["Sample data"],"sql").join("\n"):"";
+  const exp=(blocks(S["Output"]||S["Result"])[0]||"").trim();
+  let starter;
+  if(lang==="sql") starter="-- The sample data is already loaded (see above).\n-- Tip: SELECT * FROM employees;  lets you explore a table.\n\nSELECT ";
+  else{ const sol=blocks(S["Solution"],"java").pop()||""; const mi=sol.indexOf("public static void main"); let calls="";
+    if(mi>=0){ const body=sol.slice(sol.indexOf("{",mi)+1); const ln=body.split("\n"); const end=ln.findIndex(l=>/^    \}/.test(l)); calls=ln.slice(0,end<0?ln.length:end).map(l=>l.trim()?("        // "+l.trim()):"").filter(Boolean).join("\n"); }
+    starter="public class Main {\n\n    // TODO: write your solution here\n\n    public static void main(String[] args) {\n        // Reference calls (rename to match your method, then uncomment):\n"+calls+"\n    }\n}\n"; }
+  const solution=lang==="sql"?blocks(S["Solution"],"sql").join("\n\n"):(blocks(S["Solution"],"java").pop()||"");
+  return CH[x.id]={problem:S["Problem"]||"",setup,exp,starter,solution,lang}; }
+function ansText(x){ if(!x.run) return x.answer; const S=secs(x.answer); let out=[]; x.answer.split("\n").forEach(l=>out.push(l));
+  let skip=false, res=[]; x.answer.split("\n").forEach(l=>{ const m=/^## (.*)/.exec(l); if(m) skip=(m[1].trim()==="Problem"||m[1].trim()==="Sample data"); if(!skip) res.push(l); }); return res.join("\n"); }
+const JKW="abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try var void volatile while record sealed permits yield null true false";
+const SKW="select from where group by having order limit offset join inner left right full outer cross on as and or not in is null like between exists case when then else end union all distinct insert into values update set delete create table index view drop alter primary key foreign references with recursive over partition rows range unbounded preceding following current row asc desc integer int text real numeric varchar default check unique";
+function hlCode(src,lang){ const kw=new RegExp("^(?:"+(lang==="sql"?SKW:JKW).split(" ").join("|")+")$",lang==="sql"?"i":"");
+  const re=lang==="sql"?/(--.*|\/\*[\s\S]*?\*\/)|('(?:''|[^'])*')|(\b\d+(?:\.\d+)?\b)|(\b[A-Za-z_]\w*\b)/g:/(\/\/.*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])')|(\b\d[\d_]*(?:\.\d+)?[LlFfDd]?\b)|(@?\b[A-Za-z_]\w*\b)/g;
+  let o="", last=0, m; while((m=re.exec(src))){ o+=escRaw(src.slice(last,m.index)); const t=escRaw(m[0]);
+    o+= m[1]?`<span class="tk-c">${t}</span>`: m[2]?`<span class="tk-s">${t}</span>`: m[3]?`<span class="tk-n">${t}</span>`: kw.test(m[0])?`<span class="tk-k">${t}</span>`: (lang!=="sql"&&/^[A-Z]/.test(m[0])||/^@/.test(m[0]))?`<span class="tk-t">${t}</span>`:t; last=re.lastIndex; }
+  return o+escRaw(src.slice(last)); }
+function edSync(){ const ta=$("#ed"); if(!ta) return; const x=Q.items[Q.i], v=ta.value; $("#edhl").innerHTML=hlCode(v,x.run)+"\n ";
+  const n=v.split("\n").length; $("#gut").textContent=Array.from({length:n},(_,i)=>i+1).join("\n")+"\n "; edScroll(); edCursor(); }
+function edScroll(){ const ta=$("#ed"); if(!ta) return; $("#edhl").scrollTop=ta.scrollTop; $("#edhl").scrollLeft=ta.scrollLeft; $("#gut").scrollTop=ta.scrollTop; edCursor(true); }
+function edCursor(scrollOnly){ const ta=$("#ed"); if(!ta) return; const v=ta.value, a=ta.selectionStart, lh=parseFloat(getComputedStyle(ta).lineHeight)||20;
+  const before=v.slice(0,a), ln=before.split("\n").length, col=a-before.lastIndexOf("\n"), sel=ta.selectionEnd-a;
+  const el=$("#edline"); if(el){ el.style.display=document.activeElement===ta?"block":"none"; el.style.height=lh+"px"; el.style.top=(10+(ln-1)*lh-ta.scrollTop)+"px"; }
+  if(scrollOnly) return;
+  const st=$("#edpos"); if(st) st.textContent=`Ln ${ln}, Col ${col}${sel?` (${sel} selected)`:""} · ${v.split("\n").length} lines`;
+  const rb=$("#runbtn"), x=Q.items[Q.i]; if(rb&&x.run==="sql"&&!(RUNS[x.id]||{}).busy) rb.textContent=sel>0?"▶ Run selection":"▶ Run"; }
+document.addEventListener("selectionchange",()=>{ if(Q&&document.activeElement&&document.activeElement.id==="ed") edCursor(); });
+let edTimer=null;
+function edInput(){ const x=Q.items[Q.i], v=$("#ed").value; CODE[x.id]=v; edSync(); clearTimeout(edTimer); edTimer=setTimeout(()=>{ const st=store.get(); st.code=st.code||{}; st.code[x.id]=v.slice(0,30000); const ids=Object.keys(st.code); if(ids.length>80) delete st.code[ids[0]]; store.set(st); },600); }
+/* edits go through execCommand so the browser keeps its undo/redo history */
+function edIns(ta,text){ ta.focus(); let ok=false; try{ ok=document.execCommand("insertText",false,text); }catch{} if(!ok){ ta.setRangeText(text,ta.selectionStart,ta.selectionEnd,"end"); edInput(); } }
+function edRepl(ta,a,b,text){ ta.setSelectionRange(a,b); edIns(ta,text); }
+function edLines(ta){ const v=ta.value, a=ta.selectionStart, b=ta.selectionEnd; const ls=v.lastIndexOf("\n",a-1)+1; let end=(b>a&&v[b-1]==="\n")?b-1:b; let le=v.indexOf("\n",end); if(le<0) le=v.length; return [ls,le]; }
+const PAIRS={"(":")","[":"]","{":"}",'"':'"',"'":"'","`":"`"};
+function edKey(e){ if(e.isComposing) return; const ta=e.target, v=ta.value, a=ta.selectionStart, b=ta.selectionEnd, mod=e.ctrlKey||e.metaKey, lang=Q.items[Q.i].run, k=e.key;
+  if(mod&&k==="Enter"){ e.preventDefault(); codeRun(); return; }
+  if(k==="Escape"){ ta.blur(); toast("Editor released: Tab now moves focus"); return; }
+  if(mod&&k==="/"){ e.preventDefault(); const [ls,le]=edLines(ta), c=lang==="sql"?"--":"//", lines=v.slice(ls,le).split("\n"), all=lines.every(l=>!l.trim()||l.trimStart().startsWith(c));
+    const out=lines.map(l=>!l.trim()?l:all?l.replace(c==="--"?/^(\s*)-- ?/:/^(\s*)\/\/ ?/,"$1"):l.replace(/^(\s*)/,"$1"+c+" ")).join("\n"); edRepl(ta,ls,le,out); ta.setSelectionRange(ls,ls+out.length); return; }
+  if(k==="Tab"){ e.preventDefault();
+    if(e.shiftKey||v.slice(a,b).includes("\n")){ const [ls,le]=edLines(ta), lines=v.slice(ls,le).split("\n");
+      const out=lines.map(l=>e.shiftKey?l.replace(/^( {1,4}|\t)/,""):(l.trim()?"    "+l:l)).join("\n"); edRepl(ta,ls,le,out); ta.setSelectionRange(ls,ls+out.length); }
+    else edIns(ta,"    "); return; }
+  if(e.altKey&&!mod&&(k==="ArrowUp"||k==="ArrowDown")){ e.preventDefault(); const [ls,le]=edLines(ta), block=v.slice(ls,le);
+    if(e.shiftKey){ if(k==="ArrowDown"){ edRepl(ta,le,le,"\n"+block); ta.setSelectionRange(le+1,le+1+block.length); } else { edRepl(ta,ls,ls,block+"\n"); ta.setSelectionRange(ls,ls+block.length); } return; }
+    if(k==="ArrowDown"){ if(le>=v.length) return; let ne=v.indexOf("\n",le+1); if(ne<0) ne=v.length; const nx=v.slice(le+1,ne); edRepl(ta,ls,ne,nx+"\n"+block); const s0=ls+nx.length+1; ta.setSelectionRange(s0,s0+block.length); }
+    else { if(ls===0) return; const ps=v.lastIndexOf("\n",ls-2)+1, pv=v.slice(ps,ls-1); edRepl(ta,ps,le,block+"\n"+pv); ta.setSelectionRange(ps,ps+block.length); } return; }
+  if(k==="Enter"&&!e.shiftKey){ e.preventDefault(); const ls=v.lastIndexOf("\n",a-1)+1, line=v.slice(ls,a); let ind=(/^\s*/.exec(line)||[""])[0]; const prev=v[a-1], next=v[b];
+    if((prev==="{"||prev==="("||prev==="[")&&next===PAIRS[prev]){ edRepl(ta,a,b,"\n"+ind+"    \n"+ind); const p=a+1+ind.length+4; ta.setSelectionRange(p,p); }
+    else { if(/[{(\[]\s*$/.test(line)) ind+="    "; edRepl(ta,a,b,"\n"+ind); } return; }
+  if(k==="Backspace"&&a===b&&a>0){ const prev=v[a-1], next=v[a];
+    if(PAIRS[prev]&&PAIRS[prev]===next){ e.preventDefault(); edRepl(ta,a-1,a+1,""); return; }
+    const ls=v.lastIndexOf("\n",a-1)+1, before=v.slice(ls,a); if(before.length>=4&&/^ +$/.test(before)&&before.length%4===0){ e.preventDefault(); edRepl(ta,a-4,a,""); return; } }
+  if(k==="Home"&&!mod&&!e.shiftKey){ const ls=v.lastIndexOf("\n",a-1)+1, fs=ls+(/^[ \t]*/.exec(v.slice(ls))[0].length); const t=(a===fs||a>fs)&&a!==fs?fs:ls; e.preventDefault(); ta.setSelectionRange(t,t); return; }
+  if(!mod&&!e.altKey&&k.length===1){ const nx=v[b];
+    if((k===")"||k==="]"||k==="}"||k==='"'||k==="'"||k==="`")&&a===b&&nx===k){ e.preventDefault(); ta.setSelectionRange(a+1,a+1); return; }
+    if(PAIRS[k]){ if(a!==b){ e.preventDefault(); edRepl(ta,a,b,k+v.slice(a,b)+PAIRS[k]); ta.setSelectionRange(a+1,b+1); return; }
+      const quote=k==='"'||k==="'"||k==="`"; if(quote&&(/\w/.test(v[a-1]||"")||/\w/.test(nx||""))) return; if(!quote&&/\w/.test(nx||"")) return;
+      e.preventDefault(); edIns(ta,k+PAIRS[k]); ta.setSelectionRange(a+1,a+1); } } }
+function edFont(d){ const st=store.get(); let f=Math.max(11,Math.min(22,(st.fs||13)+d)); st.fs=f; store.set(st); const ide=$(".ide"); if(ide) ide.style.setProperty("--efs",f+"px"); edSync(); }
+function edCopy(){ copyText(codeVal()).then(()=>toast("Code copied"),()=>toast("Copy blocked")); }
+function edClear(){ if(!okay("Clear the editor?")) return; codeSet(""); }
+function chalHtml(x){ const c=chal(x), lang=x.run, M_=/Mac|iPhone/.test(navigator.platform)?"⌘":"Ctrl"; const code=CODE[x.id]!==undefined?CODE[x.id]:((store.get().code||{})[x.id]??c.starter);
+  return `<section class="card" style="margin-top:14px"><div class="row"><b class="grow">🧩 Challenge</b><span class="tag">${lang==="sql"?"SQL · SQLite":"Java"}</span></div>${c.problem?`<div class="ans">${md(c.problem)}</div>`:""}
+   ${lang==="sql"&&c.setup?`<details open style="margin-top:8px"><summary class="mute" style="cursor:pointer">Sample data (loaded automatically before your query runs)</summary><div class="ans">${md("```sql\n"+c.setup+"\n```")}</div></details>`:""}
+   <div class="ide" style="--efs:${store.get().fs||13}px"><div class="row" style="margin-bottom:6px"><b class="grow">✍️ Your ${lang==="sql"?"query":"solution"}</b><span class="mute" title="Tab indent · Shift+Tab outdent · ${M_}/ comment · Alt+↑↓ move line · Shift+Alt+↑↓ copy line · Esc leaves the editor">${M_}+Enter runs · hover for shortcuts</span></div>
+    <div class="edwrap"><div class="gut" id="gut"></div><div class="edscroll"><div class="edline" id="edline"></div><pre id="edhl" aria-hidden="true"></pre><textarea id="ed" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Code editor" oninput="edInput()" onkeydown="edKey(event)" onscroll="edScroll()" onfocus="edCursor()" onblur="edCursor()" onclick="edCursor()" onkeyup="edCursor()">${raw(code)}</textarea></div></div>
+    <div class="edstat"><span id="edpos"></span><span class="grow"></span><button class="btn ghost" onclick="edFont(-1)" title="Smaller text" aria-label="Smaller text">A−</button><button class="btn ghost" onclick="edFont(1)" title="Larger text" aria-label="Larger text">A+</button><button class="btn ghost" onclick="edCopy()">Copy</button><button class="btn ghost" onclick="edClear()">Clear</button><span>4 spaces · ${lang==="sql"?"SQL":"Java"}</span></div>
+    <div class="actions"><button class="btn blue" id="runbtn" onclick="codeRun()" ${VSCODE?"":"disabled"}>▶ Run</button><button class="btn ghost" onclick="codeReset()">↺ Reset</button>${Q.step>=2?`<button class="btn ghost" onclick="codeSolution()">📋 Insert reference solution</button>`:""}<button class="btn ghost" onclick="codeOnline()">⤴ Open online editor</button>${VSCODE?"":`<span class="mute">Running needs the VS Code extension.</span>`}</div>
+    <div id="runout"></div></div></section>`; }
+function codeVal(){ return ($("#ed")||{}).value||""; }
+function codeSet(v){ const ta=$("#ed"); if(!ta) return; ta.value=v; edInput(); ta.focus(); }
+function codeReset(){ const x=Q.items[Q.i]; if(!okay("Reset the editor to the starter code?")) return; delete CODE[x.id]; const st=store.get(); if(st.code) delete st.code[x.id]; store.set(st); codeSet(chal(x).starter); }
+function codeSolution(){ const x=Q.items[Q.i]; if(!okay("Replace the editor with the reference solution?")) return; codeSet(chal(x).solution+"\n"); }
+function codeOnline(){ const x=Q.items[Q.i], lang=x.run; copyText(codeVal()).then(()=>toast("Code copied. Paste it into the editor."),()=>{}); openExternal(lang==="sql"?"https://sqliteonline.com/":"https://onecompiler.com/java"); }
+function norm(t){ return String(t||"").split("\n").filter(l=>!/^[-+| ]+$/.test(l)).map(l=>l.replace(/\|/g," ").replace(/\s+/g," ").trim()).filter(Boolean).join("\n"); }
+function runOutHtml(x){ const r=RUNS[x.id]; if(!r) return ""; if(r.busy) return `<div class="runout"><div class="rh"><b>Running…</b></div></div>`;
+  const c=chal(x), match=r.ok&&c.exp&&norm(r.out)===norm(c.exp);
+  const verdict=r.ok?(c.exp?(match?`<span class="tag" style="color:var(--ok)">✅ Matches the expected output</span>`:`<span class="tag" style="color:var(--warn)">Not the expected output yet</span>`):""):`<span class="tag" style="color:var(--bad)">❌ ${r.note?esc(r.note):"Failed"}</span>`;
+  return `<div class="runout"><div class="rh"><b>Output</b>${verdict}<span class="mute">${r.ms!=null?(r.ms/1000).toFixed(2)+" s":""}${r.label?" · "+esc(r.label):""}</span></div>
+   ${r.out?`<pre>${raw(r.out)}</pre>`:""}${r.ok&&!r.out?`<pre class="mute">(no output)</pre>`:""}${r.ok&&r.note?`<div class="mute" style="padding:8px 12px">${esc(r.note)}</div>`:""}
+   ${r.ok&&c.exp&&!match&&Q.step>=2?`<div style="padding:0 12px 10px"><span class="mute">Expected output</span><pre style="padding:6px 0">${raw(c.exp)}</pre></div>`:""}</div>`; }
+function runOutShow(){ const b=$("#runout"); if(b){ b.innerHTML=runOutHtml(Q.items[Q.i]); const rb=$("#runbtn"); if(rb) rb.disabled=!VSCODE||!!(RUNS[Q.items[Q.i].id]||{}).busy; } }
+function codeRun(){ if(!VSCODE){ toast("Running needs the VS Code extension."); return; } const x=Q.items[Q.i], c=chal(x), ta=$("#ed"); let code=codeVal(); if(x.run==="sql"&&ta&&ta.selectionEnd>ta.selectionStart) code=code.slice(ta.selectionStart,ta.selectionEnd); if(!code.trim()){ toast("The editor is empty."); return; }
+  if((RUNS[x.id]||{}).busy) return; const id="r"+Date.now(); RUNP[id]=x.id; RUNS[x.id]={busy:true}; runOutShow();
+  VSCODE.postMessage({type:"run",id,lang:x.run,code,setup:c.setup}); }
+window.addEventListener("message",e=>{ const m=e.data||{}; if(m.type!=="runResult"||!RUNP[m.id]) return; const qid=RUNP[m.id]; delete RUNP[m.id];
+  RUNS[qid]={ok:!!m.ok,out:m.out||"",note:m.note||"",ms:m.ms,label:m.label}; if(Q&&Q.items[Q.i]&&Q.items[Q.i].id===qid){ runOutShow(); if(RUNS[qid].ok&&chal(Q.items[Q.i]).exp&&norm(RUNS[qid].out)===norm(chal(Q.items[Q.i]).exp)) toast("Output matches ✅"); } });
 
 /* ---------- Voice answers (speech to text) ---------- */
 let REC=null;
 function stopRec(){ if(REC){ try{ REC.abort(); }catch{} REC=null; } }
 function micUI(on,msg){ const b=$("#micbtn"); if(b) b.textContent=on?"⏹ Stop listening":"🎤 Speak your answer"; const m=$("#vmsg"); if(m) m.textContent=msg||""; }
+/* ---------- Read aloud (text to speech) ---------- */
+const TTS={map:{},cur:null};
+function ttsId(t){ let h=0; for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0; return "t"+(h>>>0).toString(36); }
+function plainSpeech(md){ return String(md||"").replace(/```[\s\S]*?```/g," (code example skipped) ").replace(/`([^`]*)`/g,"$1").replace(/\[([^\]]+)\]\([^)]*\)/g,"$1").replace(/^\s{0,3}#{1,6}\s*(.+)$/gm,"$1.").replace(/^\s*>\s?/gm,"").replace(/^\s*[-*+]\s+/gm,"").replace(/^\s*\d+[.)]\s+/gm,"").replace(/\|/g,", ").replace(/(\d+(?:\.\d+)?)\s*\/\s*10\b/g,"$1 out of 10").replace(/[*_~]{1,3}/g,"").replace(/\n{2,}/g,".\n").trim().slice(0,8000); }
+function ttsBar(text){ if(!text) return ""; const id=ttsId(text); TTS.map[id]=text; const on=TTS.cur===id;
+  return `<div class="ttsbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:2px 0 6px"><button class="btn ghost" data-tts="${id}" onclick="ttsToggle('${id}')" aria-pressed="${on}">${on?"⏹ Stop reading":"🔊 Listen"}</button><select aria-label="Voice" onchange="ttsGender(this.value)" style="background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px"><option value="female" ${store.get().voiceGender!=="male"?"selected":""}>Female voice</option><option value="male" ${store.get().voiceGender==="male"?"selected":""}>Male voice</option></select><label class="mute" style="font-size:.85em"><input type="checkbox" ${store.get().autoSpeak?"checked":""} onchange="ttsAuto(this.checked)"> Read new reviews aloud automatically</label></div>`; }
+function ttsGender(v){ const st=store.get(); st.voiceGender=v==="male"?"male":"female"; store.set(st); document.querySelectorAll(".ttsbar select").forEach(x=>x.value=st.voiceGender); if(TTS.cur) ttsPlay(TTS.cur); }
+function ttsAuto(v){ const st=store.get(); st.autoSpeak=!!v; store.set(st); }
+function ttsUI(){ document.querySelectorAll("[data-tts]").forEach(b=>{ const on=b.dataset.tts===TTS.cur; b.textContent=on?"⏹ Stop reading":"🔊 Listen"; b.setAttribute("aria-pressed",on); }); }
+function ttsStop(){ const was=TTS.cur; TTS.cur=null; if(VSCODE) VSCODE.postMessage({type:"ttsStop"}); try{ speechSynthesis.cancel(); }catch{} if(was) ttsUI(); }
+function ttsBrowser(id){ try{ const u=new SpeechSynthesisUtterance(plainSpeech(TTS.map[id])); const vs=speechSynthesis.getVoices(); const fem=store.get().voiceGender==="male"?/rishi|aman|ravi|daniel|alex|male|guy|david|mark|ryan/i:/tara|veena|isha|heera|samantha|karen|moira|female|zira|aria|jenny/i; const pv=vs.find(v=>/en[-_]IN/i.test(v.lang)&&fem.test(v.name))||vs.find(v=>fem.test(v.name)&&/^en/i.test(v.lang))||vs.find(v=>/en[-_]IN/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang)&&v.default); if(pv){ u.voice=pv; u.lang=pv.lang; } u.rate=.8; u.onend=u.onerror=()=>{ if(TTS.cur===id){ TTS.cur=null; ttsUI(); } convAfterSpeech(id); }; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch{ TTS.cur=null; ttsUI(); toast("Speech is not available here."); } }
+function ttsPlay(id){ if(!TTS.map[id]) return; ttsStop(); TTS.cur=id; ttsUI(); if(VSCODE) VSCODE.postMessage({type:"tts",id,text:TTS.map[id],gender:store.get().voiceGender==="male"?"male":"female"}); else ttsBrowser(id); }
+function ttsToggle(id){ if(TTS.cur===id) ttsStop(); else ttsPlay(id); }
+function ttsAutoPlay(text){ if(!text||!store.get().autoSpeak) return; setTimeout(()=>{ const id=ttsId(text); TTS.map[id]=text; ttsPlay(id); },60); }
+window.addEventListener("message",e=>{ const m=e.data||{};
+  if(m.type==="ttsVoice"){ toast("Reading with "+m.voice); }
+  else if(m.type==="ttsDone"){ if(TTS.cur===m.id){ TTS.cur=null; ttsUI(); } convAfterSpeech(m.id); }
+  else if(m.type==="ttsFallback"){ if(TTS.cur===m.id) ttsBrowser(m.id); } });
+/* ---------- Top navigation ---------- */
+let SCREEN="home";
+const NAV_ITEMS=[["home","🏠","Home",()=>home()],["study","📚","Study guides",()=>studyHome()],["practice","💬","Practice",()=>qaContinue()],["progress","📊","Progress",()=>progressScreen()],["gaps","🎯","Gaps",()=>gapScreen()],["answers","📈","My answers",()=>mine()],["job","🧭","Job prep",()=>jobPrep()],["browse","🔎","Browse",()=>browse()]];
+function navGo(id){ const it=NAV_ITEMS.find(x=>x[0]===id); if(!it) return; if(S&&S.live&&!okay("Leave this session? Answers already checked are saved.")) return; if(S){ clearInterval(S.t); S=null; } Q=null; it[3](); }
+function navUI(){ const bk=$("#navback"), fw=$("#navfwd"); if(bk) bk.disabled=HI<=0; if(fw) fw.disabled=HI>=HIST.length-1; const n=$("#nav"); if(!n) return; const og=(typeof openGaps==="function")?openGaps().length:0;
+  n.innerHTML=NAV_ITEMS.map(([id,ic,l])=>`<button class="${SCREEN===id?"on":""}" ${SCREEN===id?'aria-current="page"':""} onclick="navGo('${id}')">${ic} ${l}${id==="gaps"&&og?`<span class="cnt">${og}</span>`:""}</button>`).join(""); }
+/* Back and forward history: every screen visit is remembered and can be replayed */
+const HIST=[]; let HI=-1, NAVING=false;
+function navKey(fn,args){ if(fn==="qaRender") return Q?"qa:"+Q.items[Q.i].id:null; if(fn==="studyTopic") return "study:"+args[0];
+  return ({home:"home",studyHome:"studyhome",progressScreen:"progress",gapScreen:"gaps",gapRender:"gaps",mine:"answers",jobPrep:"job",jobRender:"job",mockRender:"mock",browse:"browse"})[fn]||null; }
+function navPush(fn,args){ const key=navKey(fn,args); if(!key) return;
+  const e={key,fn:fn==="gapRender"?"gapScreen":fn==="jobPrep"?"jobRender":fn,args,q:fn==="qaRender"?{items:Q.items,i:Q.i,step:Q.step,kind:Q.kind,notes:Q.notes}:null};
+  if(HIST[HI]&&HIST[HI].key===key){ HIST[HI]=e; return; }
+  HIST.length=HI+1; HIST.push(e); if(HIST.length>60) HIST.shift(); HI=HIST.length-1; }
+function navReplay(e){ if(S&&S.live&&!okay("Leave this session? Answers already checked are saved.")) return false; if(S){ clearInterval(S.t); S=null; } NAVING=true;
+  try{ Q=null; if(e.fn==="qaRender"){ Q={...e.q}; qaRender(true); }
+    else if(e.fn==="jobRender"){ if(window.J&&J.res) jobRender(); else jobPrep(); }
+    else if(e.fn==="mockRender"){ if(window.M&&M.msgs) mockRender(); else home(); }
+    else window[e.fn].apply(null,e.args||[]); }
+  finally{ NAVING=false; } navUI(); return true; }
+function navBack(){ if(HI<=0) return; const old=HI; HI--; if(!navReplay(HIST[HI])) HI=old; navUI(); }
+function navForward(){ if(HI>=HIST.length-1) return; const old=HI; HI++; if(!navReplay(HIST[HI])) HI=old; navUI(); }
+document.addEventListener("keydown",e=>{ if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key==="ArrowLeft"){ e.preventDefault(); navBack(); } else if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key==="ArrowRight"){ e.preventDefault(); navForward(); } });
+document.addEventListener("mouseup",e=>{ if(e.button===3){ e.preventDefault(); navBack(); } else if(e.button===4){ e.preventDefault(); navForward(); } });
+(function(){ const map={home:"home",studyHome:"study",studyTopic:"study",qaRender:"practice",render:"practice",progressScreen:"progress",gapScreen:"gaps",gapRender:"gaps",mine:"answers",jobPrep:"job",jobRender:"job",mockRender:"job",browse:"browse"};
+  Object.entries(map).forEach(([fn,scr])=>{ const orig=window[fn]; if(typeof orig!=="function") return; window[fn]=function(){ SCREEN=scr; const args=[].slice.call(arguments); const r=orig.apply(this,arguments); if(!NAVING) navPush(fn,args); navUI(); return r; }; }); })();
+/* ---------- Study guides: learn the topic before the interview questions ---------- */
+const TOPIC_INTRO={
+ "01":["How Java itself works: types, objects, strings, exceptions, equality and the language rules interviewers love to probe.","Primitives and wrappers, then String and immutability, equals and hashCode, exceptions, inheritance and interfaces.","Precise answers: you know why, not just what (for example why String is immutable)."],
+ "02":["The collections framework and generics: which structure to use, how each works inside and what it costs.","List, Set, Map basics, then HashMap internals, ordering and sorting, then generics and wildcards.","Big-O reasoning, HashMap internals, fail-fast iterators and picking the right collection."],
+ "03":["Running work in parallel safely: threads, locks, memory visibility, executors and the traps that cause races and deadlocks.","Thread basics, synchronized and volatile, the Java memory model, locks, executors and CompletableFuture.","Visibility versus atomicity, deadlock causes, thread pools and safe sharing."],
+ "04":["What happens under the hood: memory areas, garbage collection, class loading and tuning.","Heap and stack, object lifecycle, GC algorithms, then class loading and common memory leaks.","Diagnosing OutOfMemoryError and GC pauses with a calm method."],
+ "05":["Modern Java from 8 to 21: lambdas, streams, Optional, records, sealed types, virtual threads and pattern matching.","Lambdas and streams first, then Optional and records, then the newest features.","Writing idiomatic modern code and knowing what each feature is for."],
+ "06":["How Spring wires an application: inversion of control, beans, scopes, configuration and AOP.","IoC and dependency injection, bean lifecycle and scopes, configuration, then AOP and proxies.","Understanding proxies, transactions-by-proxy and why injection beats new."],
+ "07":["Spring Boot on top of Spring: auto-configuration, starters, properties, profiles and Actuator.","Starters and auto-configuration, properties and profiles, then Actuator and testing slices.","How auto-configuration decides, and how you override it."],
+ "08":["Persisting data with Spring Data and JPA/Hibernate: entities, relations, queries, transactions and performance.","Entities and mapping, repositories, transactions, then lazy loading, N+1 and locking.","N+1, lazy loading, transaction boundaries and when to use SQL."],
+ "09":["Building and protecting REST APIs: HTTP semantics, validation and Spring Security with JWT and OAuth2.","REST rules, validation and errors, then authentication versus authorisation, then JWT and OAuth2.","Secure by default: CSRF, CORS, password storage and least privilege."],
+ "10":["Distributed services: boundaries, communication, resilience and messaging.","Why microservices, sync versus async, then resilience patterns, sagas and event-driven design.","Trade-offs: consistency, retries, idempotency and failure handling."],
+ "11":["Relational databases and SQL: queries, joins, indexes, transactions and design.","SELECT, JOIN and aggregates, then indexes and plans, then transactions and isolation, then normalisation.","Reading an execution plan, index design and ACID with isolation levels."],
+ "12":["NoSQL and caching: when to leave the relational model and how to cache without bugs.","Data models and CAP, Redis and caching patterns, then eviction and invalidation.","Choosing a store from access patterns and handling cache invalidation."],
+ "13":["Designing systems at scale: requirements, components, data and trade-offs.","Requirements and estimates, building blocks (load balancers, caches, queues), then data partitioning and consistency.","A structured approach and explicit trade-offs, not a memorised diagram."],
+ "14":["Reusable design: SOLID principles and the classic patterns.","SOLID first, then creational, structural and behavioural patterns.","Explaining the problem a pattern solves and when not to use it."],
+ "15":["Core data structures and algorithms: complexity, arrays, hashing, trees, graphs and sorting.","Big-O, arrays and hashing, then trees and graphs, then recursion and dynamic programming.","Choosing a structure, stating complexity and walking through an example."],
+ "16":["Testing: unit, integration and end-to-end tests, mocks and test design.","Unit testing and mocks, then Spring test slices and Testcontainers, then test strategy.","Fast reliable tests and knowing what not to mock."],
+ "17":["Shipping software: Git, CI/CD, containers, cloud and observability.","Git workflows, CI/CD, Docker and Kubernetes basics, then cloud and monitoring.","Safe deployments, rollback and debugging in production."],
+ "18":["How the network and the OS work: HTTP, TCP, DNS, TLS, processes and memory.","TCP/IP and HTTP, DNS and TLS, then OS processes, threads and I/O.","Tracing what happens when you open a URL."],
+ "19":["Tools and platforms named in job ads: Docker, Kubernetes, Kafka, Redis, CI/CD and more.","Pick the tools listed in your target job and read those answers first.","A working understanding of each tool plus one real example."],
+ "20":["Java coding challenges you can run in the editor.","Read the problem, code it, run it, then compare with the reference solution.","Clean working code, edge cases and complexity."],
+ "21":["SQL coding challenges you can run on a practice database.","Read the schema, write the query, run it, then compare.","Correct joins and aggregates, and handling NULLs and ties."],
+ "22":["AWS for backend engineers: identity, compute, data, messaging, networking, resilience and cost.","IAM and networking first, then compute and storage, then messaging, resilience and cost.","Choosing a service for a requirement and explaining the trade-off."],
+ "23":["AI and LLM engineering: how models work, RAG, agents, evaluation, security and running them in production.","How LLMs work, then prompting and RAG, then agents, evaluation and security.","Treating the model as an unreliable component you ground, constrain, test and monitor."]};
+function studySections(k){ const m={}, order=[]; QS.filter(q=>q.topic===k).forEach(q=>{ if(!m[q.sub]){ m[q.sub]=[]; order.push(q.sub); } m[q.sub].push(q); }); return order.map(s=>({sub:s,items:m[s]})); }
+function studyDone(k){ const st=store.get(); st.studied=st.studied||{}; if(st.studied[k]) delete st.studied[k]; else st.studied[k]=Date.now(); store.set(st); studyTopic(k); }
+function studyHome(){ ttsStop(); Q=null; if(S){ clearInterval(S.t); S=null; } chips(); const done=store.get().studied||{}, n=TENT.filter(([k])=>done[k]).length;
+  app.innerHTML=`<div class="single fade"><div class="row"><button class="btn ghost" onclick="home()">← Home</button><h1 style="margin:0">📖 Study guides</h1></div>
+   <section class="card" style="margin-top:14px"><b>Learn first, then practise.</b> <span class="mute">${n} of ${TENT.length} topics studied</span><p class="mute" style="margin:.4em 0 0">Each guide explains the topic section by section, lists the key facts and key answers from the question bank, and can write a Claude explanation for any section. Then start the questions.</p></section>`+
+   TENT.map(([k,t])=>{ const qs=QS.filter(q=>q.topic===k).length, qa=QAN[k]||0, d=done[k], g=(TOPIC_INTRO[k]||[""])[0];
+    return `<div class="card" style="margin-top:8px;background:var(--panel2)"><div class="row"><span style="font-size:1.3rem">${ICON[k]||"•"}</span><b class="grow">${esc(t)}</b>${d?'<span class="tag" style="color:var(--ok)">✓ studied</span>':'<span class="tag">not yet</span>'}<button class="btn ghost" onclick="studyTopic('${k}')">Open guide</button></div><p class="mute" style="margin:.3em 0 0">${esc(g)}</p><span class="mute" style="font-size:.8rem">${qs?qs+" MCQ · ":""}${qa} Q&amp;A</span></div>`; }).join("")+`</div>`; }
+function studyTopic(k){ ttsStop(); Q=null; if(S){ clearInterval(S.t); S=null; } chips(); window.ST=window.ST||{open:{},busy:{},err:{}}; const intro=TOPIC_INTRO[k]||["","",""], t=TOPICS[k], secs_=studySections(k), qa=QA.filter(x=>x.topic===k), done=(store.get().studied||{})[k], guides=store.get().guides||{};
+  const fact=q=>`<li style="margin:.5em 0"><b>${inl(q.question)}</b><br>→ ${q.answer.map(i=>inl(q.options[i])).join("; ")}<br><span class="mute">${inl(q.why||"")}</span></li>`;
+  const guide=(key)=>{ const g=guides[key]; return `${g?`<div class="card ans" style="margin-top:8px;background:var(--panel)">${ttsBar(g.text)}${md(g.text)}</div>`:""}${VSCODE?`<div class="actions"><button class="btn ${g?"ghost":"blue"}" onclick="studyExplain('${k}',${key.split("|")[1]===undefined?"-1":+key.split("|")[1]})" ${ST.busy[key]?"disabled":""}>${ST.busy[key]?"Claude is writing…":g?"↻ Rewrite explanation":"🤖 Explain this section"}</button></div>`:""}${ST.err[key]?`<p style="color:var(--bad)">${esc(ST.err[key])}</p>`:""}`; };
+  const sects=secs_.map((s,i)=>`<details ${ST.open[k+i]?"open":""} ontoggle="ST.open['${k}${i}']=this.open" style="margin-top:8px"><summary><b>${i+1}. ${esc(s.sub)}</b> <span class="mute">${s.items.length} key fact${s.items.length===1?"":"s"}</span></summary><ul style="padding-left:1.1em">${s.items.map(fact).join("")}</ul>${guide(k+"|"+i)}</details>`).join("");
+  const qas=qa.length?`<details ${ST.open[k+"qa"]?"open":""} ontoggle="ST.open['${k}qa']=this.open" style="margin-top:8px"><summary><b>${secs_.length+1}. Key interview answers</b> <span class="mute">${qa.length} answer${qa.length===1?"":"s"} in short form</span></summary>${qa.map(x=>{ const sa=secs(x.answer)["Short answer"]||x.hint; return `<div style="margin:.6em 0"><b>${esc(x.question)}</b><p style="margin:.2em 0">${inl(sa)}</p><a href="#" class="mute" onclick="qaOpen('${x.id}');Q.step=2;qaRender(true);return false">Read the full answer →</a></div>`; }).join("")}${secs_.length?"":guide(k)}</details>`:"";
+  app.innerHTML=`<div class="single fade"><div class="row"><button class="btn ghost" onclick="studyHome()">← All guides</button><h1 style="margin:0">${ICON[k]||""} ${esc(t)}</h1>${done?'<span class="tag" style="color:var(--ok)">✓ studied</span>':""}</div>
+   <section class="card" style="margin-top:14px"><b>What this topic covers</b><p style="margin:.4em 0">${esc(intro[0])}</p><b>Suggested study order</b><p style="margin:.4em 0">${esc(intro[1])}</p><b>What interviewers look for</b><p style="margin:.4em 0">${esc(intro[2])}</p></section>
+   <section class="card" style="margin-top:14px"><b>Study material</b> <span class="mute">open each section, read the facts${VSCODE?", ask Claude to explain it":""}</span>${sects}${qas}</section>
+   <section class="card" style="margin-top:14px"><b>Ready to practise?</b><div class="actions">${qa.length?`<button class="btn" onclick="progressPractice('${k}')">💬 Interview questions (${qa.length})</button>`:""}${secs_.length?`<button class="btn blue" onclick="sel=new Set(['${k}']);start('learn')">📖 MCQ practice (${QS.filter(q=>q.topic===k).length})</button>`:""}<button class="btn ghost" onclick="studyDone('${k}')">${done?"Mark as not studied":"✓ I have studied this topic"}</button></div></section></div>`; }
+async function studyExplain(k,i){ const secs_=studySections(k), key=i<0?k:k+"|"+i; window.ST=window.ST||{open:{},busy:{},err:{}}; ST.busy[key]=true; ST.err[key]=""; studyTopic(k);
+  let facts, section; if(i>=0){ const s=secs_[i]; section=s.sub; facts=s.items.map(q=>({q:q.question,a:q.answer.map(j=>q.options[j]).join("; "),why:q.why})); }
+  else { section="All key interview answers"; facts=QA.filter(x=>x.topic===k).map(x=>({q:x.question,a:(secs(x.answer)["Short answer"]||x.hint).slice(0,240)})); }
+  try{ const text=await askAI("studyGuide",{topic:TOPICS[k],section,facts}); const st=store.get(); st.guides=st.guides||{}; st.guides[key]={text,t:Date.now()}; store.set(st); }
+  catch(e){ ST.err[key]=e.message; } ST.busy[key]=false; const h1=app.querySelector("h1"); if(!Q&&!S&&h1&&h1.textContent.includes(TOPICS[k])&&/Study material/.test(app.textContent)){ ST.open[i<0?k+"qa":k+i]=true; studyTopic(k); } }
+function studyNudge(x){ const d=(store.get().studied||{})[x.topic]; if(d||(store.get().studyHide||{})[x.topic]) return "";
+  return `<div class="card" style="margin:10px 0;background:var(--panel2);border-color:var(--acc2)"><div class="row"><b class="grow">📖 New topic? Read the ${esc(TOPICS[x.topic])} study guide first.</b><button class="btn blue" onclick="studyTopic('${x.topic}')">Open study guide</button><button class="btn ghost" onclick="studySkip('${x.topic}')">Already know it</button></div></div>`; }
+function studySkip(k){ const st=store.get(); st.studyHide=st.studyHide||{}; st.studyHide[k]=1; store.set(st); if(Q) qaRender(true); }
+/* ---------- Overall progress dashboard ---------- */
+const CONF_W=[0,.25,.5,.8,1], CONF_BG=["var(--line)","var(--bad)","var(--warn)","var(--acc2)","var(--ok)"];
+function readiness(){ const cnt=[0,0,0,0,0]; let sum=0; QA.forEach(x=>{ const c=conf(x.id); cnt[c.lvl]++; sum+=CONF_W[c.lvl]; }); return {pct:QA.length?Math.round(100*sum/QA.length):0,cnt}; }
+function progressScreen(){ ttsStop(); Q=null; if(S){ clearInterval(S.t); S=null; } chips();
+  const R=readiness(), att=QA.length-R.cnt[0], gaps=allGaps(), og=gaps.filter(g=>g.status==="open").length, cg=gaps.length-og, hist=store.get().hist||{};
+  const all=[]; Object.entries(hist).forEach(([id,h])=>h.forEach(e=>all.push({id,t:e.t,s:e.s}))); all.sort((a,b)=>a.t-b.t);
+  const sc=all.filter(e=>e.s!=null), last=sc.slice(-10), prev=sc.slice(-20,-10), avg=a=>a.length?a.reduce((x,e)=>x+e.s,0)/a.length:null;
+  const aL=avg(last), aP=avg(prev), trend=aL!=null&&aP!=null?(aL>aP+.4?"📈 improving":aL<aP-.4?"📉 dipping":"➡️ steady"):"";
+  const day=864e5, today=new Date(); today.setHours(0,0,0,0); const days=[]; for(let i=13;i>=0;i--){ const a=today.getTime()-i*day; days.push({a,n:all.filter(e=>e.t>=a&&e.t<a+day).length}); }
+  const mx=Math.max(1,...days.map(d=>d.n)), active=days.filter(d=>d.n).length;
+  const by={}; QA.forEach(x=>{ const c=conf(x.id), t=by[x.topic]=by[x.topic]||{n:0,w:0,att:0,m:0,g:0}; t.n++; t.w+=CONF_W[c.lvl]; if(c.lvl>0) t.att++; if(c.lvl>=4) t.m++; t.g+=c.gaps; });
+  const rows=Object.entries(by).sort((a,b)=>a[1].w/a[1].n-b[1].w/b[1].n), weakest=rows.find(r=>r[1].att<r[1].n||r[1].w/r[1].n<1);
+  const tr=rows.map(([k,t])=>{ const p=Math.round(100*t.w/t.n); return `<tr><td>${ICON[k]||""} ${esc(TOPICS[k]||k)}</td><td>${t.att}/${t.n}</td><td style="min-width:120px"><div class="bar"><i style="width:${p}%"></i></div></td><td><b>${p}%</b></td><td>${t.m}</td><td>${t.g?`<span style="color:var(--warn)">${t.g}</span>`:"0"}</td><td><button class="btn ghost" style="padding:3px 10px" onclick="progressPractice('${k}')">Practise</button></td></tr>`; }).join("");
+  const steps=[]; if(og) steps.push(`Close <b>${og}</b> open gap${og===1?"":"s"} <button class="btn ghost" style="padding:2px 10px" onclick="gapScreen()">Train gaps</button>`);
+  if(weakest) steps.push(`Weakest topic: <b>${esc(TOPICS[weakest[0]]||weakest[0])}</b> (${Math.round(100*weakest[1].w/weakest[1].n)}%) <button class="btn ghost" style="padding:2px 10px" onclick="progressPractice('${weakest[0]}')">Practise it</button>`);
+  if(R.cnt[0]) steps.push(`<b>${R.cnt[0]}</b> question${R.cnt[0]===1?" is":"s are"} still new <button class="btn ghost" style="padding:2px 10px" onclick="qaSmart()">Smart practice</button>`);
+  const bar=R.cnt.map((c,i)=>c?`<i title="${CONF_LABEL[i]}: ${c}" style="display:inline-block;height:100%;width:${100*c/QA.length}%;background:${CONF_BG[i]}"></i>`:"").join("");
+  app.innerHTML=`<div class="single fade"><div class="row"><button class="btn ghost" onclick="home()">← Home</button><h1 style="margin:0">📊 My progress</h1></div>
+   <section class="card" style="margin-top:14px"><div class="row" style="align-items:flex-end"><div><div class="mute">Overall readiness</div><div style="font-size:2.6rem;font-weight:800;line-height:1;color:var(--${R.pct>=70?"ok":R.pct>=40?"warn":"bad"})">${R.pct}%</div></div><div class="grow"></div><div style="text-align:right"><div><b>${att}</b> of ${QA.length} questions attempted</div><div class="mute">${R.cnt[4]} mastered · ${R.cnt[3]} confident · ${trend||"not enough data for a trend"}</div><div class="mute">${TENT.filter(([k])=>(store.get().studied||{})[k]).length} of ${TENT.length} study guides read</div></div></div>
+    <div style="height:14px;border-radius:8px;overflow:hidden;background:var(--line);margin-top:10px;display:flex;white-space:nowrap">${bar}</div>
+    <div class="mute" style="margin-top:6px;display:flex;gap:12px;flex-wrap:wrap">${CONF_LABEL.map((l,i)=>`<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${CONF_BG[i]}"></span> ${l} ${R.cnt[i]}</span>`).join("")}</div>
+    <p class="mute" style="margin:.6em 0 0">Readiness counts each question by confidence: New 0%, Shaky 25%, Building 50%, Confident 80%, Mastered 100%. Mastered needs three attempts, strong recent scores and no open gaps.</p></section>
+   <section class="card" style="margin-top:14px"><b>What to do next</b>${steps.length?`<ul style="margin:.4em 0">${steps.map(z=>`<li style="margin:.4em 0">${z}</li>`).join("")}</ul>`:'<p class="mute">Everything is mastered. Keep reviewing a little every few days.</p>'}</section>
+   <section class="card" style="margin-top:14px"><div class="row"><b>Gaps</b><span class="mute">${og} open · ${cg} closed${gaps.length?` · ${Math.round(100*cg/gaps.length)}% closed`:""}</span></div><div class="bar" style="margin-top:6px"><i style="width:${gaps.length?100*cg/gaps.length:0}%"></i></div></section>
+   <section class="card" style="margin-top:14px"><div class="row"><b>Activity, last 14 days</b><span class="mute">${active} active day${active===1?"":"s"} · ${all.length} graded attempt${all.length===1?"":"s"}${aL!=null?` · recent average ${aL.toFixed(1)}/10`:""}</span></div>
+    <div style="display:flex;align-items:flex-end;gap:4px;height:70px;margin-top:8px">${days.map(d=>`<div title="${new Date(d.a).toLocaleDateString()}: ${d.n}" style="flex:1;background:${d.n?"var(--acc)":"var(--line)"};height:${d.n?Math.max(10,100*d.n/mx):6}%;border-radius:3px"></div>`).join("")}</div></section>
+   <section class="card" style="margin-top:14px"><b>By topic</b> <span class="mute">weakest first</span><div class="ans"><table><tr><th>Topic</th><th>Tried</th><th>Readiness</th><th></th><th>Mastered</th><th>Gaps</th><th></th></tr>${tr}</table></div></section></div>`; }
+function progressPractice(k){ const items=QA.filter(x=>x.topic===k).sort((a,b)=>conf(a.id).lvl-conf(b.id).lvl); startQAList(items,0); }
+/* ---------- Confidence per question, built over repeated practice ---------- */
+const IS_MAC=/Mac/i.test(navigator.platform+navigator.userAgent);
+const CONF_LABEL=["New","Shaky","Building","Confident","Mastered"], CONF_COL=["mute","bad","warn","ok","ok"];
+function conf(qid){ const h=(store.get().hist||{})[qid]||[], sc=h.map(e=>e.s).filter(v=>v!=null), gaps=openGaps().filter(g=>g.qid===qid).length;
+  if(!h.length) return {lvl:0,n:0,gaps,avg:null,last:0,trend:[]};
+  const l3=sc.slice(-3), avg=l3.length?l3.reduce((a,b)=>a+b,0)/l3.length:null; let lvl=1;
+  if(avg!=null&&avg>=5) lvl=2; if(avg!=null&&avg>=7&&sc[sc.length-1]>=7) lvl=3;
+  if(h.length>=3&&sc.length>=2&&sc.slice(-2).every(v=>v>=8)) lvl=4;
+  if(gaps) lvl=Math.min(lvl,2);
+  return {lvl,n:h.length,gaps,avg,last:h[h.length-1].t,trend:sc.slice(-5)}; }
+function confChip(qid){ const c=conf(qid); return `<span class="tag" style="color:var(--${CONF_COL[c.lvl]})" title="${c.n} attempt${c.n===1?"":"s"}${c.gaps?", "+c.gaps+" open gap"+(c.gaps===1?"":"s"):""}">${CONF_LABEL[c.lvl]}${c.gaps?" · "+c.gaps+" gap"+(c.gaps===1?"":"s"):""}</span>`; }
+function masteredCount(){ return QA.filter(x=>conf(x.id).lvl>=4).length; }
+function qaSmart(){ const og={}; openGaps().forEach(g=>og[g.qid]=(og[g.qid]||0)+1); let best=null,bs=-1;
+  QA.forEach(x=>{ const c=conf(x.id), days=c.last?(Date.now()-c.last)/864e5:99; let p=(og[x.id]||0)*3+[2.5,4,3,1,0][c.lvl]+Math.random()*.4; if(c.lvl>=3&&days>=3) p+=1.5; if(p>bs){ bs=p; best=x; } });
+  if(best){ if(S){ clearInterval(S.t); S=null; } qaOpen(best.id); toast("Next best question for your preparation"); } }
+/* ---------- Gap tracker: what you missed, until you can prove you know it ---------- */
+function parseGaps(out){ const res=[]; let sec=""; (out||"").split("\n").forEach(l=>{ const h=/^#{1,4}\s*(.+?)\s*$/.exec(l);
+  if(h){ sec=/^missing/i.test(h[1])?"m":/^incorrect/i.test(h[1])?"i":""; return; } if(!sec) return;
+  const b=/^\s*[-*•]\s+(.*)$/.exec(l); if(!b) return; const t=b[1].replace(/\*\*|__|`/g,"").trim(); if(!t||/^nothing incorrect/i.test(t)) return; res.push(t.slice(0,220)); }); return res; }
+function gapKey(qid,t){ return qid+"|"+t.toLowerCase().replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," ").slice(0,50); }
+function addGaps(x,list,src){ if(!list.length) return 0; const st=store.get(); st.gaps=st.gaps||{}; let added=0;
+  list.forEach(t=>{ const k=gapKey(x.id,t), g=st.gaps[k];
+    if(g){ g.n=(g.n||1)+1; g.streak=0; g.status="open"; g.last=Date.now(); }
+    else{ st.gaps[k]={k,qid:x.id,topic:x.topic,q:x.question,text:t,n:1,streak:0,status:"open",first:Date.now(),last:Date.now(),src}; added++; } });
+  const ks=Object.keys(st.gaps); if(ks.length>250){ ks.filter(k=>st.gaps[k].status==="covered").sort((a,b)=>st.gaps[a].last-st.gaps[b].last).slice(0,ks.length-250).forEach(k=>delete st.gaps[k]); }
+  store.set(st); if(typeof navUI==="function") navUI(); return added; }
+function allGaps(){ return Object.values(store.get().gaps||{}); }
+function openGaps(){ return allGaps().filter(g=>g.status==="open"); }
+function gapBanner(){ const o=openGaps(); if(!o.length) return "";
+  return `<div class="card" style="margin-top:12px;background:var(--panel2);border-color:var(--warn)"><div class="row"><b class="grow">🎯 ${o.length} gap${o.length===1?"":"s"} to close</b><button class="btn" onclick="gapScreen()">Train my gaps</button></div><p class="mute" style="margin:.3em 0 0">Points you missed in graded answers and live conversations. Each stays open until you answer two check questions on it correctly.</p></div>`; }
+let GD=null;
+function gapScreen(){ ttsStop(); Q=null; if(S){ clearInterval(S.t); S=null; } chips(); const all=allGaps(), open=all.filter(g=>g.status==="open"), cov=all.filter(g=>g.status==="covered");
+  const by={}; all.forEach(g=>{ const t=by[g.topic]=by[g.topic]||{o:0,c:0}; g.status==="open"?t.o++:t.c++; });
+  const rows=Object.entries(by).sort((a,b)=>b[1].o-a[1].o).map(([k,t])=>`<tr><td>${ICON[k]||""} ${esc(TOPICS[k]||k)}</td><td><b style="color:var(--${t.o?"warn":"ok"})">${t.o}</b></td><td>${t.c}</td></tr>`).join("");
+  const list=open.sort((a,b)=>(b.n-a.n)||(b.last-a.last)).map(g=>`<div class="card" style="margin-top:8px;background:var(--panel2)"><div class="row"><span class="tag" style="color:var(--warn)">missed ${g.n}×</span><span class="tag">${g.streak||0}/2 passed</span><span class="grow"></span><span class="tag">${esc(TOPICS[g.topic]||"")}</span></div><p style="margin:.4em 0"><b>${esc(g.text)}</b></p><a href="#" class="mute" onclick="qaOpen('${g.qid}');Q.step=2;qaRender(true);return false">From: ${esc(g.q)}</a></div>`).join("");
+  app.innerHTML=`<div class="single fade"><div class="row"><button class="btn ghost" onclick="home()">← Home</button><h1 style="margin:0">🎯 Gap tracker</h1></div>
+   <section class="card" style="margin-top:14px"><div class="row"><b>${open.length} open</b><span class="mute">${cov.length} closed · ${store.get().gapSkips||0} times skipped</span></div>
+   <p class="mute">Every graded answer and every live conversation adds the points you missed or got wrong. A gap closes only after you answer <b>two</b> different check questions on it correctly. A wrong answer resets it.</p>
+   ${VSCODE?`<div class="actions"><button class="btn" onclick="gapDrillStart()" ${open.length?"":"disabled"}>🎯 Train my gaps (${open.length})</button></div>`:`<p class="mute">Training needs the VS Code extension with Claude.</p>`}</section>
+   ${rows?`<section class="card" style="margin-top:14px"><b>By topic</b><div class="ans"><table><tr><th>Topic</th><th>Open</th><th>Closed</th></tr>${rows}</table></div></section>`:""}
+   ${list?`<section class="card" style="margin-top:14px"><b>Open gaps</b> <span class="mute">most often missed first</span>${list}</section>`:`<section class="card" style="margin-top:14px"><p class="mute">${all.length?"Every gap is closed. Nice work. 🎉":"No gaps yet. Grade an answer or finish a live conversation and the points you miss will appear here."}</p></section>`}</div>`; }
+function gapDrillStart(){ GD={queue:openGaps().sort((a,b)=>(a.streak||0)-(b.streak||0)||(b.n-a.n)||(a.last-b.last)).map(g=>g.k),phase:"loading",attempt:0,pass:0,fail:0,closed:0,err:""}; gapNext(); }
+function gapCtx(){ const g=(store.get().gaps||{})[GD.cur]; const x=g&&QA.find(q=>q.id===g.qid); return {g,x}; }
+async function gapNext(){ const gaps=store.get().gaps||{}; GD.queue=GD.queue.filter(k=>gaps[k]&&gaps[k].status==="open");
+  if(!GD.queue.length){ GD.phase="end"; gapRender(); return; }
+  GD.cur=GD.queue[0]; GD.ans=""; GD.res=""; GD.err=""; GD.phase="loading"; gapRender(); const {g,x}=gapCtx();
+  try{ GD.q=(await askAI("gapQuestion",{gap:g.text,question:g.q,modelAnswer:x?x.answer:"",attempt:GD.attempt})).trim(); GD.phase="answer"; }catch(e){ GD.err=e.message; GD.phase="error"; } gapRender(); }
+async function gapSubmit(){ const a=($("#gdans")||{}).value||""; if(!a.trim()){ toast("Write your answer first."); return; } GD.ans=a; GD.phase="judging"; gapRender(); const {g,x}=gapCtx();
+  try{ const r=await askAI("gapJudge",{gap:g.text,checkQuestion:GD.q,modelAnswer:x?x.answer:"",answer:a}); const pass=/^\W*PASS\b/i.test(r);
+    const st=store.get(), gg=st.gaps[GD.cur]; gg.last=Date.now(); gg.tries=(gg.tries||0)+1;
+    if(pass){ gg.streak=(gg.streak||0)+1; GD.pass++; GD.attempt++; if(gg.streak>=2){ gg.status="covered"; gg.covered=Date.now(); GD.closed++; GD.queue.shift(); } else GD.queue.push(GD.queue.shift()); }
+    else{ gg.streak=0; GD.fail++; GD.attempt++; }
+    store.set(st); GD.res=r.replace(/^\W*(PASS|NOT YET)\W*/i,""); GD.ok=pass; GD.closedNow=pass&&gg.status==="covered"; GD.phase="result"; }
+  catch(e){ GD.err=e.message; GD.phase="error"; } gapRender(); }
+function gapRender(){ if(!GD) return; const {g,x}=gapCtx(), P=GD.phase, left=GD.queue.length;
+  const head=`<div class="row"><button class="btn ghost" onclick="GD=null;gapScreen()">← End session</button><h1 style="margin:0">🎯 Train my gaps</h1><span class="mute">${left} left · ${GD.closed} closed</span></div>`;
+  let body="";
+  if(P==="end") body=`<section class="card" style="margin-top:14px"><b>Session complete 🎉</b><p>You closed ${GD.closed} gap${GD.closed===1?"":"s"}. ${openGaps().length?openGaps().length+" still open for next time.":"No open gaps left."}</p><div class="actions"><button class="btn" onclick="GD=null;gapScreen()">Back to the gap tracker</button></div></section>`;
+  else{ body=`<section class="card" style="margin-top:14px"><span class="tag" style="color:var(--warn)">Point to master</span><p style="margin:.4em 0"><b>${esc(g.text)}</b></p><span class="mute">${g.streak||0} of 2 correct so far · from: ${esc(g.q)}</span>`
+    +(P==="loading"?'<p class="mute">Claude is writing a check question…</p>':"")
+    +(P==="error"?`<p style="color:var(--bad)">${esc(GD.err)}</p><div class="actions"><button class="btn" onclick="gapNext()">Try again</button></div>`:"")
+    +(P==="answer"||P==="judging"||P==="result"?`<div class="card" style="margin-top:10px;background:var(--panel2)"><b>Check question</b><p style="margin:.4em 0">${esc(GD.q)}</p></div>
+      <textarea id="gdans" rows="4" ${P==="answer"?"":"disabled"} style="width:100%;margin-top:8px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit" placeholder="Answer in your own words…">${esc(GD.ans||"")}</textarea>`:"")
+    +(P==="answer"?`<div class="actions"><button class="btn" onclick="gapSubmit()">Check my answer</button></div>`:"")
+    +(P==="judging"?'<p class="mute">Claude is checking your answer…</p>':"")
+    +(P==="result"?`<div class="card ans" style="margin-top:10px;background:var(--panel2)"><b style="color:var(--${GD.ok?"ok":"bad"})">${GD.ok?(GD.closedNow?"✅ Gap closed!":"✅ Correct, one more to go"):"❌ Not yet"}</b>${md(GD.res)}</div>
+      <div class="actions"><button class="btn" onclick="gapNext()">${GD.ok?"Next":"Try again with a new question"}</button>${GD.ok?"":`<button class="btn ghost" onclick="qaOpen('${g.qid}');Q.step=2;qaRender(true)">Study the full answer first</button>`}</div>`:"")+`</section>`; }
+  app.innerHTML=`<div class="single fade">${head}${body}</div>`; }
+function gapGate(go){ const n=openGaps().length; const st=store.get();
+  if(!VSCODE||n<3||Date.now()<(st.gapSkipUntil||0)){ go(); return; } window.GATE_GO=go; if($("#gapgate")) return;
+  document.body.insertAdjacentHTML("beforeend",`<div id="gapgate" role="dialog" aria-label="Close your gaps first" style="position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px"><div class="card" style="max-width:460px;background:var(--panel)"><b style="font-size:1.1rem">🎯 Close your gaps first</b><p>You still have <b>${n}</b> open gaps: points you missed or got wrong. Master them before piling on new questions.</p><div class="actions"><button class="btn" onclick="gapGateTrain()">Train my gaps now</button><button class="btn ghost" onclick="gapGateSkip()">Skip for 30 minutes</button></div></div></div>`); }
+function gapGateTrain(){ const g=$("#gapgate"); if(g) g.remove(); gapScreen(); }
+function gapGateSkip(){ const st=store.get(); st.gapSkips=(st.gapSkips||0)+1; st.gapSkipUntil=Date.now()+30*60000; store.set(st); const g=$("#gapgate"); if(g) g.remove(); const go=window.GATE_GO; window.GATE_GO=null; if(go) go(); }
+/* ---------- Live voice conversation (hands free) ---------- */
+let CONV=null;
+const CONV_CSS='<style id="convcss">#conv{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding:22px 16px;overflow:auto}#conv .orb{width:96px;height:96px;border-radius:50%;background:var(--acc);margin:18px 0 8px;opacity:.9}#conv .orb.listening{animation:cpulse 1.3s ease-in-out infinite}#conv .orb.speaking{animation:cpulse .8s ease-in-out infinite;background:var(--acc2)}#conv .orb.thinking{animation:cspin 1.2s linear infinite;border-radius:30%}@keyframes cpulse{0%,100%{transform:scale(1);opacity:.75}50%{transform:scale(1.18);opacity:1}}@keyframes cspin{to{transform:rotate(360deg)}}#conv .turn{max-width:720px;width:100%;margin:6px 0;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel)}#conv .turn.me{background:var(--sel);margin-left:10%;width:90%}</style>';
+function convStart(){ if(CONV) return; if(!VSCODE){ toast("Live conversation needs the VS Code extension."); return; }
+  if(!IS_MAC){ toast("Live conversation currently needs macOS."); return; }
+  const x=Q.items[Q.i]; ttsStop();
+  CONV={x,rec:"cv"+Date.now().toString(36),turns:[],phase:"speaking",live:"",words:0,last:0,prev:"",empty:0,say:null,err:"",verdict:""};
+  if(!$("#convcss")) document.head.insertAdjacentHTML("beforeend",CONV_CSS);
+  document.body.insertAdjacentHTML("beforeend",`<div id="conv" role="dialog" aria-label="Live voice conversation"><div style="max-width:720px;width:100%"><div class="row"><b class="grow">🗣 Live conversation</b><button class="btn ghost" onclick="convEnd()" id="convend">End call &amp; get verdict</button><button class="btn ghost" onclick="convClose()">Close</button></div><p class="mute" style="margin:.4em 0">${esc(x.question)}</p></div><div class="orb" id="convorb"></div><div id="convstat" style="font-weight:700" role="status"></div><div id="convscore" class="mute" style="margin:4px 0"></div><div id="convlive" class="mute" style="min-height:1.4em;max-width:720px;text-align:center;margin:6px 0"></div><div id="convact"></div><div id="convlog" style="width:100%;display:flex;flex-direction:column;align-items:center;margin-top:10px"></div><textarea id="convta" style="display:none"></textarea></div>`);
+  CONV.timer=setInterval(convTick,400);
+  convSay("Okay, let's talk it through. "+x.question); }
+function convSave(){ if(!CONV||!CONV.turns.some(t=>t.role==="user")) return; const st=store.get(); st.convs=st.convs||[];
+  const r={id:CONV.rec,qid:CONV.x.id,q:CONV.x.question,topic:CONV.x.topic,turns:CONV.turns.slice(-40).map(t=>({role:t.role,content:t.content.slice(0,3000)})),verdict:CONV.verdict||"",score:CONV.score==null?null:CONV.score,done:!!CONV.verdict,t:Date.now()};
+  const i=st.convs.findIndex(c=>c.id===r.id); if(i>=0) st.convs[i]=r; else st.convs.unshift(r); st.convs=st.convs.slice(0,60); store.set(st); }
+function convUI(){ if(!CONV) return; const P=CONV.phase, orb=$("#convorb"); if(!orb) return;
+  orb.className="orb "+(P==="listening"||P==="speaking"||P==="thinking"?P:"");
+  const msg={speaking:"Claude is speaking…",listening:"Listening… just talk. I answer when you pause.",thinking:"Claude is thinking…",idle:"Paused.",ending:"Preparing your verdict…",done:"Call finished."}[P]||"";
+  $("#convstat").textContent=msg; $("#convlive").textContent=P==="listening"?CONV.live:""; const sc=$("#convscore"); if(sc) sc.innerHTML=CONV.score!=null?`Score so far <b style="color:var(--${CONV.score>=7?"ok":"warn"})">${CONV.score}/10</b>${CONV.liveGaps?` · ${CONV.liveGaps} missing area${CONV.liveGaps===1?"":"s"} spotted`:""}`:(CONV.turns.some(t=>t.role==="user")?"Grading your answers…":"");
+  $("#convact").innerHTML=(CONV.err?`<p style="color:var(--bad)">${esc(CONV.err)}</p>`:"")+(P==="idle"?'<button class="btn" onclick="convListen()">🎤 Listen again</button>':"");
+  $("#convlog").innerHTML=CONV.turns.map(t=>`<div class="turn ${t.role==="user"?"me":""}"><b>${t.role==="user"?"You":"Claude"}</b><p style="margin:.3em 0;white-space:pre-wrap">${esc(t.content)}</p></div>`).join("")+(CONV.verdict?`<div class="turn"><b>Verdict</b>${md(CONV.verdict)}</div>`:""); }
+function convSay(text){ if(!CONV) return; const id=ttsId(text); TTS.map[id]=text; CONV.say=id; CONV.phase="speaking"; convUI(); ttsPlay(id); }
+function convAfterSpeech(id){ if(!CONV||id!==CONV.say||CONV.phase!=="speaking") return; if(CONV.ended){ CONV.phase="done"; convUI(); } else convListen(); }
+function convTerms(x){ const src=(x.question+"\n"+(x.answer||"")), cnt={}, add=(w,n)=>{ w=w.trim(); if(w.length>=2&&w.length<=40) cnt[w]=(cnt[w]||0)+(n||1); };
+  (src.match(/`([^`\n]{2,40})`/g)||[]).forEach(t=>add(t.slice(1,-1),3));
+  (src.match(/\b[A-Za-z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*\b|\b[A-Z]{2,}[a-z]*\b|\b[A-Za-z]+_[A-Za-z_]+\b/g)||[]).forEach(w=>{ add(w,2); const sp=w.replace(/([a-z0-9])([A-Z])/g,"$1 $2"); if(sp!==w) add(sp,2); });
+  (src.match(/\b[A-Z][a-z]{3,}\b/g)||[]).forEach(w=>add(w));
+  return Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,100).map(e=>e[0]); }
+function convListen(){ if(!CONV||VOICE) return; CONV.phase="listening"; CONV.live=""; CONV.words=0; CONV.prev=""; CONV.err=""; CONV.last=Date.now(); convUI();
+  const ta=$("#convta"); ta.value=""; const sid="c"+Date.now().toString(36); VOICE={id:"convta",sid,base:"",conv:true}; VSCODE.postMessage({type:"voiceStart",sid,base:"",hints:convTerms(CONV.x)}); }
+function convTick(){ if(!CONV||CONV.phase!=="listening"||!VOICE||!VOICE.conv||!VOICE.native) return;
+  const open=/(\b(and|but|so|because|or|then|which|that|with|the|a|an|of|to|is|are|like|um|uh|also)|,)\s*$/i.test(CONV.live.trim()), done=/[.!?]$/.test(CONV.live.trim()), wait=open?4200:done?2000:2800;
+  if(CONV.words>=2&&Date.now()-CONV.last>wait){ CONV.phase="thinking"; convUI(); VSCODE.postMessage({type:"voiceStop"}); } }
+function scoreOf(out){ const m=/Score:?\**\s*(\d+(?:\.\d+)?)\s*\/\s*10/i.exec(out||""); return m?Math.min(10,+m[1]):null; }
+async function convGradeBg(){ const c=CONV; if(!c) return; const seq=(c.gseq=(c.gseq||0)+1); const ans=c.turns.filter(t=>t.role==="user").map(t=>t.content).join("\n\n");
+  try{ const out=await askAI("grade",{question:c.x.question,modelAnswer:c.x.answer,userAnswer:ans}); if(CONV!==c||seq<(c.gdone||0)) return; c.gdone=seq; c.grade=out; c.score=scoreOf(out); c.liveGaps=parseGaps(out).length; convUI(); }catch(e){ /* the final grade will retry */ } }
+async function convHeard(text){ if(!CONV||CONV.phase==="ending"||CONV.ended) return; text=(text||"").trim();
+  if(!text){ CONV.empty++; if(CONV.empty>=3){ CONV.err="I could not hear you. Check that your microphone is allowed, then press Listen again."; CONV.phase="idle"; convUI(); return; } convSay("I didn't catch that. Please try again."); return; }
+  CONV.empty=0;
+  if(text.split(/\s+/).length<=7&&/\b(end|stop|finish|hang up)\b.*\b(call|interview|conversation)\b|\bthat'?s all\b/i.test(text)){ convEnd(); return; }
+  CONV.turns.push({role:"user",content:text}); CONV.phase="thinking"; CONV.err=""; convUI(); convGradeBg();
+  try{ const r=await askAI("converse",{question:CONV.x.question,modelAnswer:CONV.x.answer,history:CONV.turns}); if(!CONV||CONV.ended) return; CONV.turns.push({role:"assistant",content:r}); convSave(); convSay(r); }
+  catch(e){ if(!CONV) return; CONV.err=e.message; CONV.phase="idle"; convUI(); } }
+function convFinish(c,grade){ const mine=c.turns.filter(t=>t.role==="user").map(t=>t.content); if(!mine.length||c.saved) return null; c.saved=true;
+  const score=saveLog(c.x,mine.join("\n\n"),grade); c.score=score; const ng=addGaps(c.x,parseGaps(grade),"call"); if(ng) toast(ng+" new gap"+(ng===1?"":"s")+" tracked");
+  const n=Q&&Q.notes&&Q.notes[c.x.id]||(Q?note(c.x):null); if(n){ n.prev=mine.join("\n\n"); n.user=""; n.out=grade; n.score=score; n.old=false; } convSave(); return score; }
+async function convEnd(){ if(!CONV||CONV.ended) return; CONV.ended=true; ttsStop(); if(VOICE&&VOICE.conv){ VSCODE.postMessage({type:"voiceStop"}); }
+  const mine=CONV.turns.filter(t=>t.role==="user").map(t=>t.content);
+  if(!mine.length){ convClose(); return; }
+  CONV.phase="ending"; convUI(); const c=CONV;
+  try{ const [v,grade]=await Promise.all([askAI("converse",{question:c.x.question,modelAnswer:c.x.answer,history:c.turns,end:true}),askAI("grade",{question:c.x.question,modelAnswer:c.x.answer,userAnswer:mine.join("\n\n")})]);
+    if(CONV!==c) return; const score=convFinish(c,grade); c.grade=grade;
+    c.verdict=(score!=null?"Your score is "+score+" out of 10. ":"")+v.replace(/^\W*Score:.*$/mi,"").replace(/^GAPS:.*$/mi,"").trim(); convSave();
+    toast(score!=null?"Graded and saved: "+score+"/10":"Graded and saved"); c.phase="speaking"; convSay(c.verdict); }
+  catch(e){ if(CONV!==c) return; c.err=e.message; c.phase="done"; convUI(); } }
+function convClose(){ if(!CONV) return; const c=CONV; if(!c.saved&&c.grade) convFinish(c,c.grade); else convSave(); CONV=null; clearInterval(c.timer); ttsStop(); if(VOICE&&VOICE.conv){ VSCODE.postMessage({type:"voiceStop"}); VOICE=null; }
+  const el=$("#conv"); if(el) el.remove(); if(Q&&Q.items[Q.i]===c.x) qaRender(true); }
 let VOICE=null;
 window.addEventListener("message",e=>{ const m=e.data||{}; if(!VOICE) return;
-  if(m.type==="voiceText"){ const ta=$("#"+VOICE.id); if(ta){ ta.value=(VOICE.base?VOICE.base+" ":"")+m.text; ta.dispatchEvent(new Event("input")); } if(m.done){ micUI(false,"Done. Review the text, fix any mistakes, then press Grade my answer."); VOICE=null; } }
-  else if(m.type==="voiceOpened") micUI(false,m.dictating?"Listening in the editor beside this window. Speak; your words appear here live. Press the ✓ button (top right of that editor) when finished.":"An editor opened beside this window. Dictate there (macOS: press Fn twice, Windows: Win+H) or type; the text appears here live. Press the ✓ button when finished.");
-  else if(m.type==="voiceError"){ micUI(false,m.error); VOICE=null; } });
+  if(m.sid&&m.sid!==VOICE.sid) return;   // a late message from an earlier voice session
+  if(m.type==="voiceText"){ const ta=$("#"+VOICE.id); if(ta){ ta.value=m.text; ta.dispatchEvent(new Event("input")); const w=m.text.trim()?m.text.trim().split(/\s+/).length:0;
+      if(VOICE.conv&&CONV&&!m.done){ if(m.text.trim()!==CONV.prev){ CONV.prev=m.text.trim(); CONV.last=Date.now(); } CONV.words=w; CONV.live=m.text; convUI(); }
+      if(!m.done) micUI(!!VOICE.live,VOICE.live?"Listening… heard "+w+" word"+(w===1?"":"s")+". Press Stop when you are finished.":"Listening… heard "+w+" word"+(w===1?"":"s")+" so far. Press ✓ in the editor beside this window when you are finished."); }
+    if(m.done){ const cv=VOICE.conv; micUI(false,"Done. Review the text, fix any mistakes, then press Grade my answer."); VOICE=null; if(cv) convHeard(m.text); } }
+  else if(m.type==="voiceNote") micUI(false,m.text);
+  else if(m.type==="voiceOpened"){
+    if(m.mode==="native"){ VOICE.native=true; if(m.dictating===null) micUI(false,"Preparing the microphone… the first time, macOS asks for Microphone and Speech Recognition access for \"Java Interview Bank Voice\". Click Allow."); else { VOICE.live=true; micUI(true,"Listening… speak your answer as in a real interview. Press Stop when you are finished."); } }
+    else micUI(false,m.dictating===null?"Opening an answer editor beside this window…":m.dictating?"Dictation started in the editor beside this window. Speak; your words appear here live. If nothing happens, click the 🎤 button at the top right of that editor. Press ✓ when finished.":"The answer editor opened, but dictation did not start"+(m.why?" ("+m.why+")":"")+". Click the 🎤 button at the top right of that editor to retry, or use system dictation there (macOS: Fn twice, Windows: Win+H)."); }
+  else if(m.type==="voiceError"){ micUI(false,m.error); if(VOICE.conv&&CONV){ CONV.err=m.error; CONV.phase="idle"; convUI(); } VOICE=null; } });
 function speak(id){ const ta=$("#"+id); if(!ta) return;
-  if(VSCODE){ VOICE={id,base:ta.value.trim()}; micUI(false,"Opening an answer editor beside this window…"); VSCODE.postMessage({type:"voiceStart",base:ta.value.trim()}); return; }
+  if(VSCODE){ if(VOICE&&VOICE.native){ micUI(false,"Finishing…"); VSCODE.postMessage({type:"voiceStop"}); return; }
+    const sid="v"+Date.now().toString(36); VOICE={id,sid,base:ta.value.trim()}; micUI(false,"Starting the microphone…"); VSCODE.postMessage({type:"voiceStart",sid,base:ta.value.trim()}); return; }
   if(REC){ REC.stop(); return; }
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   const tip="Tip: with the box focused, use your system dictation instead (macOS: press Fn twice, Windows: Win+H).";
@@ -601,17 +995,17 @@ function speak(id){ const ta=$("#"+id); if(!ta) return;
   try{ r.start(); micUI(true,"Listening… speak your answer as in a real interview."); }catch{ REC=null; micUI(false,"Could not start the microphone. "+tip); } }
 
 function mockStart(){ M={msgs:[],busy:false,err:""}; mockRender(); mockCall(); }
-async function mockCall(){ M.busy=true; M.err=""; mockRender();
-  try{ const t=await askAI("mock",{jd:J.text,skills:J.res.skills.slice(0,15).map(s=>s.label),history:M.msgs}); M.msgs.push({role:"assistant",content:t}); }catch(e){ M.err=e.message; }
-  M.busy=false; mockRender(); }
+async function mockCall(){ let ttsNew=""; M.busy=true; M.err=""; mockRender();
+  try{ const t=await askAI("mock",{jd:J.text,skills:J.res.skills.slice(0,15).map(s=>s.label),history:M.msgs}); M.msgs.push({role:"assistant",content:t}); ttsNew=t; }catch(e){ M.err=e.message; }
+  M.busy=false; mockRender(); if(ttsNew){ ttsAutoPlay(ttsNew); } }
 function mockSend(){ const v=($("#mtxt")||{}).value||""; if(!v.trim()||M.busy) return; M.msgs.push({role:"user",content:v.trim()}); mockCall(); }
 function mockEnd(){ if(M.busy) return; M.msgs.push({role:"user",content:"Please end the interview now and give me structured feedback: strengths, weaknesses, answers to improve, and what to study next."}); mockCall(); }
 function mockRender(){ stopRec(); chips(); const draft=($("#mtxt")||{}).value||"";
   app.innerHTML=`<div class="single fade"><div class="row"><button class="btn ghost" onclick="M=null;jobRender()">← Job prep</button><h1 style="margin:0">🎤 Mock interview with Claude</h1></div>
-   <section class="card" style="margin-top:14px">${M.msgs.map(m=>m.role==="assistant"?`<div class="card ans" style="background:var(--panel2);margin:8px 0"><b>Interviewer</b>${md(m.content)}</div>`:`<div class="card" style="margin:8px 0 8px 12%;background:var(--sel)"><b>You</b><p style="white-space:pre-wrap;margin:.3em 0">${raw(m.content)}</p></div>`).join("")}
+   <section class="card" style="margin-top:14px">${M.msgs.map(m=>m.role==="assistant"?`<div class="card ans" style="background:var(--panel2);margin:8px 0"><b>Interviewer</b>${ttsBar(m.content)}${md(m.content)}</div>`:`<div class="card" style="margin:8px 0 8px 12%;background:var(--sel)"><b>You</b><p style="white-space:pre-wrap;margin:.3em 0">${raw(m.content)}</p></div>`).join("")}
     ${M.busy?'<p class="mute">Claude is thinking…</p>':""}${M.err?`<p style="color:var(--bad)">${esc(M.err)}</p>`:""}
     <textarea id="mtxt" rows="5" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit" placeholder="Speak (🎤) or type your answer. Ctrl+Enter to send." onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){mockSend()}">${raw(draft)}</textarea>
-    <p class="mute" id="vmsg" role="status"></p><div class="actions"><button class="btn" id="micbtn" onclick="speak('mtxt')">🎤 Speak your answer</button><button class="btn" onclick="mockSend()" ${M.busy?"disabled":""}>Send answer</button><button class="btn ghost" onclick="mockEnd()" ${M.busy||M.msgs.length<2?"disabled":""}>End and get feedback</button></div></section></div>`;
+    <p class="mute" id="vmsg" role="status"></p><div class="actions"><button class="btn" onclick="mockSend()" ${M.busy?"disabled":""}>Send answer</button><button class="btn ghost" onclick="mockEnd()" ${M.busy||M.msgs.length<2?"disabled":""}>End and get feedback</button></div></section></div>`;
   const tx=$("#mtxt"); if(tx&&!M.busy) tx.focus(); }
 
 function confetti(){ if(matchMedia("(prefers-reduced-motion:reduce)").matches) return; const c=$("#fx"), x=c.getContext("2d"); c.width=innerWidth; c.height=innerHeight;
