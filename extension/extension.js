@@ -771,6 +771,7 @@ function openPanel(context, init) {
     enableScripts: true,
     retainContextWhenHidden: true,
   });
+  panel.iconPath = vscode.Uri.file(path.join(context.extensionPath, "media", "tab-icon.svg"));
   panel.webview.html = pageHtml(context);
   panel.onDidDispose(() => {
     panel = null;

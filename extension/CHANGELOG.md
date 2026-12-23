@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.4
+- Fixed stray text (a coffee cup and quote marks) showing in the header, left over from the old favicon.
+
+## 0.14.3
+- A proper icon: the editor tab, the browser favicon and the extension itself now use a graduation-cap icon on an orange tile instead of the coffee-cup emoji.
+
+## 0.14.2
+- Home page title is no longer the generic "Java interview prep": it greets you with "Get interview-ready" the first time and "Welcome back" after that.
+
 ## 0.14.1
 - The top menu is now a menu button in the top-right corner that opens a dropdown (arrow keys and Esc work). A badge on the button shows open gaps.
 

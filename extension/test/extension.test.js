@@ -38,7 +38,7 @@ const vscodeMock = {
     onDidChangeConfiguration: () => ({ dispose() {} }),
   },
   env: { openExternal: async (u) => shown.push("OPEN " + u.s), clipboard: { writeText: async (t) => shown.push("COPY " + t), readText: async () => "clipboard jd" } },
-  Uri: { parse: (s) => ({ s }) },
+  Uri: { parse: (s) => ({ s }), file: (p) => ({ p }) },
   ViewColumn: { Active: 1, Beside: 2 }, StatusBarAlignment: { Left: 1 }, ProgressLocation: { Notification: 15 },
   TreeItem: class { constructor(label, state) { this.label = label; this.collapsibleState = state; } },
   TreeItemCollapsibleState: { None: 0, Collapsed: 1 },
