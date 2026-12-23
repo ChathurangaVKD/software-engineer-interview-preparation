@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.1
+- Practice: the New / Revisit / Nailed filter is now a dropdown.
+
+## 0.13.0
+- New side panel in the activity bar: one "Interview Bank" view replaces the Study and Claude coach lists. It shows progress, a Continue button, quick links to every screen, topics grouped by area with counts, and Claude connection status with Test connection, Settings and Explain selected code.
+- Practice: the left question column is wider.
+
+## 0.12.0
+- Release build bundling the redesigned home, page headers, grouped study guides, the simpler Practice screen and the left question column (0.11.0 to 0.11.5).
+
 ## 0.11.5
 - Practice: the question list is now a left side column, grouped by topic with a nailed count per topic, five numbers per row, the current topic open, and a filter for New, Revisit and Nailed. It sits above the question on narrow panels.
 - The MCQ session's question panel moved to the left to match.

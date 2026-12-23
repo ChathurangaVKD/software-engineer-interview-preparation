@@ -23,7 +23,7 @@ const vscodeMock = {
         reveal() {}, onDidDispose: (fn) => (disposeCb = fn),
       };
     },
-    registerTreeDataProvider: (id, p) => ((trees[id] = p), { dispose() {} }),
+    registerWebviewViewProvider: (id, p) => ((trees[id] = p), { dispose() {} }),
     createStatusBarItem: () => ({ show() { status.shown = true; }, set text(v) { status.text = v; }, get text() { return status.text; } }),
     showInformationMessage: async (m) => { shown.push(m); return undefined; },
     showWarningMessage: async () => "I understand",
@@ -69,14 +69,16 @@ const context = {
   assert.ok(fs.existsSync(path.join(ROOT, pkg.contributes.viewsContainers.activitybar[0].icon)));
   ok("all commands, views, walkthrough files and icon exist");
 
-  // 2. study tree
-  const root = trees["javaInterviewBank.study"].getChildren();
-  assert.ok(root.length >= 24, "3 shortcuts + 21 topics, got " + root.length);
-  const topic = root.find((r) => r.topicKey === "01");
-  const kids = trees["javaInterviewBank.study"].getChildren(topic);
-  assert.ok(kids.length >= 5 && kids[0].command.command === "javaInterviewBank.openQuestion");
+  // 2. sidebar
+  const side = trees["javaInterviewBank.home"];
+  const md0 = await side.model();
+  assert.ok(md0.topics.length >= 21 && md0.total === 279 && md0.done === 0 && md0.next, "sidebar model");
+  const html0 = side.html(md0);
+  assert.ok(/Content-Security-Policy/.test(html0) && /Study guides/.test(html0) && /Claude coach/.test(html0) && /0 of 279/.test(html0));
+  const sent = [];
+  let sideMsg; await side.resolveWebviewView({ webview: { options: {}, html: "", onDidReceiveMessage: (f) => (sideMsg = f) }, onDidDispose() {} });
   assert.ok(status.text.startsWith("$(book) 0/279"), status.text);
-  ok("study tree and status bar show 279 questions, 0 nailed");
+  ok("sidebar and status bar show 279 questions, 0 nailed");
 
   // 3. open panel: CSP injected, ready handshake restores nothing, pending init delivered
   await cmds["javaInterviewBank.openQuestion"]("19-q1");
@@ -89,10 +91,9 @@ const context = {
   // 4. progress saved to VS Code state, tree and status update
   await recv({ type: "save", data: { qa: { "01-q1": 1, "01-q2": 0 } } });
   assert.ok(status.text.startsWith("$(book) 1/279"), status.text);
-  const kids2 = trees["javaInterviewBank.study"].getChildren(topic);
-  assert.strictEqual(kids2[0].iconPath.id, "pass-filled");
-  assert.strictEqual(kids2[1].iconPath.id, "debug-restart");
-  ok("progress persists to globalState and updates tree and status bar");
+  const md1 = await side.model();
+  assert.strictEqual(md1.done, 1); assert.strictEqual(md1.revisit, 1);
+  ok("progress persists to globalState and updates sidebar and status bar");
 
   // 5. re-open: host restores saved progress into the webview
   disposeCb(); await cmds["javaInterviewBank.open"](); await recv({ type: "ready", data: {} });
@@ -140,12 +141,10 @@ const context = {
   ok("all Claude tasks build valid requests");
 
   // 9. Claude tree reflects the key; removing it refreshes
-  let children = await trees["javaInterviewBank.claude"].getChildren();
-  assert.strictEqual(children[0].label, "Connected");
+  assert.strictEqual((await side.model()).claude.text, "API key stored");
   await cmds["javaInterviewBank.clearApiKey"]();
-  children = await trees["javaInterviewBank.claude"].getChildren();
-  assert.strictEqual(children[0].label, "Not connected");
-  ok("Claude tree shows connection state");
+  assert.strictEqual((await side.model()).claude.text, "No API key");
+  ok("sidebar shows Claude connection state");
 
   // 10. Claude Code backend (default): flags, prompt via stdin, errors, no API key needed
   const { EventEmitter } = require("events");
@@ -164,8 +163,7 @@ const context = {
     ok("Claude Code backend works end to end with " + bin.split("/").slice(-4, -3)[0]);
   } else ok("Claude Code backend (CLI not installed here, live call skipped)");
   global.__backend = "claudeCode";
-  children = await trees["javaInterviewBank.claude"].getChildren();
-  assert.ok(/Claude Code/.test(children[0].label));
+  assert.ok(/Claude Code/.test((await side.model()).claude.text));
   global.__backend = undefined;
 
   // 11. voice: opens an editor beside, mirrors its text live, finishes cleanly (no browser, no server)

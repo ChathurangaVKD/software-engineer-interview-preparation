@@ -99,9 +99,9 @@ h2{font-size:1.05rem;margin:0 0 10px}
 .nav .seg{display:flex;width:100%}.nav .seg button{flex:1;padding:6px 4px;font-size:.8rem}
 .nav select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit}
 .nudge{display:flex;gap:10px;align-items:center;margin:6px 0;font-size:.85rem;color:var(--mute)}.nudge a{color:var(--acc2)}.lnk{background:none;border:0;color:var(--mute);cursor:pointer;text-decoration:underline;font:inherit;padding:2px 4px}
-.session{grid-template-columns:minmax(230px,290px) minmax(0,1fr)}.session>aside{order:-1}
+.session{grid-template-columns:minmax(280px,350px) minmax(0,1fr)}.session>aside{order:-1}
 .sidecol{display:flex;flex-direction:column;max-height:calc(100vh - 130px);overflow:hidden}.sc-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
-.sidecol>*{flex-shrink:0}.sidecol .seg{display:grid;grid-template-columns:1fr 1fr}.sidecol .seg button{border-bottom:1px solid var(--line)}.sc-list{scrollbar-width:thin;scrollbar-color:var(--line) transparent;overflow:auto;flex-shrink:1!important;margin:0 -6px;padding:0 6px;flex:1;min-height:0}
+.sidecol>*{flex-shrink:0}.sc-f{width:100%;margin:10px 0}.sc-list{scrollbar-width:thin;scrollbar-color:var(--line) transparent;overflow:auto;flex-shrink:1!important;margin:0 -6px;padding:0 6px;flex:1;min-height:0}
 .sc-g{border-top:1px solid var(--line);padding:6px 0}.sc-g summary{display:flex;justify-content:space-between;gap:8px;cursor:pointer;font-size:.88rem;padding:4px 2px}.sc-t{font-weight:600}.sc-n{color:var(--mute);font-variant-numeric:tabular-nums}
 .sc-g .grid{max-height:none;overflow:visible;padding:0;margin:6px 0 4px;grid-template-columns:repeat(5,1fr)}
 @media(max-width:760px){.session{grid-template-columns:1fr}.session>aside{order:2;position:static;max-height:none}}
@@ -437,7 +437,7 @@ function qaRender(keep){
     <div class="qbar"><button class="btn ghost" onclick="qaGo(-1)" ${Q.i?"":"disabled"}>← Back</button>${reveal}<button class="btn ${Q.step>=2?"":"ghost"}" onclick="qaGo(1)" ${Q.i<n-1?"":"disabled"}>Next →</button><span class="grow"></span><button class="btn ghost" onclick="qaLeave()">Leave</button></div>
    </main><aside class="card nav sidecol"><div class="sc-h"><b>${Q.kind==="path"?"Job prep path":"Questions"}</b><span class="mute">${cnt.ok} of ${n} nailed</span></div>
     <div class="bar"><i style="width:${n?100*cnt.ok/n:0}%"></i></div>
-    <div class="seg" role="group" style="margin:10px 0">${[["all","All"],["new","New "+cnt.new],["bad","Revisit "+cnt.bad],["ok","Nailed "+cnt.ok]].map(([k,l])=>`<button class="${Q.flt===k?"on":""}" onclick="Q.flt='${k}';qaRender(true)">${l}</button>`).join("")}</div>
+    <select class="sc-f" aria-label="Show questions" onchange="Q.flt=this.value;qaRender(true)">${[["all","All "+n],["new","New "+cnt.new],["bad","Revisit "+cnt.bad],["ok","Nailed "+cnt.ok]].map(([k,l])=>`<option value="${k}" ${Q.flt===k?"selected":""}>${l}</option>`).join("")}</select>
     <div class="sc-list">${tps.map(t=>{ const idx=Q.items.map((y,i)=>[y,i]).filter(([y])=>y.topic===t), ok=idx.filter(([y])=>m[y.id]===1).length, vis=idx.filter(([y,i])=>shown(y,i)), has=idx.some(([,i])=>i===Q.i), op=(Q.open||{})[t];
       if(!vis.length) return ""; return `<details class="sc-g" ${(op===undefined?has:op)?"open":""} ontoggle="Q.open=Q.open||{};Q.open['${t}']=this.open"><summary><span class="sc-t">${ICON[t]||""} ${esc(TOPICS[t])}</span><span class="sc-n">${ok}/${idx.length}</span></summary><div class="grid">${vis.map(([y,i])=>dot(y,i)).join("")}</div></details>`; }).join("")}</div>
     ${!Q.items.some((y,i)=>shown(y,i)&&i!==Q.i)?'<p class="mute">Nothing matches this filter.</p>':""}
@@ -463,7 +463,7 @@ function askAI(task,payload){ if(!VSCODE) return Promise.reject(new Error("Claud
 window.addEventListener("message",e=>{ const m=e.data||{};
   if(m.type==="aiResult"&&aiWait[m.id]){ const w=aiWait[m.id]; delete aiWait[m.id]; m.ok?w.res(m.text):w.rej(new Error(m.error)); }
   else if(m.type==="restore"){ try{ localStorage.setItem("jqb",JSON.stringify(m.data||{})); }catch{} if(!Q&&!S&&!J&&!M) home(); }
-  else if(m.type==="init"){ if(m.action==="jobPrep") jobPrep(m.jd||""); else if(m.action==="openQA") qaOpen(m.id); else if(m.action==="continue") qaContinue(); else if(m.action==="daily") qaDaily(); } });
+  else if(m.type==="init"){ if(m.action==="jobPrep") jobPrep(m.jd||""); else if(m.action==="openQA") qaOpen(m.id); else if(m.action==="continue") qaContinue(); else if(m.action==="daily") qaDaily(); else if(m.action==="nav") navGo(m.id); else if(m.action==="study") studyTopic(m.id); } });
 function qaOpen(id){ const i=QA.findIndex(x=>x.id===id); if(i<0) return; if(S){ clearInterval(S.t); S=null; } Q={items:QA,i,step:0,kind:"all",notes:{}}; qaRender(); window.scrollTo(0,0); }
 function qaContinue(){ gapGate(()=>{ const m=qaStats().m; let i=QA.findIndex(x=>m[x.id]===undefined); if(i<0) i=0; qaOpen(QA[i].id); }); }
 function qaDaily(){ gapGate(()=>{ const m=qaStats().m, pool=QA.filter(x=>m[x.id]===undefined), p=pool.length?pool:QA; qaOpen(p[Math.floor(Math.random()*p.length)].id); }); }

@@ -25,8 +25,7 @@ const MAX_INPUT = 12000;
 const STATE = "javaInterviewBank.progress";
 const WELCOMED = "javaInterviewBank.welcomed";
 let panel = null;
-let studyTree = null;
-let claudeTree = null;
+let sidebar = null;
 let statusItem = null;
 let pendingInit = null;
 let webviewReady = false;
@@ -879,7 +878,7 @@ const marks = (context) => (context.globalState.get(STATE) || {}).qa || {};
 
 async function saveProgress(context, data) {
   await context.globalState.update(STATE, data);
-  if (studyTree) studyTree.refresh();
+  if (sidebar) sidebar.refresh();
   updateStatus(context);
 }
 
@@ -893,105 +892,93 @@ function updateStatus(context) {
 
 const short = (q, n = 70) => (q.length > n ? q.slice(0, n - 1) + "…" : q);
 
-class StudyTree {
-  constructor(context) {
-    this.context = context;
-    this._e = new vscode.EventEmitter();
-    this.onDidChangeTreeData = this._e.event;
-  }
-  refresh() {
-    this._e.fire();
-  }
-  getTreeItem(n) {
-    return n;
-  }
-  getChildren(n) {
-    const m = marks(this.context);
-    if (!n) {
-      const cmd = (label, icon, command, desc) => {
-        const it = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.None);
-        it.iconPath = new vscode.ThemeIcon(icon);
-        it.command = { command, title: label };
-        if (desc) it.description = desc;
-        return it;
-      };
-      const next = INDEX.qa.find((x) => m[x.id] === undefined);
-      const roots = [
-        cmd("Continue where you left off", "debug-continue", "javaInterviewBank.continue", next ? short(next.question, 34) : "all done"),
-        cmd("Prepare for a job description", "target", "javaInterviewBank.prepareForJob"),
-        cmd("Question of the day", "lightbulb", "javaInterviewBank.daily"),
-      ];
-      const topics = Object.keys(INDEX.topics).sort().filter((k) => INDEX.qa.some((x) => x.topic === k));
-      for (const k of topics) {
-        const items = INDEX.qa.filter((x) => x.topic === k);
-        const done = items.filter((x) => m[x.id] === 1).length;
-        const it = new vscode.TreeItem(INDEX.topics[k], vscode.TreeItemCollapsibleState.Collapsed);
-        it.description = `${done}/${items.length}`;
-        it.iconPath = new vscode.ThemeIcon(done === items.length ? "pass-filled" : "folder", done === items.length ? new vscode.ThemeColor("testing.iconPassed") : undefined);
-        it.contextValue = "topic";
-        it.topicKey = k;
-        roots.push(it);
-      }
-      return roots;
-    }
-    if (n.topicKey) {
-      return INDEX.qa
-        .filter((x) => x.topic === n.topicKey)
-        .map((x) => {
-          const it = new vscode.TreeItem(short(x.question), vscode.TreeItemCollapsibleState.None);
-          const v = m[x.id];
-          it.iconPath = v === 1 ? new vscode.ThemeIcon("pass-filled", new vscode.ThemeColor("testing.iconPassed")) : v === 0 ? new vscode.ThemeIcon("debug-restart", new vscode.ThemeColor("testing.iconQueued")) : new vscode.ThemeIcon("circle-outline");
-          it.description = x.level;
-          it.tooltip = `${x.question}\n${x.level} · ${v === 1 ? "nailed" : v === 0 ? "to revisit" : "new"}`;
-          it.command = { command: "javaInterviewBank.openQuestion", title: "Open", arguments: [x.id] };
-          return it;
-        });
-    }
-    return [];
-  }
-}
+const TOPIC_GROUPS = [["Java", ["01", "02", "03", "04", "05"]], ["Spring", ["06", "07", "08", "09"]], ["Data", ["11", "12"]], ["Architecture and design", ["10", "13", "14"]], ["Computer science and testing", ["15", "16", "18"]], ["Cloud and delivery", ["17", "22", "19"]], ["AI", ["23"]], ["Coding challenges", ["20", "21"]]];
+const escH = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-class ClaudeTree {
+/* The activity-bar side panel: one compact view with progress, next step, navigation, topics and Claude status. */
+class SidebarProvider {
   constructor(context) {
     this.context = context;
-    this._e = new vscode.EventEmitter();
-    this.onDidChangeTreeData = this._e.event;
+    this.view = null;
+  }
+  async model() {
+    const st = this.context.globalState.get(STATE) || {};
+    const m = st.qa || {};
+    const total = INDEX.qa.length, done = INDEX.qa.filter((x) => m[x.id] === 1).length, revisit = INDEX.qa.filter((x) => m[x.id] === 0).length;
+    const days = st.days || {}, d = new Date();
+    const key = (x) => x.toISOString().slice(0, 10);
+    const todayN = days[key(d)] || 0;
+    if (!todayN) d.setDate(d.getDate() - 1);
+    let streak = 0;
+    while (days[key(d)]) { streak++; d.setDate(d.getDate() - 1); }
+    const gaps = Object.values(st.gaps || {}).filter((g) => g && g.status === "open").length;
+    const nx = INDEX.qa.find((x) => m[x.id] === undefined);
+    const topics = Object.keys(INDEX.topics).sort().filter((k) => INDEX.qa.some((x) => x.topic === k)).map((k) => {
+      const it = INDEX.qa.filter((x) => x.topic === k);
+      return { key: k, name: INDEX.topics[k], done: it.filter((x) => m[x.id] === 1).length, total: it.length, studied: !!(st.studied || {})[k] };
+    });
+    let claude;
+    if (backend() === "claudeCode") claude = findClaudeBinary() ? { ok: true, text: "Claude Code connected", sub: "Uses your Claude login" } : { ok: false, text: "Claude Code not found", sub: "Install the Claude Code extension" };
+    else claude = (await this.context.secrets.get(KEY)) ? { ok: true, text: "API key stored", sub: "Stored in VS Code secret storage" } : { ok: false, text: "No API key", sub: "Add one to use Claude" };
+    return { total, done, revisit, graded: Object.keys(st.log || {}).length, streak, todayN, gaps, next: nx ? { id: nx.id, q: short(nx.question, 60) } : null, topics, claude };
+  }
+  html(md) {
+    const bar = (a, b) => `<div class="bar"><i style="width:${b ? Math.round((100 * a) / b) : 0}%"></i></div>`;
+    const nav = [["home", "home", "Home"], ["study", "book", "Study guides"], ["practice", "comment-discussion", "Practice"], ["progress", "graph", "Progress"], ["gaps", "target", "Gaps" + (md.gaps ? ` (${md.gaps})` : "")], ["answers", "history", "My answers"], ["job", "briefcase", "Job prep"], ["browse", "search", "Browse"]];
+    const topics = TOPIC_GROUPS.map(([g, ks]) => {
+      const rows = ks.map((k) => md.topics.find((t) => t.key === k)).filter(Boolean);
+      if (!rows.length) return "";
+      return `<details class="g"><summary>${escH(g)}<span>${rows.reduce((a, t) => a + t.done, 0)}/${rows.reduce((a, t) => a + t.total, 0)}</span></summary>${rows.map((t) => `<button class="t" data-a="study" data-id="${t.key}"><span class="tn">${escH(t.name)}</span><span class="tc">${t.done}/${t.total}</span>${bar(t.done, t.total)}</button>`).join("")}</details>`;
+    }).join("");
+    const nonce = require("crypto").randomBytes(16).toString("base64");
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'">
+<style>
+*{box-sizing:border-box}body{overflow-wrap:anywhere;font:var(--vscode-font-size) var(--vscode-font-family);color:var(--vscode-foreground);padding:10px 12px 18px;margin:0}
+h2{font-size:1.05em;margin:0}.mute{color:var(--vscode-descriptionForeground)}small{color:var(--vscode-descriptionForeground)}
+.hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}
+.bar{height:4px;background:var(--vscode-widget-border,#8884);border-radius:2px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--vscode-progressBar-background,#0a7)}
+.next{width:100%;padding:10px;border-radius:6px;background:var(--vscode-button-background);color:var(--vscode-button-foreground);margin:10px 0}
+.next:hover{background:var(--vscode-button-hoverBackground)}.next b{display:block}.next small{color:inherit;opacity:.85}
+.stat{display:flex;gap:14px;margin:8px 0 2px;font-size:.9em}.stat b{font-size:1.25em;display:block;line-height:1.2}
+.nv{display:flex;flex-direction:column;margin:12px -4px 4px}.nv button{display:flex;gap:8px;align-items:center;padding:5px 8px;border-radius:4px}
+.nv button:hover,.t:hover{background:var(--vscode-list-hoverBackground)}
+.sec{margin:14px 0 4px;font-weight:600}
+.g{border-top:1px solid var(--vscode-widget-border,#8884);padding:4px 0}.g summary{cursor:pointer;display:flex;justify-content:space-between;padding:3px 0}.g summary span{color:var(--vscode-descriptionForeground)}
+.t{display:grid;grid-template-columns:1fr auto;gap:2px 8px;width:100%;padding:4px 6px;border-radius:4px}.t .bar{grid-column:1/3}.tc{color:var(--vscode-descriptionForeground);font-variant-numeric:tabular-nums}
+.cl{border-top:1px solid var(--vscode-widget-border,#8884);margin-top:14px;padding-top:10px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:${md.claude.ok ? "var(--vscode-testing-iconPassed,#3a3)" : "var(--vscode-editorWarning-foreground,#c80)"}}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.sb{padding:3px 9px;border:1px solid var(--vscode-button-border,var(--vscode-widget-border,#8886));border-radius:4px}.sb:hover{background:var(--vscode-list-hoverBackground)}
+</style></head><body>
+<div class="hd"><h2>Interview Bank</h2><small>${md.streak} day streak, ${Math.min(md.todayN, 99)} today</small></div>
+<div>${md.done} of ${md.total} interview questions nailed</div>${bar(md.done, md.total)}
+<div class="stat"><span><b>${md.graded}</b><small>graded</small></span><span><b>${md.revisit}</b><small>to revisit</small></span><span><b>${md.gaps}</b><small>open gaps</small></span></div>
+${md.next ? `<button class="next" data-a="openQA" data-id="${escH(md.next.id)}"><b>Continue where you left off</b><small>${escH(md.next.q)}</small></button>` : `<div class="next"><b>All questions rated</b><small>Open Progress to review weak spots</small></div>`}
+<nav class="nv" aria-label="Go to">${nav.map(([id, ic, l]) => `<button data-a="nav" data-id="${id}"><span class="codicon">${ic === "home" ? "🏠" : ic === "book" ? "📚" : ic === "comment-discussion" ? "💬" : ic === "graph" ? "📊" : ic === "target" ? "🎯" : ic === "history" ? "📈" : ic === "briefcase" ? "🧭" : "🔎"}</span>${escH(l)}</button>`).join("")}</nav>
+<div class="sec">Topics</div>${topics}
+<div class="cl"><div class="sec" style="margin-top:0">Claude coach</div><div><span class="dot"></span>${escH(md.claude.text)}</div><small>${escH(md.claude.sub)}</small>
+<div class="row"><button class="sb" data-a="cmd" data-id="javaInterviewBank.testClaude">Test connection</button><button class="sb" data-a="cmd" data-id="javaInterviewBank.openSettings">Settings</button><button class="sb" data-a="cmd" data-id="javaInterviewBank.explainSelection">Explain selected code</button></div></div>
+<script nonce="${nonce}">const v=acquireVsCodeApi();document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b)v.postMessage({a:b.dataset.a,id:b.dataset.id})});</script></body></html>`;
+  }
+  async render() {
+    if (this.view) this.view.webview.html = this.html(await this.model());
   }
   refresh() {
-    this._e.fire();
+    this.render();
   }
-  getTreeItem(n) {
-    return n;
-  }
-  async getChildren() {
-    const row = (label, icon, command, description, color) => {
-      const it = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.None);
-      it.iconPath = new vscode.ThemeIcon(icon, color ? new vscode.ThemeColor(color) : undefined);
-      if (command) it.command = { command, title: label };
-      if (description) it.description = description;
-      return it;
-    };
-    const common = [
-      row("Test connection", "plug", "javaInterviewBank.testClaude"),
-      row("Grade my answers, explain, mock interview", "comment-discussion", "javaInterviewBank.open", "inside the app"),
-      row("Explain selected code (editor)", "sparkle", "javaInterviewBank.explainSelection"),
-      row("Backend setting", "settings-gear", "javaInterviewBank.openSettings", backend() === "claudeCode" ? "Claude Code" : "API key"),
-    ];
-    if (backend() === "claudeCode") {
-      const found = !!findClaudeBinary();
-      return [
-        found
-          ? row("Claude Code found", "pass-filled", "javaInterviewBank.testClaude", "uses your Claude login, no API key", "testing.iconPassed")
-          : row("Claude Code not found", "warning", "javaInterviewBank.openSettings", "install the Claude Code extension", "editorWarning.foreground"),
-        ...common,
-      ];
-    }
-    const hasKey = !!(await this.context.secrets.get(KEY));
-    return [
-      hasKey ? row("Connected", "pass-filled", "javaInterviewBank.testClaude", "API key stored securely", "testing.iconPassed") : row("Not connected", "warning", "javaInterviewBank.setApiKey", "click to add your API key", "editorWarning.foreground"),
-      ...common,
-      row(hasKey ? "Remove API key" : "Set API key", "key", hasKey ? "javaInterviewBank.clearApiKey" : "javaInterviewBank.setApiKey"),
-    ];
+  async resolveWebviewView(view) {
+    this.view = view;
+    view.webview.options = { enableScripts: true };
+    view.onDidDispose(() => { if (this.view === view) this.view = null; });
+    view.webview.onDidReceiveMessage((m) => {
+      if (!m || typeof m !== "object") return;
+      const ctx = this.context;
+      if (m.a === "nav") openPanel(ctx, { type: "init", action: "nav", id: String(m.id) });
+      else if (m.a === "study") openPanel(ctx, { type: "init", action: "study", id: String(m.id) });
+      else if (m.a === "openQA") openPanel(ctx, { type: "init", action: "openQA", id: String(m.id) });
+      else if (m.a === "cmd" && /^javaInterviewBank\.(testClaude|openSettings|explainSelection)$/.test(m.id)) vscode.commands.executeCommand(m.id);
+    });
+    await this.render();
   }
 }
 
@@ -1010,8 +997,7 @@ async function testClaude(context) {
 
 function activate(context) {
   loadIndex(context);
-  studyTree = new StudyTree(context);
-  claudeTree = new ClaudeTree(context);
+  sidebar = new SidebarProvider(context);
   context.subscriptions.push(
     vscode.commands.registerCommand("javaInterviewBank.open", () => openPanel(context)),
     vscode.commands.registerCommand("javaInterviewBank.prepareForJob", () => prepareForJob(context)),
@@ -1019,7 +1005,7 @@ function activate(context) {
     vscode.commands.registerCommand("javaInterviewBank.setApiKey", () => setApiKey(context)),
     vscode.commands.registerCommand("javaInterviewBank.clearApiKey", async () => {
       await context.secrets.delete(KEY);
-      claudeTree.refresh();
+      sidebar.refresh();
       vscode.window.showInformationMessage("Anthropic API key removed.");
     }),
     vscode.commands.registerCommand("javaInterviewBank.openQuestion", (id) => openPanel(context, { type: "init", action: "openQA", id })),
@@ -1038,13 +1024,12 @@ function activate(context) {
     }),
     vscode.commands.registerCommand("javaInterviewBank.testClaude", () => testClaude(context)),
     vscode.commands.registerCommand("javaInterviewBank.openSettings", () => vscode.commands.executeCommand("workbench.action.openSettings", "javaInterviewBank")),
-    vscode.window.registerTreeDataProvider("javaInterviewBank.study", studyTree),
-    vscode.window.registerTreeDataProvider("javaInterviewBank.claude", claudeTree),
+    vscode.window.registerWebviewViewProvider("javaInterviewBank.home", sidebar),
     context.secrets.onDidChange((e) => {
-      if (e.key === KEY) claudeTree.refresh();
+      if (e.key === KEY) sidebar.refresh();
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration("javaInterviewBank")) claudeTree.refresh();
+      if (e.affectsConfiguration("javaInterviewBank")) sidebar.refresh();
     })
   );
   if (vscode.workspace.getConfiguration("javaInterviewBank").get("showStatusBar") !== false) {
@@ -1141,4 +1126,4 @@ function deactivate() {
   stopNativeVoice(false);
 }
 
-module.exports = { activate, deactivate, _test: { startNativeVoice, stopNativeVoice, startsOver, speakable, speakAloud, stopSpeaking, ensureHelper, runChallenge, findJava, startVoice, endVoice, buildRequest, callClaude, callClaudeCode, findClaudeBinary, requestToPrompt, checkUrl, pageHtml, StudyTree, ClaudeTree, loadIndex } };
+module.exports = { activate, deactivate, _test: { startNativeVoice, stopNativeVoice, startsOver, speakable, speakAloud, stopSpeaking, ensureHelper, runChallenge, findJava, startVoice, endVoice, buildRequest, callClaude, callClaudeCode, findClaudeBinary, requestToPrompt, checkUrl, pageHtml, SidebarProvider, loadIndex } };
