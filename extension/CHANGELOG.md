@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.1
+- The top menu is now a menu button in the top-right corner that opens a dropdown (arrow keys and Esc work). A badge on the button shows open gaps.
+
+## 0.14.0
+- Standard icon set: emoji replaced by VS Code Codicons (inline SVG) in the top bar, nav, home page, topic rows and the side panel. Icons follow the theme colours.
+
+## 0.13.3
+- Simpler side panel: progress line, Continue button, a plain list of screens with a Gaps badge, collapsible Topics, and one Claude status line with Test and Settings links.
+
+## 0.13.2
+- Rebuild of 0.13.1, no functional changes.
+
 ## 0.13.1
 - Practice: the New / Revisit / Nailed filter is now a dropdown.
 

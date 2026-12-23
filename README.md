@@ -65,3 +65,6 @@ Test: `node extension/test/extension.test.js` (no dependencies).
 MIT. All content is original and written for learning, not taken from any employer's interview. Keep contributions original too.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Icons are VS Code Codicons by Microsoft, licensed CC BY 4.0 (https://github.com/microsoft/vscode-codicons).
+

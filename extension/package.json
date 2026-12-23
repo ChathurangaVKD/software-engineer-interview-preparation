@@ -2,7 +2,7 @@
   "name": "java-interview-bank",
   "displayName": "Java Interview Bank",
   "description": "Prepare for Java and backend interviews in VS Code: 1,200+ MCQs, 240+ short interview Q&A with model answers, coding challenges, a job-description prep path and an optional Claude coach.",
-  "version": "0.13.1",
+  "version": "0.14.1",
   "publisher": "chathurangavkd",
   "license": "MIT",
   "engines": {

@@ -74,7 +74,7 @@ const context = {
   const md0 = await side.model();
   assert.ok(md0.topics.length >= 21 && md0.total === 279 && md0.done === 0 && md0.next, "sidebar model");
   const html0 = side.html(md0);
-  assert.ok(/Content-Security-Policy/.test(html0) && /Study guides/.test(html0) && /Claude coach/.test(html0) && /0 of 279/.test(html0));
+  assert.ok(/Content-Security-Policy/.test(html0) && /Study guides/.test(html0) && /Claude/.test(html0) && /0 of 279/.test(html0));
   const sent = [];
   let sideMsg; await side.resolveWebviewView({ webview: { options: {}, html: "", onDidReceiveMessage: (f) => (sideMsg = f) }, onDidDispose() {} });
   assert.ok(status.text.startsWith("$(book) 0/279"), status.text);
