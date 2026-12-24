@@ -3,7 +3,7 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 [![CI](https://github.com/ChathurangaVKD/software-engineering-interview-and-exam-prep/actions/workflows/ci.yml/badge.svg)](https://github.com/ChathurangaVKD/software-engineering-interview-and-exam-prep/actions/workflows/ci.yml)
 
-Prepare for software engineering interviews, and for the AWS Certified Security - Specialty exam, inside VS Code. It is a VS Code extension only; there is no website. The extension itself is called **Java Interview Bank** in the Extensions list.
+Prepare for software engineering interviews, and for the AWS Certified Security - Specialty exam, inside VS Code. It is a VS Code extension only; there is no website. The extension itself is called **Interview and Exam Prep** in the Extensions list.
 
 | Home | Study guides |
 |---|---|
@@ -36,9 +36,9 @@ Prepare for software engineering interviews, and for the AWS Certified Security 
 
 1. Download `java-interview-bank-<version>.vsix` from the [latest release](https://github.com/ChathurangaVKD/software-engineering-interview-and-exam-prep/releases/latest).
 2. In VS Code open the Command Palette and run **Extensions: Install from VSIX…**, then pick the file. Or run `code --install-extension java-interview-bank-<version>.vsix`.
-3. Click the book icon in the activity bar, or run **Java Interview Bank: Open**.
+3. Click the book icon in the activity bar, or run **Interview and Exam Prep: Open**.
 
-For Claude features, install the [Claude Code extension](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) and sign in, then run **Java Interview Bank: Test Claude Connection**.
+For Claude features, install the [Claude Code extension](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) and sign in, then run **Interview and Exam Prep: Test Claude Connection**.
 
 To speak your answers, press 🎤 under a question. VS Code's free "VS Code Speech" extension is offered for install the first time.
 

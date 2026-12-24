@@ -1,6 +1,8 @@
-# Java Interview Bank
+# Interview and Exam Prep: Java, Spring, AWS
 
-Prepare for Java and backend interviews inside VS Code.
+Prepare for software engineering interviews, and for the AWS Certified Security - Specialty (SCS-C03) exam, inside VS Code.
+
+- **Certification path**: a separate path for SCS-C03, from the big picture to each domain, with study notes in the official outline order and original practice questions. Open it from the Home page or the menu.
 
 - **Interview Q&A**: short, A-to-Z ordered questions. Think, reveal a hint, then read an organised model answer. Rate yourself Nailed or Revisit.
 - **Highlights**: select text in any model answer to highlight it in three colours. They are saved and listed in My answers.
@@ -10,11 +12,11 @@ Prepare for Java and backend interviews inside VS Code.
 - **Your answers, tracked**: speak or type your answer, get a score, and see all answers, scores by topic and a Claude skill review in **My answers**.
 - **Claude coach (optional)**: grade your own answer, ask for a different explanation, ask follow-ups, or run a mock interview.
 
-Open it from the activity bar (book icon) or run **Java Interview Bank: Open**.
+Open it from the activity bar (book icon) or run **Interview and Exam Prep: Open**.
 
 ## Claude and privacy
 
-The Claude coach runs through the **Claude Code extension** (`anthropic.claude-code`) that you already use, so there is no API key to paste. Sign in to Claude Code once, then run **Java Interview Bank: Test Claude Connection**.
+The Claude coach runs through the **Claude Code extension** (`anthropic.claude-code`) that you already use, so there is no API key to paste. Sign in to Claude Code once, then run **Interview and Exam Prep: Test Claude Connection**.
 
 - Text is sent only when you click a Claude button, after a one-time consent.
 - Claude runs in print mode with all tools disabled, so it can only reply with text.

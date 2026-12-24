@@ -1,9 +1,9 @@
 {
   "name": "java-interview-bank",
-  "displayName": "Java Interview Bank",
+  "displayName": "Interview and Exam Prep: Java, Spring, AWS",
   "icon": "media/icon.png",
-  "description": "Prepare for Java and backend interviews in VS Code: 1,200+ MCQs, 240+ short interview Q&A with model answers, coding challenges, a job-description prep path and an optional Claude coach.",
-  "version": "0.16.6",
+  "description": "Prepare for software engineering interviews and the AWS Security Specialty (SCS-C03) exam in VS Code: interview Q&A with model answers, MCQs, coding challenges, a job-description path, a certification path with notes in the official outline order, and an optional Claude coach.",
+  "version": "0.17.0",
   "publisher": "chathurangavkd",
   "license": "MIT",
   "engines": {
@@ -40,73 +40,73 @@
       {
         "command": "javaInterviewBank.open",
         "title": "Open",
-        "category": "Java Interview Bank",
+        "category": "Interview and Exam Prep",
         "icon": "$(book)"
       },
       {
         "command": "javaInterviewBank.prepareForJob",
         "title": "Prepare for a Job Description",
-        "category": "Java Interview Bank",
+        "category": "Interview and Exam Prep",
         "icon": "$(target)"
       },
       {
         "command": "javaInterviewBank.explainSelection",
         "title": "Explain Selection as an Interview Answer (Claude)",
-        "category": "Java Interview Bank"
+        "category": "Interview and Exam Prep"
       },
       {
         "command": "javaInterviewBank.voiceDiagnostics",
         "title": "Check Voice Setup",
-        "category": "Java Interview Bank"
+        "category": "Interview and Exam Prep"
       },
       {
         "command": "javaInterviewBank.dictate",
         "title": "Start Dictating Answer",
-        "category": "Java Interview Bank",
+        "category": "Interview and Exam Prep",
         "icon": "$(mic)"
       },
       {
         "command": "javaInterviewBank.finishVoice",
         "title": "Use This Spoken Answer",
-        "category": "Java Interview Bank",
+        "category": "Interview and Exam Prep",
         "icon": "$(check)"
       },
       {
         "command": "javaInterviewBank.setApiKey",
         "title": "Set Anthropic API Key",
-        "category": "Java Interview Bank"
+        "category": "Interview and Exam Prep"
       },
       {
         "command": "javaInterviewBank.clearApiKey",
         "title": "Remove Anthropic API Key",
-        "category": "Java Interview Bank"
+        "category": "Interview and Exam Prep"
       },
       {
         "command": "javaInterviewBank.openQuestion",
         "title": "Open Question",
-        "category": "Java Interview Bank"
+        "category": "Interview and Exam Prep"
       },
       {
         "command": "javaInterviewBank.continue",
         "title": "Continue Where I Left Off",
-        "category": "Java Interview Bank",
+        "category": "Interview and Exam Prep",
         "icon": "$(debug-continue)"
       },
       {
         "command": "javaInterviewBank.daily",
         "title": "Question of the Day",
-        "category": "Java Interview Bank",
+        "category": "Interview and Exam Prep",
         "icon": "$(lightbulb)"
       },
       {
         "command": "javaInterviewBank.testClaude",
         "title": "Test Claude Connection",
-        "category": "Java Interview Bank"
+        "category": "Interview and Exam Prep"
       },
       {
         "command": "javaInterviewBank.openSettings",
         "title": "Open Settings",
-        "category": "Java Interview Bank"
+        "category": "Interview and Exam Prep"
       }
     ],
     "menus": {
@@ -149,7 +149,7 @@
       ]
     },
     "configuration": {
-      "title": "Java Interview Bank",
+      "title": "Interview and Exam Prep",
       "properties": {
         "javaInterviewBank.claudeBackend": {
           "type": "string",
@@ -207,7 +207,7 @@
         "javaInterviewBank.showStatusBar": {
           "type": "boolean",
           "default": true,
-          "description": "Show the Java Interview Bank button in the status bar."
+          "description": "Show the Interview and Exam Prep button in the status bar."
         }
       }
     },
@@ -215,7 +215,7 @@
       "activitybar": [
         {
           "id": "javaInterviewBank",
-          "title": "Interview Bank",
+          "title": "Interview and Exam Prep",
           "icon": "media/icon.svg"
         }
       ]
@@ -224,7 +224,7 @@
       "javaInterviewBank": [
         {
           "id": "javaInterviewBank.home",
-          "name": "Interview Bank",
+          "name": "Interview and Exam Prep",
           "type": "webview"
         }
       ]
@@ -232,13 +232,13 @@
     "walkthroughs": [
       {
         "id": "javaInterviewBank.start",
-        "title": "Get started with Java Interview Bank",
+        "title": "Get started with Interview and Exam Prep",
         "description": "Study with short interview questions, build a prep path from a job ad and get coaching from Claude.",
         "steps": [
           {
             "id": "open",
             "title": "Open the study app",
-            "description": "1,200+ MCQs, 240+ short interview Q&A with model answers, and Java and SQL coding challenges.\n[Open Java Interview Bank](command:javaInterviewBank.open)",
+            "description": "1,200+ MCQs, 240+ short interview Q&A with model answers, and Java and SQL coding challenges.\n[Open Interview and Exam Prep](command:javaInterviewBank.open)",
             "media": {
               "markdown": "media/walkthrough/open.md"
             },

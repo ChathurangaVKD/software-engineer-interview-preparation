@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+- Renamed to **Interview and Exam Prep** (it was Java Interview Bank), to match what it now covers. The extension id and your saved progress are unchanged.
+- The Home page has a Certification card with progress and a Start or Continue button, kept separate from interview readiness.
+- New Certification path screen (also in the menu and the side panel): the SCS-C03 exam in study order, the big picture first, then the domains by weight, then a mock exam, with progress for each step.
+- Mermaid diagrams: a mermaid code block in any answer or lesson now renders as a diagram (Mermaid 13, MIT licence, bundled so it works offline). The SCS-C03 big-picture lessons use it.
+
 ## 0.16.6
 - Outline rows have proper spacing: each skill is its own padded row with clear gaps between sections. Course pages say "What the exam looks for" and give an exam-style study order.
 

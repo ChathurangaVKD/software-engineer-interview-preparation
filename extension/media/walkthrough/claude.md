@@ -1,6 +1,6 @@
 # Connect Claude (optional)
 
-The coach uses the **Claude Code extension** you already have, so there is **no API key** to paste. Install it (`anthropic.claude-code`) and sign in once, then run **Java Interview Bank: Test Claude Connection**.
+The coach uses the **Claude Code extension** you already have, so there is **no API key** to paste. Install it (`anthropic.claude-code`) and sign in once, then run **Interview and Exam Prep: Test Claude Connection**.
 
 With Claude connected you can:
 

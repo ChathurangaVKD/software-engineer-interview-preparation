@@ -6,13 +6,15 @@ A:
 This certification proves you can secure workloads on AWS: spot problems, respond to them, protect the network, control who can do what, protect data, and govern many accounts. It is a scenario exam. You are rarely asked what a service is; you are asked which service or setting solves a situation, and why the other choices are worse.
 
 ## How it fits together
-```
-        GOVERN (Domain 6)  accounts, guardrails, compliance
-   ┌─────────────────────────────────────────────────────┐
-   │ PROTECT: Infrastructure (3)   Identity (4)   Data (5) │
-   └───────────────┬─────────────────────────┬───────────┘
-                   │ events and logs         │ findings
-            DETECT (Domain 1) ───────> RESPOND (Domain 2)
+```mermaid
+flowchart TB
+  G["GOVERN - Domain 6: accounts, guardrails, compliance"]
+  P["PROTECT - Infrastructure (3), Identity (4), Data (5)"]
+  D["DETECT - Domain 1"]
+  R["RESPOND - Domain 2"]
+  G --> P
+  P -- events and logs --> D
+  D -- findings --> R
 ```
 Protect so fewer things go wrong, detect what still does, respond and recover, and govern all of it across accounts.
 
@@ -43,11 +45,11 @@ A:
 You sit one exam and need an overall passing score. You do not have to pass each domain separately, so a strong domain can offset a weaker one, but a very weak one still costs you many points.
 
 ## How it fits together
-```
-65 questions
- ├─ 50 scored      ── count toward 100-1,000 scaled score, pass at 750
- └─ 15 unscored    ── look the same, you cannot tell which
-Question types: multiple choice | multiple response | ordering | matching
+```mermaid
+flowchart LR
+  Q["65 questions"] --> S["50 scored: count toward 100-1,000, pass at 750"]
+  Q --> U["15 unscored: look the same, you cannot tell which"]
+  S --- T["Types: multiple choice, multiple response, ordering, matching"]
 ```
 
 ## Tiny example
