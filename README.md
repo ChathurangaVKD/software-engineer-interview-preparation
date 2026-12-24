@@ -5,11 +5,42 @@
 
 Prepare for software engineering interviews, and for the AWS Certified Security - Specialty exam, inside VS Code. It is a VS Code extension only; there is no website. The extension itself is called **Interview and Exam Prep** in the Extensions list.
 
-| Home | Study guides |
-|---|---|
-| ![Home](docs/screenshots/home.png) | ![Study guides](docs/screenshots/study-guides.png) |
-| **Practice with model answers** | **AWS exam course: notes in the official outline order** |
-| ![Practice](docs/screenshots/practice-answer.png) | ![AWS exam outline](docs/screenshots/aws-exam-outline.png) |
+## Screenshots
+
+### Home
+Your streak, readiness, the next best step, and a separate card for the certification path.
+
+![Home](docs/screenshots/home.png)
+
+### Study guides
+Read a topic before you practise its questions.
+
+![Study guides](docs/screenshots/study-guides.png)
+
+### Practice with model answers
+Think, reveal a hint, then read the model answer and rate yourself.
+
+![Practice with a model answer](docs/screenshots/practice-answer.png)
+
+### Certification path
+The AWS Security Specialty exam in study order: the big picture first, then the six domains by weight, then a mock exam.
+
+![Certification path](docs/screenshots/certification-path.png)
+
+### Notes in the official exam outline order
+Domain, then task, then each of the 70 skills, with what to know, key points, a watch-out and a quick check.
+
+![AWS exam outline](docs/screenshots/aws-exam-outline.png)
+
+### Diagrams
+Lessons use Mermaid diagrams, drawn offline inside the extension.
+
+![Mermaid diagram in a lesson](docs/screenshots/mermaid-diagram.png)
+
+### Progress
+Readiness by topic and your trend over time.
+
+![Progress](docs/screenshots/progress.png)
 
 ## Two things in one extension
 
@@ -22,11 +53,13 @@ Prepare for software engineering interviews, and for the AWS Certified Security 
 - **Highlights**: select text almost anywhere to highlight it in three colours. Saved and listed in My answers.
 - **Claude coach (optional)**: grade, explain differently, ask follow-ups, mock interview. It uses the Claude Code extension's login, so there is no API key to paste.
 - **MCQs** in Learn and Mock interview modes, a progress dashboard, gap tracker and Smart practice.
+- Pages use the full window width, and any answer can include a ```` ```mermaid ```` diagram.
 
 **2. Exam course: AWS Certified Security - Specialty (SCS-C03)**, kept separate from the interview topics.
 
 - A **big-picture overview** first: what the exam is, how it is scored, the six domains, the 16 sections, a service map and how to study.
-- A **section lesson** for each of the 16 exam sections, in one shape: the idea in plain words, how it fits together, a tiny example, key points, traps and a self-check.
+- A **section lesson** for each of the 16 exam sections, in one shape: the idea in plain words, how it fits together (as a Mermaid diagram), a tiny example, key points, traps and a self-check.
+- A **Certification path** screen and a Home card that keep the exam separate from interview prep and show your progress through it.
 - **Study notes in the official outline order**: domain, then task, then each of the 70 skills, with what to know, key points, a watch-out and a quick check.
 - **Question bank**: key facts and edge cases for each domain, and **363 original questions**, 44 of them edge cases and traps. Every one of the 70 skills in the official exam guide has at least 3 questions.
 - A companion repository has the same material as plain files plus a skill-by-skill coverage map: [AWS-Certified-Security-Specialty-SCS-C03](https://github.com/ChathurangaVKD/AWS-Certified-Security-Specialty-SCS-C03).
