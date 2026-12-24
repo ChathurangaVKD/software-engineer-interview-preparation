@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.4
+- The SCS-C03 study guides now show the official outline: lessons first, then each task with its skills as openable notes, in the order of the exam guide.
+
 ## 0.16.3
 - SCS-C03 study notes rewritten to follow the official exam outline exactly: one note for each of the 70 skills, in the guide's order and wording, grouped by task. Each has what to know, key points, a watch-out and a quick check.
 

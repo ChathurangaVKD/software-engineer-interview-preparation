@@ -8,8 +8,8 @@ Prepare for software engineering interviews, and for the AWS Certified Security 
 | Home | Study guides |
 |---|---|
 | ![Home](docs/screenshots/home.png) | ![Study guides](docs/screenshots/study-guides.png) |
-| **Practice with model answers** | **AWS exam course: start with the big picture** |
-| ![Practice](docs/screenshots/practice-answer.png) | ![AWS course overview](docs/screenshots/aws-course-overview.png) |
+| **Practice with model answers** | **AWS exam course: notes in the official outline order** |
+| ![Practice](docs/screenshots/practice-answer.png) | ![AWS exam outline](docs/screenshots/aws-exam-outline.png) |
 
 ## Two things in one extension
 
@@ -27,7 +27,8 @@ Prepare for software engineering interviews, and for the AWS Certified Security 
 
 - A **big-picture overview** first: what the exam is, how it is scored, the six domains, the 16 sections, a service map and how to study.
 - A **section lesson** for each of the 16 exam sections, in one shape: the idea in plain words, how it fits together, a tiny example, key points, traps and a self-check.
-- **Study notes** with key facts and edge cases for each domain, and **363 original questions**, 44 of them edge cases and traps. Every one of the 70 skills in the official exam guide has at least 3 questions.
+- **Study notes in the official outline order**: domain, then task, then each of the 70 skills, with what to know, key points, a watch-out and a quick check.
+- **Question bank**: key facts and edge cases for each domain, and **363 original questions**, 44 of them edge cases and traps. Every one of the 70 skills in the official exam guide has at least 3 questions.
 - A companion repository has the same material as plain files plus a skill-by-skill coverage map: [AWS-Certified-Security-Specialty-SCS-C03](https://github.com/ChathurangaVKD/AWS-Certified-Security-Specialty-SCS-C03).
 - The questions are original, not real exam items. Not affiliated with or endorsed by AWS.
 
