@@ -6,13 +6,14 @@ A:
 Authentication answers "who are you?". Different callers need different answers: staff, your app's customers, software on AWS, software outside AWS, and pipelines. The safest pattern is always short-lived credentials from a role, never long-term keys.
 
 ## How it fits together
-```
-Staff          ──> IdP ──> IAM Identity Center ──> permission set ──> role in the account
-Customers      ──> Cognito user pool (JWT) ──> Cognito identity pool ──> temporary AWS credentials
-AWS compute    ──> instance profile / execution role / task role
-Outside AWS    ──> IAM Roles Anywhere (X.509 certificate)
-CI/CD          ──> OIDC provider ──> AssumeRoleWithWebIdentity
-On-prem AD     ──> Directory Service (AD Connector, Managed Microsoft AD)
+```mermaid
+flowchart LR
+  S["Staff"] --> IDP["IdP"] --> IC["IAM Identity Center"] --> PS["Permission set"] --> R["Role in the account"]
+  CU["Customers"] --> UP["Cognito user pool: JWT"] --> IP["Cognito identity pool"] --> TC["Temporary AWS credentials"]
+  CO["AWS compute"] --> IPF["Instance profile, execution role, task role"]
+  OU["Outside AWS"] --> RA["IAM Roles Anywhere: X.509 certificate"]
+  CI["CI/CD"] --> OIDC["OIDC provider"] --> AW["AssumeRoleWithWebIdentity"]
+  AD["On-prem AD"] --> DS["Directory Service: AD Connector, Managed Microsoft AD"]
 ```
 
 ## Tiny example
@@ -46,15 +47,13 @@ A:
 Authorization answers "what may you do?". AWS collects every policy that applies to a request. Guardrails (SCPs, RCPs, permissions boundaries, session policies, endpoint policies) set the ceiling. Identity and resource policies grant. Any explicit deny stops everything.
 
 ## How it fits together
-```
-Request ─> explicit deny? ─yes─> DENY
-              │no
-              v
-  limits: RCP, SCP, boundary, session policy, endpoint policy  (all must allow)
-              v
-  grant: identity policy and/or resource policy (cross-account: both)
-              v
-            ALLOW
+```mermaid
+flowchart TD
+  Q["Request"] --> D{"Explicit deny?"}
+  D -- yes --> DENY["DENY"]
+  D -- no --> L["Limits: RCP, SCP, boundary, session policy, endpoint policy. All must allow"]
+  L --> G["Grant: identity policy and/or resource policy. Cross-account needs both"]
+  G --> A["ALLOW"]
 ```
 Resource policies, boundaries and session policies interact in detail depending on the principal type; read the AWS evaluation logic when it matters.
 

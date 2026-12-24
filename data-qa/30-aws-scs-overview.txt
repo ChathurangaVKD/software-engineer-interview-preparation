@@ -198,16 +198,16 @@ A:
 Most questions have one answer that is the most secure, most managed and least effort. Learn a few rules and apply them to wording such as "least operational overhead", "immediately" and "across all accounts".
 
 ## How it fits together
-```
-Wording in the question           Lean towards
-least operational overhead   -->  managed / native feature
-across the whole organization -->  Organizations integration, delegated admin
-prevent                      -->  SCP, RCP, boundary, deny, resource policy
-detect / alert               -->  GuardDuty, Config, CloudTrail, Security Hub, EventBridge
-immediately (compromise)     -->  contain first (deny, isolate), then investigate
-without changing the app     -->  network or edge control (WAF, endpoint policy)
-temporary credentials        -->  roles and STS
-private access to a service  -->  VPC endpoint
+```mermaid
+flowchart LR
+  W1["least operational overhead"] --> A1["managed or native feature"]
+  W2["across the whole organization"] --> A2["Organizations integration, delegated admin"]
+  W3["prevent"] --> A3["SCP, RCP, boundary, deny, resource policy"]
+  W4["detect or alert"] --> A4["GuardDuty, Config, CloudTrail, Security Hub, EventBridge"]
+  W5["immediately, compromise"] --> A5["contain first, then investigate"]
+  W6["without changing the app"] --> A6["network or edge control: WAF, endpoint policy"]
+  W7["temporary credentials"] --> A7["roles and STS"]
+  W8["private access to a service"] --> A8["VPC endpoint"]
 ```
 
 ## Tiny example
@@ -238,11 +238,10 @@ A:
 Go from the whole picture to the details, then back to practice. Do not start by reading every edge case.
 
 ## How it fits together
-```
-1 Overview (these notes)  ->  2 Section lesson  ->  3 Study notes and key facts
-        ^                                                    |
-        |                                                    v
- 6 Retry misses  <-  5 Timed mock exams  <-  4 Practice questions (by domain)
+```mermaid
+flowchart LR
+  A["1 Overview"] --> B["2 Section lesson"] --> C["3 Study notes and key facts"] --> D["4 Practice questions by domain"] --> E["5 Timed mock exams"] --> F["6 Retry misses"]
+  F -. repeat .-> D
 ```
 
 ## Tiny example

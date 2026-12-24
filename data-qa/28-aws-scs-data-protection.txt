@@ -6,11 +6,12 @@ A:
 Data moving over a network can be read or changed unless it is encrypted and the path is private. Require TLS at the edges, use private paths to AWS services, and turn on encryption between the parts of a distributed system too.
 
 ## How it fits together
-```
-Client ──TLS──> CloudFront / ALB / API Gateway ──TLS──> targets
-VPC ──endpoint (PrivateLink / gateway)──> AWS service
-On premises ──VPN (IPsec) | Direct Connect + VPN or MACsec──> AWS
-Inside a cluster: EMR in-transit encryption, EKS TLS, SageMaker inter-container, Nitro instance-to-instance
+```mermaid
+flowchart LR
+  CL["Client"] -- TLS --> E["CloudFront, ALB, API Gateway"] -- TLS --> T["Targets"]
+  VPC["VPC"] -- "endpoint: PrivateLink or gateway" --> SV["AWS service"]
+  ON["On premises"] -- "VPN IPsec, or Direct Connect + VPN, or MACsec" --> AWS["AWS"]
+  IN["Inside a cluster: EMR in-transit encryption, EKS TLS, SageMaker inter-container, Nitro instance-to-instance"]
 ```
 
 ## Tiny example

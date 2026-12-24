@@ -6,10 +6,12 @@ A:
 The edge is the first place traffic touches your system. Filter bad traffic there so it never reaches your servers: DDoS protection, web rules, geographic limits, and making sure the origin can only be reached through the edge.
 
 ## How it fits together
-```
-Internet ──> Route 53 ──> CloudFront ──> WAF ──> ALB / API Gateway ──> app
-                           │ OAC to S3                  ^ only CloudFront prefix list + secret header
-                           └ Shield Standard / Advanced
+```mermaid
+flowchart LR
+  I["Internet"] --> R["Route 53"] --> C["CloudFront"] --> W["WAF"] --> A["ALB or API Gateway"] --> APP["App"]
+  C -- "OAC" --> S3["S3"]
+  C --- SH["Shield Standard or Advanced"]
+  A -. "only CloudFront prefix list and secret header" .- APP
 ```
 
 ## Tiny example

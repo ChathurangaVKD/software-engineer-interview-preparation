@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.2
+- All the text diagrams in the SCS-C03 lessons (detection, logging, incident response, edge, identity, policy evaluation, encryption in transit, accounts, governance, exam tips and the study loop) are now Mermaid diagrams.
+
 ## 0.17.1
 - Pages use the full window width on wide screens (Home, Certification path, Progress and the other single-column screens were capped before).
 

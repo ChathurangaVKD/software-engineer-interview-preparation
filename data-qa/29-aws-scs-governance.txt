@@ -6,13 +6,13 @@ A:
 Many accounts give strong isolation. Organizations lets you manage them as one unit and set guardrails above every account. Control Tower builds a ready-made landing zone, and delegated administrators let security teams run tools without using the management account.
 
 ## How it fits together
-```
-Management account (billing, Organizations only)
- ├─ Security OU: Audit / security tooling, Log Archive
- ├─ Infrastructure OU: Network, shared services
- ├─ Workloads OU: prod, non-prod
- └─ Quarantine OU: deny-all SCP
-Policies: SCP (your principals) | RCP (resources) | declarative (service baselines) | tag, backup, AI opt-out
+```mermaid
+flowchart TD
+  M["Management account: billing, Organizations only"] --> S["Security OU: Audit, Log Archive"]
+  M --> I["Infrastructure OU: Network, shared services"]
+  M --> W["Workloads OU: prod, non-prod"]
+  M --> Q["Quarantine OU: deny-all SCP"]
+  P["Policies: SCP for your principals, RCP for resources, declarative for service baselines, tag, backup, AI opt-out"] -.-> M
 ```
 
 ## Tiny example
@@ -46,12 +46,12 @@ A:
 Secure by default means every account and Region gets the same tested setup. Write it as code, check it before it runs, apply it from one place, and share resources instead of copying them.
 
 ## How it fits together
-```
-CODE        CloudFormation (or third-party IaC) ──> cfn-lint, CloudFormation Guard, Hooks
-ROLL OUT    StackSets across accounts and Regions
-ENFORCE     Firewall Manager (WAF, security groups, Network Firewall, DNS Firewall, Shield Advanced)
-SHARE       RAM (subnets, transit gateways, resolver rules) | Service Catalog (approved products)
-ORGANISE    tags + tag policies
+```mermaid
+flowchart TD
+  C["CODE: CloudFormation or third-party IaC, checked by cfn-lint, CloudFormation Guard, Hooks"] --> R["ROLL OUT: StackSets across accounts and Regions"]
+  R --> E["ENFORCE: Firewall Manager for WAF, security groups, Network Firewall, DNS Firewall, Shield Advanced"]
+  E --> S["SHARE: RAM for subnets, transit gateways, resolver rules. Service Catalog for approved products"]
+  S --> O["ORGANISE: tags and tag policies"]
 ```
 
 ## Tiny example
@@ -81,12 +81,13 @@ A:
 Compliance is proving, continuously, that resources follow the rules. Detect drift automatically, fix it where you can, notify people, and collect evidence an auditor can use.
 
 ## How it fits together
-```
-DETECT   Config rules, conformance packs, aggregators ──┐
-STANDARDS Security Hub (FSBP, CIS, PCI DSS, NIST) ──────┼─> notify (EventBridge, SNS, User Notifications)
-FIX      remediation actions (SSM Automation)  <────────┘
-EVIDENCE Audit Manager (your usage)  |  Artifact (AWS reports and agreements)
-REVIEW   Well-Architected Tool, Trusted Advisor
+```mermaid
+flowchart LR
+  D["DETECT: Config rules, conformance packs, aggregators"] --> N["Notify: EventBridge, SNS, User Notifications"]
+  ST["STANDARDS: Security Hub, FSBP, CIS, PCI DSS, NIST"] --> N
+  N --> F["FIX: remediation actions, SSM Automation"]
+  F -. re-evaluate .-> D
+  EV["EVIDENCE: Audit Manager, Artifact"] --- RV["REVIEW: Well-Architected Tool, Trusted Advisor"]
 ```
 
 ## Tiny example

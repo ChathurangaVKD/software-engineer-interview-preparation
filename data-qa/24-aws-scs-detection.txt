@@ -6,13 +6,16 @@ A:
 Monitoring means deciding what "bad" looks like and being told when it happens. AWS has detectors for different kinds of bad: GuardDuty for attacker behaviour, Config for misconfiguration, Inspector for vulnerable software, Macie for sensitive data in S3. Security Hub collects what they find, and EventBridge or CloudWatch alarms turn a finding into a notification or an automatic fix.
 
 ## How it fits together
-```
-DETECT                       GATHER              ACT
-GuardDuty  (threats)    ──┐
-Config     (drift)      ──┤
-Inspector  (CVEs)       ──┼─> Security Hub ──> EventBridge ──> SNS / Lambda / SSM Automation
-Macie      (S3 data)    ──┘   (one view,        CloudWatch alarm ──> SNS
-Health checks, Synthetics ──────────────────────> alarm
+```mermaid
+flowchart LR
+  GD["GuardDuty: threats"] --> SH["Security Hub: one view"]
+  CF["Config: drift"] --> SH
+  IN["Inspector: CVEs"] --> SH
+  MA["Macie: S3 data"] --> SH
+  SH --> EB["EventBridge"]
+  EB --> ACT["SNS, Lambda, SSM Automation"]
+  HC["Health checks, Synthetics"] --> AL["CloudWatch alarm"]
+  AL --> SNS["SNS"]
 ```
 The arrows show typical pairings, not every supported route.
 
@@ -49,15 +52,18 @@ Once you have logs, you need to store, trust, query and share them. S3 suits che
 
 ## How it fits together
 Think in four steps: generate, collect, protect, analyse.
-```
-GENERATE                     COLLECT / STORE              ANALYSE
-CloudTrail (API calls)  ──┐
-VPC / TGW Flow Logs     ──┼─> S3 ───────────────────────> Athena (occasional SQL)
-Resolver query logs     ──┤   CloudWatch Logs ──────────> Logs Insights
-API Gateway access logs ──┘   OpenSearch Service ───────> search, correlation, dashboards
-AWS + third-party logs  ────> Security Lake (OCSF) ─────> subscribers, e.g. SIEM
-
-PROTECT: CloudTrail log file validation (signed digests)
+```mermaid
+flowchart LR
+  CT["CloudTrail: API calls"] --> S3["S3"]
+  VF["VPC and TGW flow logs"] --> S3
+  RQ["Resolver query logs"] --> S3
+  AG["API Gateway access logs"] --> CWL["CloudWatch Logs"]
+  S3 --> ATH["Athena: occasional SQL"]
+  CWL --> LI["Logs Insights"]
+  CWL --> OS["OpenSearch Service: search, dashboards"]
+  EXT["AWS and third-party logs"] --> SL["Security Lake: OCSF"]
+  SL --> SUB["Subscribers, e.g. SIEM"]
+  CT -. protect .-> V["Log file validation: signed digests"]
 ```
 The arrows show typical pairings, not every supported route.
 
@@ -95,8 +101,12 @@ A:
 When logs are missing, something along the path from source to destination is blocked. Walk the path in order: does the source have permission to write, can it reach the destination, is it configured to send, and is the destination willing to accept (bucket policy, key policy, destination policy)?
 
 ## How it fits together
-```
-SOURCE ──> permission? ──> network path? ──> config on? ──> DESTINATION policy / KMS key policy?
+```mermaid
+flowchart LR
+  A["SOURCE"] --> B{"Permission?"}
+  B --> C{"Network path?"}
+  C --> D{"Config on?"}
+  D --> E{"DESTINATION policy or KMS key policy?"}
 ```
 Check in that order. Most problems are found in the first or last box.
 

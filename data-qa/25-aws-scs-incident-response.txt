@@ -6,12 +6,10 @@ A:
 Incident response is won before the incident. Plan who can do what, build the tools and access in advance, write the steps down, automate the boring parts, and rehearse until the steps work under stress.
 
 ## How it fits together
-```
-PLAN               PREPARE                      TEST
-runbooks     ──>   separate accounts      ──>   game days
-playbooks          break-glass roles (MFA)      Fault Injection Service
-                   central immutable logs       Resilience Hub
-                   EventBridge automation
+```mermaid
+flowchart LR
+  P["PLAN: runbooks, playbooks"] --> R["PREPARE: separate accounts, break-glass roles with MFA, central immutable logs, EventBridge automation"]
+  R --> T["TEST: game days, Fault Injection Service, Resilience Hub"]
 ```
 
 ## Tiny example
@@ -43,9 +41,13 @@ A:
 When something is compromised, stop the damage first, keep the evidence, find out how far it went, remove every foothold, then rebuild clean. Deleting or terminating early destroys the evidence you need.
 
 ## How it fits together
-```
-CONTAIN ──> CAPTURE ──> INVESTIGATE ──> ERADICATE ──> RECOVER ──> LEARN
-deny / isolate  memory, disk   Detective, Athena   remove persistence   rebuild, restore   update runbooks
+```mermaid
+flowchart LR
+  A["CONTAIN: deny, isolate"] --> B["CAPTURE: memory, disk"]
+  B --> C["INVESTIGATE: Detective, Athena"]
+  C --> D["ERADICATE: remove persistence"]
+  D --> E["RECOVER: rebuild, restore"]
+  E --> F["LEARN: update runbooks"]
 ```
 
 ## Tiny example

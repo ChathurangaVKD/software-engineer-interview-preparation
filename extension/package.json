@@ -3,7 +3,7 @@
   "displayName": "Interview and Exam Prep: Java, Spring, AWS",
   "icon": "media/icon.png",
   "description": "Prepare for software engineering interviews and the AWS Security Specialty (SCS-C03) exam in VS Code: interview Q&A with model answers, MCQs, coding challenges, a job-description path, a certification path with notes in the official outline order, and an optional Claude coach.",
-  "version": "0.17.1",
+  "version": "0.17.2",
   "publisher": "chathurangavkd",
   "license": "MIT",
   "engines": {
