@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.3
+- SCS-C03 study notes rewritten to follow the official exam outline exactly: one note for each of the 70 skills, in the guide's order and wording, grouped by task. Each has what to know, key points, a watch-out and a quick check.
+
 ## 0.16.2
 - Home and Progress now count only the Java interview questions, so the SCS-C03 course no longer inflates the totals.
 - README rewritten with screenshots, the AWS exam course and the new repository name (software-engineering-interview-and-exam-prep).

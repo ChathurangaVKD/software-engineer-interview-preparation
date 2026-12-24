@@ -70,98 +70,195 @@ GuardDuty says an instance role's credentials are used from outside AWS. Revoke 
 2. How do you kill stolen role sessions? Revoke active sessions.
 3. Where do you analyse the disk? On a copy, in an isolated forensic account.
 ---
-Q: What is the incident response order and the rule of thumb?
-L: Junior
-H: Prepare, detect and analyse, contain, eradicate, recover, learn. Contain first and preserve evidence; never terminate first.
-A:
-## Lifecycle
-Prepare → detect and analyse → **contain** → eradicate → recover → learn.
-
-## Rules
-- **Contain first, investigate second.**
-- Preserve evidence: do not stop, reboot or terminate before memory is captured.
-- Work on **copies**, in an **isolated forensic account**.
-- Hunt for **persistence** before declaring success.
----
-Q: How do you respond to compromised IAM credentials?
+Q: Skill 2.1.1: Design and implement response plans and runbooks to respond to security incidents (for example, Systems Manager OpsCenter, Amazon SageMaker AI notebooks).
 L: Mid
-H: Deactivate the key or deny the principal, revoke role sessions, search CloudTrail, remove persistence, rotate secrets.
+H: A plan says who does what; a runbook says exactly how, step by step, so responders act the same way under stress.
 A:
-## Steps
-1. **Deactivate** the access key (do not delete yet) or attach a deny.
-2. For role sessions use **revoke active sessions**, which adds a deny on `aws:TokenIssueTime`.
-3. Search **CloudTrail** for everything the identity did.
-4. Remove **persistence**: new users, keys, roles, changed trust policies, Lambda functions, EC2 instances, KMS grants, scheduled rules.
-5. Rotate secrets the identity could read.
+_Exam task 2.1: Design and test an incident response plan_
 
-## Edge cases
-- A key leaked to a public repository may get an AWS **quarantine policy**, but you must still rotate it and investigate.
-- Root compromise: change the password, replace MFA, delete root keys, review all activity.
-- Role credentials stolen from an instance (an exfiltration finding): revoke sessions **and** rebuild the instance.
----
-Q: How do you handle a compromised EC2 instance?
-L: Senior
-H: Isolate with a quiet security group, remove from the Auto Scaling group, capture memory, snapshot disks, analyse a copy elsewhere, rebuild from a clean image.
-A:
-## Procedure
-1. Tag it, then remove it from load balancers and put it in **Standby** or detach it from the Auto Scaling group so it is not replaced.
-2. Replace its security groups with an **empty quarantine group**. Add a **network ACL deny** if existing connections must be cut at once.
-3. Revoke the instance role's sessions.
-4. Capture **memory** (Systems Manager Run Command or a forensic tool), then snapshot **EBS** volumes.
-5. Copy the snapshot encrypted with a **customer managed key**, share the key and snapshot to a **forensic account**, analyse on an isolated instance.
-6. **Rebuild** from a clean AMI or IaC instead of cleaning in place.
+## What to know
+A plan says who does what; a runbook says exactly how, step by step, so responders act the same way under stress.
 
-## Edge cases
-- Stopping loses **memory** and **instance store** data.
-- Existing tracked connections **survive** a security group change.
-- Snapshots under the AWS managed `aws/ebs` key **cannot be shared**.
+## Key points
+- Write playbooks per scenario (compromised credentials, compromised instance, exposed bucket, DDoS, ransomware) with owners, severity levels and communication paths.
+- Systems Manager OpsCenter tracks OpsItems and links runbooks; SSM Automation documents run the steps.
+- SageMaker AI notebooks can host investigation notebooks that query logs and run analysis repeatably.
+- Cover the phases: prepare, detect and analyse, contain, eradicate, recover, learn.
+
+## Watch out
+A plan nobody has practised fails. Keep runbooks in code or a controlled store and review them.
+
+## Check yourself
+Which Systems Manager feature manages operational work items and ties them to runbooks? OpsCenter.
 ---
-Q: How do you contain other kinds of incidents?
+Q: Skill 2.1.2: Use AWS service features and capabilities to configure services to be prepared for incidents (for example, by provisioning access, deploying security tools, minimizing the blast radius, configuring AWS Shield Advanced protections).
 L: Mid
-H: S3: Block Public Access. Lambda: reserved concurrency 0. KMS: disable the key. Containers: isolate and cordon. DDoS: Shield Advanced and WAF.
+H: Do the preparation before anything happens.
 A:
-| Resource | Action |
-|---|---|
-| Exposed S3 bucket | Turn on **Block Public Access**, then review data events and server access logs, use Macie to scope |
-| Compromised Lambda | **Reserved concurrency 0**, remove role permissions, keep code and logs |
-| ECS or EKS | Isolate with network policy or security group, cordon the node, preserve the pod |
-| Abused KMS key | **Disable** (reversible), tighten the key policy |
-| Ransomware on S3 | Restore from **versioning**; protect with Object Lock and MFA delete |
-| DDoS | Shield Advanced response team, WAF rate rules, CloudFront |
----
-Q: Which AWS tools help you investigate?
-L: Mid
-H: Detective for behaviour graphs and root cause, Athena or Security Lake for log queries, GuardDuty for finding context, Inspector for vulnerabilities.
-A:
-- **Detective** builds a behaviour graph from CloudTrail, flow logs, GuardDuty and EKS data for root cause analysis.
-- **Athena**, **Security Lake** and **CloudTrail Lake** query raw logs at scale.
-- **GuardDuty** findings show actor, resource and timeline.
-- **Inspector** shows whether a known vulnerability was the way in.
-- **AWS Support** and the AWS security incident response service help during active events.
+_Exam task 2.1: Design and test an incident response plan_
 
-Logs must be **centralised, immutable and searchable before** the incident.
----
-Q: How do you automate incident response?
-L: Mid
-H: Detect with GuardDuty, Config or Security Hub, route through EventBridge, act with Lambda, Step Functions or SSM Automation.
-A:
-## Pattern
-Source (GuardDuty, Security Hub, Config) → **EventBridge rule** → **Lambda**, **Step Functions** or **SSM Automation** → notify with SNS.
+## What to know
+Do the preparation before anything happens.
 
-## Examples
-- Config rule marks a bucket public → remediation action runs an SSM Automation document that enables Block Public Access.
-- High-severity GuardDuty finding → Step Functions isolates the instance and snapshots volumes.
-- Analyst clicks a Security Hub **custom action** to run a remediation.
+## Key points
+- Provision break-glass roles with MFA and alerts; never create users mid-incident.
+- Deploy detection and forensic tooling ahead of time: GuardDuty, Detective, Security Hub, Config, central logs, a forensic account and a Log Archive account.
+- Minimise the blast radius with separate accounts, least privilege, network segmentation and quotas.
+- Shield Advanced: protected resources, response team access, health-based detection, cost protection.
+- Pre-create quarantine security groups and isolation procedures.
 
-## Prepare
-Runbooks, break-glass roles with MFA and alerting, separate accounts for small blast radius, **game days** and **Fault Injection Service** to test.
+## Watch out
+Logs and tools in the workload account can be lost with the account; centralise them.
+
+## Check yourself
+What strongest boundary limits blast radius? Separate AWS accounts.
 ---
-Q: How should evidence be stored?
+Q: Skill 2.1.3: Recommend procedures to test and validate the effectiveness of an incident response plan (for example, AWS Fault Injection Service, AWS Resilience Hub).
 L: Mid
-H: In a separate account, immutable with Object Lock compliance mode, with hashes and a chain of custody.
+H: Test the plan the way you test code.
 A:
-- Store in an **S3 bucket in a separate account** with **Object Lock compliance mode**.
-- Keep **log file validation** digests and record **hashes** of snapshots.
-- Record who handled what and when (chain of custody).
-- Never analyse the original. Mount a **copy** on an isolated instance in a forensic account.
-- Restrict access with a small, MFA-protected role and alert on use.
+_Exam task 2.1: Design and test an incident response plan_
+
+## What to know
+Test the plan the way you test code.
+
+## Key points
+- Game days and tabletop exercises with realistic scenarios and timed targets.
+- AWS Fault Injection Service runs controlled experiments (stop instances, add latency, throttle APIs) with stop conditions.
+- AWS Resilience Hub assesses resilience against recovery targets (RTO and RPO) and suggests improvements.
+- Measure time to detect, contain and recover, then update runbooks.
+
+## Watch out
+Run experiments with guardrails and never first in production without stop conditions.
+
+## Check yourself
+Which service injects controlled failures? AWS Fault Injection Service.
+---
+Q: Skill 2.1.4: Use AWS services to automatically remediate incidents (for example, Systems Manager, Automated Forensics Orchestrator for Amazon EC2, AWS Step Functions, Amazon Application Recovery Controller, Lambda functions).
+L: Mid
+H: Automate the repeatable steps so response takes seconds.
+A:
+_Exam task 2.1: Design and test an incident response plan_
+
+## What to know
+Automate the repeatable steps so response takes seconds.
+
+## Key points
+- Pattern: finding or event, then EventBridge, then Lambda, Step Functions or SSM Automation, then notify with SNS.
+- Config rules with remediation actions (SSM Automation) fix drift such as public buckets.
+- Automated Forensics Orchestrator for Amazon EC2 collects evidence (snapshots, memory) with Step Functions after a GuardDuty finding, into a forensics account.
+- Application Recovery Controller provides routing controls and readiness checks for failover.
+- Security Hub custom actions let an analyst trigger a remediation on demand.
+
+## Watch out
+Add approvals or scoping for risky actions so automation does not take production down.
+
+## Check yourself
+Which pattern auto-responds to a GuardDuty finding? EventBridge rule to Lambda, Step Functions or SSM Automation.
+---
+Q: Skill 2.2.1: Capture and store relevant system and application logs as forensic artifacts.
+L: Mid
+H: Evidence must be complete, unaltered and provable.
+A:
+_Exam task 2.2: Respond to security events_
+
+## What to know
+Evidence must be complete, unaltered and provable.
+
+## Key points
+- Capture volatile data first (memory, connections), then disk snapshots, then logs.
+- Store evidence in a separate account in S3 with Object Lock (compliance), versioning and restricted access; keep hashes and chain of custody.
+- CloudTrail log file validation proves log integrity.
+- Snapshots under the aws/ebs key cannot be shared; copy with a customer managed key and share both.
+- Work on copies in an isolated forensic account.
+
+## Watch out
+Stopping or terminating an instance loses memory and instance store data.
+
+## Check yourself
+Which evidence is lost first when an instance stops? Memory and instance store contents.
+---
+Q: Skill 2.2.2: Search and correlate logs for security events across applications and AWS services.
+L: Mid
+H: One log rarely tells the story; join several.
+A:
+_Exam task 2.2: Respond to security events_
+
+## What to know
+One log rarely tells the story; join several.
+
+## Key points
+- Athena over CloudTrail, flow logs, ALB and WAF logs in S3.
+- CloudWatch Logs Insights for log groups; OpenSearch for search and correlation.
+- Security Lake for normalised, multi-source queries.
+- Detective builds relationship graphs from CloudTrail, flow logs, GuardDuty and EKS data.
+- Correlate by principal, source IP, resource and time window.
+
+## Watch out
+Logs must exist before the incident; retention and centralisation are prerequisites.
+
+## Check yourself
+Which tool joins CloudTrail and flow logs by SQL? Athena (or Security Lake).
+---
+Q: Skill 2.2.3: Validate findings from AWS security services to assess the scope and impact of an event.
+L: Mid
+H: A finding is a lead, not a verdict.
+A:
+_Exam task 2.2: Respond to security events_
+
+## What to know
+A finding is a lead, not a verdict. Confirm it and measure how far it reached.
+
+## Key points
+- Read the finding: type, severity, resource, actor, timeline and related resources.
+- Check CloudTrail for everything the principal did, from any IP, and which resources were touched.
+- Use Detective for scope and Inspector for exploitable vulnerabilities; Macie to see what data was exposed.
+- Decide true or false positive; tune with suppression rules only after validating.
+
+## Watch out
+Do not archive findings as noise before validating them.
+
+## Check yourself
+After a GuardDuty finding on an IAM user, how do you assess scope? Review that principal's activity in CloudTrail or Detective.
+---
+Q: Skill 2.2.4: Respond to affected resources by containing and eradicating threats, and recover resources (for example, by implementing network containment controls, restoring backups).
+L: Mid
+H: Contain first, preserve evidence, remove every foothold, rebuild clean.
+A:
+_Exam task 2.2: Respond to security events_
+
+## What to know
+Contain first, preserve evidence, remove every foothold, rebuild clean.
+
+## Key points
+- Credentials: deactivate keys, revoke role sessions (deny on aws:TokenIssueTime), search CloudTrail, remove persistence (users, keys, roles, trust policies, Lambda, EC2, KMS grants).
+- EC2: remove from the load balancer and Auto Scaling (Standby), attach an empty quarantine security group, add a network ACL deny for existing connections, capture memory, snapshot, analyse a copy, rebuild from a clean image.
+- S3: Block Public Access; ransomware: versioning, Object Lock, backups. Lambda: reserved concurrency 0. KMS: disable key.
+- Recover from AWS Backup, snapshots, versioning or infrastructure as code; rotate every secret the attacker could reach.
+
+## Watch out
+Existing tracked connections survive a security group change. Terminating first destroys evidence.
+
+## Check yourself
+Which control cuts an attacker's existing connection immediately? A network ACL deny.
+---
+Q: Skill 2.2.5: Describe methods to conduct root cause analysis (for example, Amazon Detective).
+L: Mid
+H: Root cause analysis finds how the attacker got in and why it worked.
+A:
+_Exam task 2.2: Respond to security events_
+
+## What to know
+Root cause analysis finds how the attacker got in and why it worked.
+
+## Key points
+- Detective: behaviour graph, finding groups, timelines of API calls and network activity.
+- Trace the first malicious event backwards: initial access, privilege escalation, lateral movement, persistence.
+- Check Inspector findings, Config history and CloudTrail for the change that created the weakness.
+- Record fixes and detection improvements; hold a blameless review.
+
+## Watch out
+Removing the entry point without finding persistence leaves the attacker in.
+
+## Check yourself
+Which service builds a graph of related activity for investigation? Amazon Detective.

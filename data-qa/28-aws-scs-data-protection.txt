@@ -110,94 +110,253 @@ A database password must rotate every 30 days with no code changes. Secrets Mana
 2. How to hold keys in your own HSM with KMS APIs? Custom key store.
 3. How to mask card numbers in logs? CloudWatch Logs data protection policy.
 ---
-Q: How does KMS work and what are its rules?
-L: Senior
-H: Managed keys in HSMs; envelope encryption for data over 4 KB; key policy must allow first; cross-account needs both policies; rotation keeps old material.
+Q: Skill 5.1.1: Design and configure mechanisms to require encryption when connecting to connect to resources (for example, by configuring Elastic Load Balancing [ELB] security policies, by enforcing TLS configurations).
+L: Mid
+H: Require TLS and set its minimum strength.
 A:
-## Key types
-| Type | Policy control | Rotation | Cross-account |
-|---|---|---|---|
-| AWS owned | AWS | AWS | No |
-| AWS managed (`aws/s3`) | AWS, you cannot edit | Yearly | **No** |
-| Customer managed | You | Optional (default 365 days, 90 to 2,560) | Yes |
+_Exam task 5.1: Design and implement controls for data in transit_
 
-## Rules
-1. A **key policy must allow** access before IAM policies count.
-2. Cross-account: key policy in the key account **and** an IAM allow in the caller account.
-3. `Encrypt` handles up to **4 KB**. Larger data uses **envelope encryption** (`GenerateDataKey`).
-4. **Encryption context** is authenticated data, must match on decrypt, and appears in CloudTrail.
-5. Deletion waits **7 to 30 days**. **Disable** first if unsure.
-6. Rotation keeps the key ID and ARN and retains old material.
-7. Asymmetric and HMAC keys do **not** rotate automatically.
+## What to know
+Require TLS and set its minimum strength.
 
-## Edge cases
-- A key policy that blocks everyone needs **AWS Support** to recover.
-- Multi-Region keys share ID and material but each has its **own policy**.
----
-Q: What are the key material options?
-L: Senior
-H: KMS generated (auto rotation), imported (manual, you keep a copy), custom key store (your CloudHSM), external key store (keys outside AWS).
-A:
-- **KMS generated**: automatic rotation supported.
-- **Imported**: no automatic rotation, you keep a durable copy, can set expiry, can delete material immediately.
-- **Custom key store**: KMS API with keys in **your CloudHSM** cluster.
-- **External key store (XKS)**: keys stay outside AWS entirely.
-- **CloudHSM**: dedicated single-tenant HSM, you manage users and keys, AWS cannot recover them. Use for PKCS#11, JCE, CNG needs.
----
-Q: How is each AWS service encrypted at rest?
-L: Mid
-H: S3 default SSE-S3; EBS by default setting; RDS only at creation; DynamoDB always; EFS at creation.
-A:
-- **S3**: SSE-S3 is applied to all new objects. SSE-KMS gives policy and audit. SSE-C: you send the key on each request. **Bucket Keys** reduce KMS cost.
-- **EBS**: encryption by default per Region applies to **new** volumes only. Encrypt an existing volume by snapshot, encrypted copy, new volume.
-- **RDS**: choose at creation. Existing instance: snapshot, encrypted copy, restore. **Replicas of encrypted sources are encrypted.**
-- **DynamoDB**: always encrypted, cannot be turned off.
-- **EFS**: at creation; TLS in transit through the mount helper.
-- **CloudWatch Logs**: associate a key; the key policy must allow the Logs service.
-- **S3 replication of SSE-KMS objects**: enable it and grant decrypt on the source key and encrypt on the destination key.
----
-Q: How do you secure data in transit?
-L: Mid
-H: TLS everywhere, deny HTTP with aws:SecureTransport, ELB security policies, ACM certificates, private paths with endpoints, VPN or MACsec on Direct Connect.
-A:
-- Deny plain HTTP on S3 with `aws:SecureTransport`.
-- **ELB security policies** pick TLS versions and ciphers.
-- **ACM** public certificates only work on integrated services (ALB, NLB, CloudFront, API Gateway), not directly on EC2. CloudFront and edge-optimized API Gateway need the certificate in **us-east-1**.
-- ACM auto-renews issued certificates if DNS validation remains. **Imported** certificates are not renewed.
-- Internal PKI: **AWS Private CA**.
-- Private paths: gateway and interface endpoints.
-- Direct Connect is **not encrypted** by default.
----
-Q: Secrets Manager or Parameter Store?
-L: Junior
-H: Secrets Manager rotates automatically and supports cross-account; Parameter Store is cheaper for config.
-A:
-| | Secrets Manager | Parameter Store |
-|---|---|---|
-| Automatic rotation | Yes (Lambda-based, managed for some databases) | No |
-| Cost | Per secret | Free standard tier |
-| Cross-account | Resource policy | Limited |
+## Key points
+- ELB security policies pick TLS versions and ciphers; NLB can terminate or pass through TLS; ALB can redirect HTTP to HTTPS.
+- S3: deny requests where aws:SecureTransport is false; s3:TlsVersion condition for a minimum version.
+- CloudFront viewer and origin protocol policies; API Gateway TLS policies and mutual TLS.
+- RDS force SSL parameters; EFS mount helper uses TLS.
+- ACM public certificates attach to ALB, NLB, CloudFront and API Gateway, not directly to EC2.
 
-## Edge cases
-- Cross-account secret access needs a **customer managed key** (not `aws/secretsmanager`) plus a resource policy.
-- A rotation Lambda in a VPC needs a **Secrets Manager interface endpoint or NAT**.
+## Watch out
+Terminating TLS at the load balancer leaves the hop to targets unencrypted unless you configure it.
+
+## Check yourself
+How do you force HTTPS on an S3 bucket? A bucket policy denying aws:SecureTransport false.
 ---
-Q: How do you keep data immutable and recoverable?
+Q: Skill 5.1.2: Design and configure mechanisms for secure and private access to resources (for example, AWS PrivateLink, VPC endpoints, AWS Client VPN, AWS Verified Access).
 L: Mid
-H: Object Lock compliance mode, legal hold, versioning, Vault Lock, Backup Vault Lock with cross-account copies.
+H: Keep traffic off the public internet.
 A:
-- **S3 Object Lock** needs **versioning**. **Governance** mode can be bypassed with permission; **compliance** cannot, even by root. **Legal hold** has no end date.
-- **Glacier Vault Lock**: once the policy lock is completed it is immutable (a 24-hour window to test or abort).
-- **AWS Backup Vault Lock**: immutable backups; add **cross-account and cross-Region copies**.
-- **Versioning** (+ MFA delete) restores overwritten objects.
-- **Replication** needs versioning on both buckets.
+_Exam task 5.1: Design and implement controls for data in transit_
+
+## What to know
+Keep traffic off the public internet.
+
+## Key points
+- Gateway endpoints (S3, DynamoDB): free, route table based, not reachable from on premises.
+- Interface endpoints and PrivateLink: ENIs with security groups, most services, reachable over VPN and Direct Connect; private DNS needs VPC DNS support and hostnames.
+- Endpoint policies and bucket policies with aws:SourceVpce restrict paths. PrivateLink also exposes your own service to other VPCs.
+- Client VPN for users; Verified Access for per-application zero-trust.
+
+## Watch out
+Private connectivity is not the same as encryption.
+
+## Check yourself
+Private S3 access from on premises? An interface endpoint for S3.
 ---
-Q: How do you find and mask sensitive data?
+Q: Skill 5.1.3: Design and configure inter-resource encryption in transit (for example, inter-node encryption configurations for Amazon EMR, Amazon EKS, SageMaker AI, Nitro encryption).
 L: Mid
-H: Macie for S3, CloudWatch data protection policies for logs, Lake Formation for column and row access, Object Lambda for redaction, Guardrails for AI.
+H: Encrypt traffic between the parts of a distributed system too.
 A:
-- **Macie**: discovers sensitive data in **S3 only**, with managed and custom data identifiers. It needs permission to decrypt KMS-encrypted objects.
-- **CloudWatch Logs data protection policies**: detect and mask in logs.
-- **Lake Formation**: column, row and cell-level permissions.
-- **S3 Object Lambda**: redact on read.
-- **Bedrock Guardrails**: PII filters on prompts and responses.
+_Exam task 5.1: Design and implement controls for data in transit_
+
+## What to know
+Encrypt traffic between the parts of a distributed system too.
+
+## Key points
+- EMR: a security configuration enables in-transit encryption with TLS certificates for node communication and applications.
+- EKS: TLS between services (service mesh or application TLS), ALB to pods, encrypted secrets with KMS.
+- SageMaker AI: inter-container traffic encryption for distributed training jobs, plus VPC-only mode.
+- Nitro: supported Nitro instance types encrypt traffic between them in the VPC automatically.
+
+## Watch out
+Traffic inside a VPC is not automatically encrypted unless the feature is on.
+
+## Check yourself
+How do you encrypt traffic between SageMaker training containers? Enable inter-container traffic encryption.
+---
+Q: Skill 5.2.1: Design, implement, and configure data encryption at rest based on specific requirements (for example, by selecting the appropriate encryption key service such as AWS CloudHSM or AWS KMS or by selecting the appropriate encryption type such as client-side encryption or server-side encryption).
+L: Mid
+H: Choose who controls the key and where encryption happens.
+A:
+_Exam task 5.2: Design and implement controls for data at rest_
+
+## What to know
+Choose who controls the key and where encryption happens.
+
+## Key points
+- KMS: AWS owned, AWS managed (cannot edit policy, cannot share) and customer managed keys; key policy must allow first; cross-account needs both key and IAM policies; Encrypt max 4 KB so use envelope encryption; deletion waits 7 to 30 days.
+- CloudHSM: single-tenant HSM you manage, custom key store link to KMS, external key store for keys outside AWS.
+- Server-side: SSE-S3 (default for new objects), SSE-KMS, DSSE-KMS, SSE-C. Client-side when AWS must never see plaintext.
+- EBS encryption by default (new volumes only); RDS at creation (snapshot, encrypted copy, restore); DynamoDB always encrypted; EFS at creation.
+
+## Watch out
+Replicating SSE-KMS objects needs replication enabled for them and key permissions on both sides.
+
+## Check yourself
+Max size for direct KMS Encrypt? 4 KB.
+---
+Q: Skill 5.2.2: Design and configure mechanisms to protect data integrity (for example, S3 Object Lock, S3 Glacier Vault Lock, versioning, digital code signing, file validation).
+L: Mid
+H: Make tampering and deletion hard or detectable.
+A:
+_Exam task 5.2: Design and implement controls for data at rest_
+
+## What to know
+Make tampering and deletion hard or detectable.
+
+## Key points
+- S3 Object Lock needs versioning; governance mode can be bypassed with permission, compliance mode cannot even by root; legal hold has no end date.
+- Glacier Vault Lock policies become immutable after confirmation (24 hours to test or abort).
+- Versioning and MFA delete protect against overwrites and deletes.
+- AWS Signer code signing for Lambda and containers; CloudTrail log file validation; S3 checksums.
+
+## Watch out
+Governance mode is not enough when a regulation says nobody may delete.
+
+## Check yourself
+Which mode can nobody bypass? Object Lock compliance mode.
+---
+Q: Skill 5.2.3: Design automatic lifecycle management and retention solutions for data (for example, S3 Lifecycle policies, S3 Object Lock, Amazon EFS Lifecycle policies, Amazon FSx for Lustre backup policies).
+L: Mid
+H: Keep data as long as required and no longer.
+A:
+_Exam task 5.2: Design and implement controls for data at rest_
+
+## What to know
+Keep data as long as required and no longer.
+
+## Key points
+- S3 Lifecycle: transition between classes, expire objects and noncurrent versions; locked versions cannot be removed before retention ends.
+- EFS lifecycle management moves infrequently accessed files to lower-cost classes.
+- FSx for Lustre automatic daily backups with a retention period on persistent file systems; AWS Backup plans.
+- Data Lifecycle Manager automates EBS snapshot creation, retention and deletion.
+
+## Watch out
+Retention rules and legal holds must not be defeated by lifecycle expiry.
+
+## Check yourself
+Which service automates EBS snapshot retention? Amazon Data Lifecycle Manager.
+---
+Q: Skill 5.2.4: Design and configure secure data replication and backup solutions (for example, Amazon Data Lifecycle Manager, AWS Backup, ransomware protection, AWS DataSync).
+L: Mid
+H: Backups must survive the attacker too.
+A:
+_Exam task 5.2: Design and implement controls for data at rest_
+
+## What to know
+Backups must survive the attacker too.
+
+## Key points
+- AWS Backup: central plans, cross-Region and cross-account copies, Vault Lock for immutability, encryption, restore testing.
+- Replication (S3 CRR and SRR) needs versioning on both sides; consider Replica ownership and KMS permissions.
+- Ransomware protection: versioning, Object Lock, immutable isolated backups, least-privilege backup roles, monitoring.
+- DataSync transfers data securely between on premises and AWS storage with encryption in transit and integrity checks.
+
+## Watch out
+A backup in the same account under the same admin credentials is not isolated.
+
+## Check yourself
+Which feature stops admins deleting backups? AWS Backup Vault Lock.
+---
+Q: Skill 5.3.1: Design management and rotation of credentials and secrets (for example, AWS Secrets Manager).
+L: Mid
+H: Secrets should be fetched at runtime and rotated automatically.
+A:
+_Exam task 5.3: Design and implement controls to protect confidential data, credentials, secrets, and cryptographic key materials_
+
+## What to know
+Secrets should be fetched at runtime and rotated automatically.
+
+## Key points
+- Secrets Manager: automatic rotation through Lambda (managed rotation for supported databases), multi-Region replication, resource policies, KMS encryption. Cross-account access needs a customer managed key.
+- A rotation Lambda inside a VPC needs a Secrets Manager endpoint or NAT.
+- Parameter Store SecureString is cheaper but has no built-in rotation.
+- Prefer IAM roles and database IAM authentication where possible.
+
+## Watch out
+Do not put secrets in environment variables, code or AMIs.
+
+## Check yourself
+Which service rotates database passwords automatically? Secrets Manager.
+---
+Q: Skill 5.3.2: Manage and use imported key material (for example, by managing and rotating imported key material, by managing and configuring external key stores).
+L: Mid
+H: You own the lifecycle of imported material.
+A:
+_Exam task 5.3: Design and implement controls to protect confidential data, credentials, secrets, and cryptographic key materials_
+
+## What to know
+You own the lifecycle of imported material.
+
+## Key points
+- Import your own key material into a KMS key; it does not rotate automatically. Rotate by creating a new key with new material and updating the alias.
+- Imported material can have an expiry; after it expires the key is unusable until you re-import the same material.
+- You keep a durable copy; you can delete the imported material immediately.
+- External key store (XKS) keeps key material in an external key manager; custom key store uses your CloudHSM cluster.
+
+## Watch out
+Losing your copy of imported material can make data unrecoverable.
+
+## Check yourself
+How do you rotate a KMS key with imported material? Create a new key, import new material and repoint the alias.
+---
+Q: Skill 5.3.3: Describe the differences between imported key material and AWS generated key material.
+L: Mid
+H: Who generates it, who rotates it and who keeps a copy.
+A:
+_Exam task 5.3: Design and implement controls to protect confidential data, credentials, secrets, and cryptographic key materials_
+
+## What to know
+Who generates it, who rotates it and who keeps a copy.
+
+## Key points
+- AWS generated: created in KMS HSMs, automatic rotation (default 365 days, 90 to 2,560), AWS keeps it, cannot be deleted on demand.
+- Imported: you generate and wrap it, manual rotation only, optional expiry, you keep the copy, can delete material immediately.
+- Both can be used with the same KMS APIs and policies.
+
+## Watch out
+Pick imported material only when a requirement demands control of key generation.
+
+## Check yourself
+Which origin supports automatic rotation? AWS generated key material.
+---
+Q: Skill 5.3.4: Mask sensitive data (for example, CloudWatch Logs data protection policies, Amazon SNS message data protection).
+L: Mid
+H: Hide sensitive values wherever they flow.
+A:
+_Exam task 5.3: Design and implement controls to protect confidential data, credentials, secrets, and cryptographic key materials_
+
+## What to know
+Hide sensitive values wherever they flow.
+
+## Key points
+- CloudWatch Logs data protection policies detect and mask sensitive data (managed data identifiers such as card numbers).
+- SNS message data protection policies audit, deny or de-identify sensitive data in messages.
+- Macie finds sensitive data in S3. Bedrock Guardrails filter PII in prompts and responses. Lake Formation gives column and row-level control; S3 Object Lambda can redact on read.
+
+## Watch out
+Masking must not replace access control and encryption.
+
+## Check yourself
+Which feature masks card numbers in log groups? CloudWatch Logs data protection policies.
+---
+Q: Skill 5.3.5: Create and manage encryption keys and certificates across a single AWS Region or multiple Regions (for example, AWS KMS customer managed AWS KMS keys, AWS Private Certificate Authority).
+L: Mid
+H: Plan keys and certificates per Region and for multi-Region designs.
+A:
+_Exam task 5.3: Design and implement controls to protect confidential data, credentials, secrets, and cryptographic key materials_
+
+## What to know
+Plan keys and certificates per Region and for multi-Region designs.
+
+## Key points
+- KMS keys are Regional; multi-Region keys share key ID and material across Regions but each replica has its own policy, grants and alias.
+- Secrets Manager can replicate secrets across Regions. Encrypted snapshot copies to another Region need a key there.
+- ACM public certificates are Regional; CloudFront and edge-optimised API Gateway need certificates in us-east-1. ACM renews certificates it issued when DNS validation remains; imported certificates are not renewed.
+- AWS Private CA issues private certificates for internal services, with CRL or OCSP revocation.
+
+## Watch out
+A key policy that blocks everyone requires AWS Support to recover.
+
+## Check yourself
+Which Region for a CloudFront certificate? us-east-1.

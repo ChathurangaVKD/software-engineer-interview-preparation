@@ -110,73 +110,248 @@ An auditor asks for AWS's SOC report and proof your buckets stay private. Downlo
 2. Which service collects your own audit evidence? Audit Manager.
 3. How to auto-fix a noncompliant resource? Config rule with an SSM Automation remediation.
 ---
-Q: What do SCPs, RCPs and declarative policies do?
-L: Senior
-H: SCPs cap your principals, RCPs cap access to your resources, declarative policies enforce service baselines.
+Q: Skill 6.1.1: Deploy and configure organizations by using AWS Organizations.
+L: Mid
+H: Organizations groups accounts under one root so you can set guardrails and centralise services.
 A:
-| Policy | Controls |
-|---|---|
-| **SCP** | Maximum permissions for **your** principals in member accounts |
-| **RCP** | Maximum permissions on **resources**, even for outside principals |
-| **Declarative policy** | Baseline service configuration that holds as APIs change |
-| Tag policy | Standard tag keys and values |
-| Backup policy | Central backup plans |
+_Exam task 6.1: Develop a strategy to centrally deploy and manage AWS accounts_
 
-## Edge cases
-- SCPs grant nothing.
-- SCPs do **not** affect the **management account** or **service-linked roles**, but they **do** limit the member accounts' root users.
-- RCPs do not apply to management account resources.
-- Removing `FullAWSAccess` turns the strategy into an allow list: anything not allowed is denied.
-- Region deny uses `aws:RequestedRegion` and must **exempt global services** with `NotAction`.
----
-Q: What is Control Tower?
-L: Mid
-H: A landing zone builder with Log Archive and Audit accounts, Account Factory, and preventive, detective and proactive controls.
-A:
-- Creates **Log Archive** and **Audit** accounts, an organization trail, Identity Center and a baseline.
-- **Controls**: preventive (SCP or RCP), detective (Config rules), proactive (CloudFormation Hooks).
-- **Account Factory** provisions accounts. **Drift detection** flags changes. **Customizations for Control Tower** adds your own baseline.
-- The Security Reference Architecture places logs in a dedicated Log Archive account and tools in a security tooling account.
----
-Q: How do you manage security services across an organization?
-L: Mid
-H: Delegated administrators, trusted access, and keep the management account nearly empty.
-A:
-- Designate a **delegated administrator** (not the management account) for GuardDuty, Security Hub, Config, Macie, Inspector, Firewall Manager, Access Analyzer, Detective and Identity Center.
-- **Trusted access** lets a service operate across the organization.
-- **Firewall Manager** enforces WAF, security group, Shield Advanced, Network Firewall and DNS Firewall policies and needs **Organizations and Config**.
-- **Centralised root access management** removes root credentials from member accounts; use MFA on the management root, never create root keys.
-- A **quarantine OU** with a deny-all SCP contains a compromised account.
----
-Q: How do you deploy and share resources safely at scale?
-L: Mid
-H: StackSets for multi-account deployment, Guard and cfn-lint before deploy, Service Catalog for approved products, RAM for sharing.
-A:
-- **CloudFormation StackSets**: one template, many accounts and Regions.
-- **CloudFormation Guard**, **cfn-lint** and **Hooks**: check templates before resources exist.
-- **Service Catalog**: approved, pre-configured products with launch constraints.
-- **RAM**: share transit gateways, subnets, resolver rules without copying.
-- **Tags**: standardise with tag policies and use them for ABAC; restrict who can edit tags.
----
-Q: How do you prove compliance?
-L: Mid
-H: Config conformance packs and Security Hub standards for posture, Audit Manager for evidence, Artifact for AWS reports.
-A:
-- **Config** rules and **conformance packs** with remediation; **aggregators** for multiple accounts.
-- **Security Hub** standards (FSBP, CIS, PCI DSS, NIST) show scores over time.
-- **Audit Manager**: continuous evidence collection mapped to a framework.
-- **Artifact**: AWS's own SOC, ISO and PCI reports and agreements.
-- **Well-Architected Tool**: review a workload against the pillars.
-- **Trusted Advisor**: checks; the full set needs a Business or higher support plan.
----
-Q: What does the shared responsibility model mean in practice?
-L: Junior
-H: AWS secures the cloud; you secure what you put in it, and the more managed the service the less you handle.
-A:
-| Service | You handle |
-|---|---|
-| EC2 | Guest OS, patches, firewall, data, IAM |
-| RDS | Data, access, parameters, encryption choice (not the OS) |
-| S3, Lambda | Data, IAM, configuration (no servers) |
+## What to know
+Organizations groups accounts under one root so you can set guardrails and centralise services.
 
-AWS handles the hardware, facilities, hypervisor and managed service software.
+## Key points
+- Structure: management account (billing and Organizations only), OUs by function (Security, Infrastructure, Workloads, Sandbox, Quarantine).
+- Enable trusted access and delegated administrators for services; use all features, not just consolidated billing.
+- Separate accounts for logging, security tooling, networking and workloads.
+- Keep workloads out of the management account.
+
+## Watch out
+SCPs do not affect the management account.
+
+## Check yourself
+Where should workloads run? In member accounts, not the management account.
+---
+Q: Skill 6.1.2: Implement and manage AWS Control Tower in new and existing environments, and deploy optional and custom controls.
+L: Mid
+H: Control Tower sets up a governed landing zone and keeps it consistent.
+A:
+_Exam task 6.1: Develop a strategy to centrally deploy and manage AWS accounts_
+
+## What to know
+Control Tower sets up a governed landing zone and keeps it consistent.
+
+## Key points
+- Creates Log Archive and Audit accounts, organization trail, Identity Center baseline and Account Factory.
+- Controls: preventive (SCP or RCP), detective (Config rules), proactive (CloudFormation Hooks); mandatory, strongly recommended and elective. Custom controls extend them.
+- Existing organizations can enrol accounts and OUs; drift detection flags changes.
+- Customizations for Control Tower deploys additional baselines.
+
+## Watch out
+Changing governed resources outside Control Tower causes drift.
+
+## Check yourself
+Which accounts hold logs and audit access in Control Tower? Log Archive and Audit.
+---
+Q: Skill 6.1.3: Implement organization policies to manage permissions (for example, SCPs, RCPs, AI service opt-out policies, declarative policies).
+L: Mid
+H: Organization policies set guardrails above every account.
+A:
+_Exam task 6.1: Develop a strategy to centrally deploy and manage AWS accounts_
+
+## What to know
+Organization policies set guardrails above every account.
+
+## Key points
+- SCP: maximum permissions for your principals; grants nothing; not applied to the management account or service-linked roles; applies to member-account root users. Removing FullAWSAccess makes it an allow list.
+- RCP: maximum permissions on resources (S3, KMS, STS, SQS, Secrets Manager), including outside principals; not applied to management account resources.
+- Declarative policies enforce service baselines (for example block public EBS snapshots, IMDS defaults).
+- AI services opt-out policies stop use of your content to improve AWS AI services; tag, backup and other policy types exist.
+- Region restriction: deny on aws:RequestedRegion with global services exempted by NotAction.
+
+## Watch out
+Policies take effect only for accounts under the attached OU or root.
+
+## Check yourself
+Which policy limits outsiders reaching your buckets? A resource control policy.
+---
+Q: Skill 6.1.4: Centrally manage security services (for example, delegated administrator accounts).
+L: Mid
+H: Run security services from a delegated administrator, not the management account.
+A:
+_Exam task 6.1: Develop a strategy to centrally deploy and manage AWS accounts_
+
+## What to know
+Run security services from a delegated administrator, not the management account.
+
+## Key points
+- Services with delegated administrators: GuardDuty, Security Hub, Config, Macie, Inspector, Firewall Manager, Access Analyzer, Detective, Identity Center, Audit Manager and others.
+- Auto-enable for new accounts; cross-Region aggregation where supported.
+- Use trusted access in Organizations and least-privilege roles for the security team.
+
+## Watch out
+Using the management account for daily security work widens its exposure.
+
+## Check yourself
+Where do you administer GuardDuty for the organization? In a delegated administrator account.
+---
+Q: Skill 6.1.5: Manage AWS account root user credentials (for example, by centralizing root access for member accounts, managing MFA, designing break-glass procedures).
+L: Mid
+H: Root is unrestricted, so protect and rarely use it.
+A:
+_Exam task 6.1: Develop a strategy to centrally deploy and manage AWS accounts_
+
+## What to know
+Root is unrestricted, so protect and rarely use it.
+
+## Key points
+- Centralised root access management lets the management or delegated admin remove root credentials from member accounts and perform privileged root tasks with short-lived sessions.
+- Root user: strong unique password, MFA, no access keys; use only for tasks that require root.
+- Break-glass: documented, tested emergency access with MFA, sealed credentials and alerting on any use.
+- Alert on root sign-in with EventBridge or CloudTrail metric filters.
+
+## Watch out
+Creating root access keys is never the answer.
+
+## Check yourself
+How do you remove root credentials from many member accounts? Centralised root access management.
+---
+Q: Skill 6.2.1: Use infrastructure as code (IaC) to deploy cloud resources consistently and securely across accounts (for example, CloudFormation stack sets, third-party IaC tools, CloudFormation Guard, cfn-lint).
+L: Mid
+H: Deploy the same reviewed setup everywhere, and check it before it runs.
+A:
+_Exam task 6.2: Implement a secure and consistent deployment strategy for cloud resources_
+
+## What to know
+Deploy the same reviewed setup everywhere, and check it before it runs.
+
+## Key points
+- CloudFormation StackSets deploy to many accounts and Regions with Organizations integration; third-party IaC (for example Terraform) is also valid.
+- CloudFormation Guard and cfn-lint check templates for policy violations; CloudFormation Hooks block noncompliant resources at provisioning.
+- Use least-privilege deployment roles, OIDC for pipelines, drift detection and code review.
+
+## Watch out
+Manual console changes create drift.
+
+## Check yourself
+Which tool deploys one template to many accounts? CloudFormation StackSets.
+---
+Q: Skill 6.2.2: Use tags to organize AWS resources into groups for management (for example, by grouping by department, cost center, environment).
+L: Mid
+H: Tags make grouping, cost and access control possible.
+A:
+_Exam task 6.2: Implement a secure and consistent deployment strategy for cloud resources_
+
+## What to know
+Tags make grouping, cost and access control possible.
+
+## Key points
+- Define a tagging standard and enforce it: tag policies standardise keys and values; SCPs or IAM with aws:RequestTag require tags on creation; Config required-tags rule detects gaps.
+- Tags drive cost allocation, ABAC and automation (patch groups, backup selection).
+- Restrict who can edit tags used for access control.
+
+## Watch out
+Tag policies alone do not stop untagged resources.
+
+## Check yourself
+How do you require a CostCenter tag at creation? An aws:RequestTag condition (SCP or IAM) plus a Config rule.
+---
+Q: Skill 6.2.3: Deploy and enforce policies and configurations from a central source (for example, AWS Firewall Manager).
+L: Mid
+H: Apply the same security rules to every account automatically.
+A:
+_Exam task 6.2: Implement a secure and consistent deployment strategy for cloud resources_
+
+## What to know
+Apply the same security rules to every account automatically.
+
+## Key points
+- Firewall Manager policies: WAF, Shield Advanced, security groups (common, audit, usage), Network Firewall, DNS Firewall, third-party firewalls.
+- Needs Organizations, an administrator account and AWS Config in member accounts; new accounts and resources are covered automatically.
+- Remediation can be automatic or reporting only.
+
+## Watch out
+Without Config enabled, Firewall Manager cannot evaluate resources.
+
+## Check yourself
+Which service enforces WAF and security group baselines organization-wide? AWS Firewall Manager.
+---
+Q: Skill 6.2.4: Securely share resources across AWS accounts (for example, AWS Service Catalog, AWS Resource Access Manager [AWS RAM]).
+L: Mid
+H: Share instead of copying, and share only what is needed.
+A:
+_Exam task 6.2: Implement a secure and consistent deployment strategy for cloud resources_
+
+## What to know
+Share instead of copying, and share only what is needed.
+
+## Key points
+- RAM shares subnets, transit gateways, Route 53 Resolver rules and more with accounts, OUs or the organization.
+- Service Catalog offers approved products from portfolios with launch constraints, so users deploy without broad permissions.
+- Resource policies for services such as S3, KMS and Secrets Manager for cross-account use.
+
+## Watch out
+Sharing a subnet gives access to place resources in it; owner and participant duties differ.
+
+## Check yourself
+Which service shares a transit gateway with other accounts? AWS Resource Access Manager.
+---
+Q: Skill 6.3.1: Create or enable rules to detect and remediate noncompliant AWS resources and to send notifications (for example, by using AWS Config to aggregate alerts and remediate non-compliant resources, Security Hub).
+L: Mid
+H: Detect drift continuously, fix it, and tell people.
+A:
+_Exam task 6.3: Evaluate the compliance of AWS resources_
+
+## What to know
+Detect drift continuously, fix it, and tell people.
+
+## Key points
+- Config managed and custom rules (Lambda or Guard), conformance packs, organization aggregators, remediation with SSM Automation, proactive and detective modes.
+- Security Hub standards (FSBP, CIS, PCI DSS, NIST), automation rules, custom actions; notify through EventBridge, SNS and AWS User Notifications.
+- Track compliance history for auditors.
+
+## Watch out
+Detection without remediation or ownership leaves findings open.
+
+## Check yourself
+Which service evaluates resource configuration against rules over time? AWS Config.
+---
+Q: Skill 6.3.2: Use AWS audit services to collect and organize evidence (for example, AWS Audit Manager, AWS Artifact).
+L: Mid
+H: Evidence comes from two places: AWS's own reports, and your own usage.
+A:
+_Exam task 6.3: Evaluate the compliance of AWS resources_
+
+## What to know
+Evidence comes from two places: AWS's own reports, and your own usage.
+
+## Key points
+- Artifact: AWS SOC, ISO, PCI reports and agreements, on demand.
+- Audit Manager: continuous evidence collection mapped to frameworks, assessments, delegated reviewers, reports stored in S3.
+- Supporting evidence: CloudTrail, Config history, Security Hub scores.
+
+## Watch out
+Artifact does not collect evidence about your accounts.
+
+## Check yourself
+Which service collects evidence from your own AWS usage? AWS Audit Manager.
+---
+Q: Skill 6.3.3: Use AWS services to evaluate architecture for compliance with AWS security best practices (for example, AWS Well-Architected Framework tool).
+L: Mid
+H: Review architecture against best practice regularly.
+A:
+_Exam task 6.3: Evaluate the compliance of AWS resources_
+
+## What to know
+Review architecture against best practice regularly.
+
+## Key points
+- Well-Architected Tool: guided review by pillar (Security pillar), records risks and improvement plans, custom lenses.
+- Trusted Advisor security checks (the full set needs a suitable support plan); Security Hub standards for continuous checks.
+- Security Reference Architecture guides multi-account design.
+- Shared responsibility: AWS secures the cloud; you secure what you put in it (more on EC2, less on managed services).
+
+## Watch out
+A one-time review goes stale; repeat after major changes.
+
+## Check yourself
+Which tool guides a workload review against the Security pillar? The AWS Well-Architected Tool.

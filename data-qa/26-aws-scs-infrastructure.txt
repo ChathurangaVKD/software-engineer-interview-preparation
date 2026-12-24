@@ -109,94 +109,337 @@ Private instances must read S3 with no internet and no cost: add a gateway endpo
 2. Filter outbound by domain? Network Firewall.
 3. Why do return packets fail with a custom NACL? Ephemeral ports not allowed outbound.
 ---
-Q: Security group versus network ACL?
-L: Junior
-H: Security groups are stateful and allow only, attached to ENIs. Network ACLs are stateless, allow and deny, attached to subnets.
+Q: Skill 3.1.1: Define and select edge security strategies based on anticipated threats and attacks.
+L: Mid
+H: Match the control to the threat at the right layer.
 A:
-| | Security group | Network ACL |
-|---|---|---|
-| Level | ENI | Subnet |
-| State | Stateful | Stateless |
-| Rules | Allow only | Allow and deny, ordered |
-| Source | Can reference another SG | CIDR only |
+_Exam task 3.1: Design, implement, and troubleshoot security controls for network edge services_
 
-## Edge cases
-- Block one bad IP: **network ACL deny**.
-- NACLs need **ephemeral ports 1024 to 65535** open for return traffic.
-- A security group change does not cut existing tracked connections.
-- Tier traffic by referencing the **load balancer's security group**.
----
-Q: What does the AWS edge stack give you?
-L: Mid
-H: Shield for DDoS, WAF for layer 7 rules, CloudFront for TLS, geo restriction, signed URLs and origin protection.
-A:
-- **Shield Standard**: automatic, free, L3 and L4. **Shield Advanced**: response team, cost protection, advanced detection.
-- **WAF**: managed rule groups (OWASP), rate-based rules, geo match, Bot Control, account takeover (ATP) and fraud rules, CAPTCHA. Attach to **CloudFront, ALB, API Gateway REST, AppSync, Cognito**. Not NLB or EC2.
-- **CloudFront**: TLS, geo restriction, signed URLs and cookies, field-level encryption, **origin access control** for S3.
-- Protect an ALB origin with the **CloudFront managed prefix list** and a secret header.
+## What to know
+Match the control to the threat at the right layer.
 
-## Edge cases
-- CloudFront WAF and certificates live in **us-east-1**.
-- Test a WAF rule in **Count** mode first.
----
-Q: How do you control network traffic leaving a VPC?
-L: Mid
-H: NAT gateways do not filter. Use Network Firewall for domains, DNS Firewall for DNS, and endpoints for AWS services.
-A:
-- **Network Firewall**: stateful (Suricata rules, domain lists) and stateless filtering, usually in an inspection VPC behind a transit gateway.
-- **Route 53 Resolver DNS Firewall**: blocks bad domains and DNS exfiltration.
-- **VPC endpoints** keep AWS service traffic off the internet.
-- **Gateway Load Balancer** for third-party appliances.
-- **Firewall Manager** applies policies across the organization.
+## Key points
+- Volumetric DDoS (L3/L4): Shield Standard, Shield Advanced, CloudFront, Route 53.
+- Web exploits (SQL injection, XSS): WAF managed rules. Bots and credential stuffing: Bot Control, account takeover prevention, rate limits.
+- Geographic limits: CloudFront geo restriction or WAF geo match.
+- Content protection: signed URLs and cookies, origin access control, field-level encryption.
+- Absorb at the edge so the origin sees less.
 
-## Edge cases
-- A NAT gateway cannot filter by domain.
-- VPC peering is **not transitive**, and overlapping CIDRs cannot peer. Use Transit Gateway.
----
-Q: Gateway endpoint or interface endpoint?
-L: Mid
-H: Gateway: free, S3 and DynamoDB only, route table based. Interface: PrivateLink ENIs, most services, reachable from on premises.
-A:
-| | Gateway | Interface |
-|---|---|---|
-| Services | S3, DynamoDB | Most services (and S3) |
-| Cost | Free | Hourly plus data |
-| Mechanism | Route table entry | ENI with private IP |
-| From on premises | No | Yes |
-| Control | Endpoint policy | Endpoint policy plus security group |
+## Watch out
+Choose the layer that sees the attack: a security group cannot stop an HTTP exploit.
 
-## Edge cases
-- Private DNS needs VPC **DNS support and DNS hostnames** on.
-- Restrict a bucket to your path with `aws:SourceVpce`.
-- A Lambda in a VPC needs **NAT** for the internet.
-- Session Manager in a private subnet needs endpoints for `ssm`, `ssmmessages` and `ec2messages`.
+## Check yourself
+Which control stops SQL injection at an ALB? WAF managed rule groups.
 ---
-Q: How do you connect on premises securely?
+Q: Skill 3.1.2: Implement appropriate network edge protection (for example, CloudFront headers, AWS WAF, AWS IoT policies, protecting against OWASP Top 10 threats, Amazon S3 cross-origin resource sharing [CORS], Shield Advanced).
 L: Mid
-H: Site-to-Site VPN is IPsec over the internet; Direct Connect is private but not encrypted by default; add VPN or MACsec.
+H: Apply layered edge protections and know what each one does.
 A:
-- **Site-to-Site VPN**: IPsec, two tunnels, quick to set up.
-- **Direct Connect**: private and consistent, **not encrypted by default**. Add a VPN over it, or **MACsec** on dedicated connections.
-- **Client VPN**: users to a VPC. **Verified Access**: per-application zero-trust without a VPN.
-- Analyse paths with **Reachability Analyzer** (can A reach B) and **Network Access Analyzer** (what unintended paths exist).
+_Exam task 3.1: Design, implement, and troubleshoot security controls for network edge services_
+
+## What to know
+Apply layered edge protections and know what each one does.
+
+## Key points
+- WAF attaches to CloudFront, ALB, API Gateway REST, AppSync, Cognito, App Runner and Verified Access; not NLB or EC2. CloudFront web ACLs live in us-east-1. Test rules in Count mode.
+- CloudFront security headers through response headers policies; TLS policies; OAC for S3; ALB origin locked with the CloudFront managed prefix list and a secret header.
+- Shield Advanced: response team, cost protection, enhanced detection, with WAF for layer 7.
+- IoT Core policies authorise connect, publish and subscribe per device identity; use policy variables and least privilege.
+- S3 CORS controls which browser origins may call the bucket; it is not access control.
+
+## Watch out
+Do not make an S3 origin public to make CloudFront work.
+
+## Check yourself
+How do you stop users bypassing CloudFront to reach S3? Origin access control and a bucket policy for that distribution.
 ---
-Q: How do you secure compute: EC2, containers and Lambda?
-L: Senior
-H: Roles not keys, IMDSv2, Session Manager, patching, image hardening and scanning, runtime monitoring.
-A:
-- **Roles**: instance profile (EC2), execution role (Lambda), task role (ECS), IRSA or Pod Identity (EKS).
-- **IMDSv2 required** blunts SSRF credential theft.
-- **Session Manager**: no inbound ports, no bastion, IAM-controlled, logged.
-- **Patch Manager** and **Inspector** for patching and CVEs; **Image Builder** for hardened AMIs.
-- **ECR scanning**, signed images, **Lambda code signing** (AWS Signer).
-- **GuardDuty Runtime Monitoring** for EC2, ECS Fargate and EKS.
-- Pipeline scanning: CodeGuru Security, Amazon Q Developer, Inspector.
----
-Q: How do you add guardrails to a generative AI application?
+Q: Skill 3.1.3: Design and implement AWS edge controls and rules based on requirements (for example, geography, geolocation, rate limiting, client fingerprinting).
 L: Mid
-H: Bedrock Guardrails for content, topic, PII and grounding filters, private access, logging, least-privilege tools.
+H: Write rules that fit the requirement.
 A:
-- **Bedrock Guardrails**: content filters, denied topics, word filters, **sensitive information (PII) filters**, contextual grounding checks, on inputs and outputs.
-- Private access with **VPC endpoints**; turn on **model invocation logging**.
-- Know the OWASP LLM risks: **prompt injection**, sensitive data disclosure, insecure output handling, **excessive agency**.
-- Mitigate with least-privilege tool access, input and output filtering and human approval for risky actions.
+_Exam task 3.1: Design, implement, and troubleshoot security controls for network edge services_
+
+## What to know
+Write rules that fit the requirement.
+
+## Key points
+- Geo match or CloudFront geo restriction for country rules.
+- Rate-based rules count requests per IP (or per aggregation key) and block above a threshold.
+- Client fingerprinting with JA3 or JA4 TLS fingerprint match helps identify automated clients.
+- Labels, CAPTCHA and Challenge actions, IP sets, regex and size constraints.
+- Order rules by priority; use Count first; log to S3, CloudWatch Logs or Firehose.
+
+## Watch out
+Geo blocking can be bypassed with proxies; combine controls.
+
+## Check yourself
+Which WAF feature helps with brute force from many IPs? Rate-based rules or account takeover prevention.
+---
+Q: Skill 3.1.4: Configure integrations with AWS edge services and third-party services (for example, by ingesting data in Open Cybersecurity Schema Framework [OCSF] format, by using third-party WAF rules).
+L: Mid
+H: Edge tools often come from vendors; integrate them cleanly.
+A:
+_Exam task 3.1: Design, implement, and troubleshoot security controls for network edge services_
+
+## What to know
+Edge tools often come from vendors; integrate them cleanly.
+
+## Key points
+- Third-party WAF rule sets are available as AWS Marketplace managed rule groups added to a web ACL.
+- OCSF-formatted partner data can be ingested into Security Lake as a custom source.
+- Security Hub accepts partner and custom findings; Firewall Manager can manage third-party firewall policies.
+- WAF logs flow to S3, CloudWatch Logs or Firehose, then to SIEMs.
+
+## Watch out
+Check the vendor's format; non-OCSF data needs transformation before Security Lake.
+
+## Check yourself
+Where do you get a vendor's WAF rule set? AWS Marketplace managed rule groups.
+---
+Q: Skill 3.2.1: Design and implement hardened Amazon EC2 AMIs and container images to secure compute workloads and embed security controls (for example, Systems Manager, EC2 Image Builder).
+L: Mid
+H: Build from hardened, tested, versioned images.
+A:
+_Exam task 3.2: Design, implement, and troubleshoot security controls for compute workloads_
+
+## What to know
+Build from hardened, tested, versioned images.
+
+## Key points
+- EC2 Image Builder pipelines apply hardening components, tests and distribution, on a schedule.
+- Systems Manager and Inspector keep images patched and scanned.
+- Containers: minimal base images, ECR scanning, signed images, no secrets in layers.
+- Remove unnecessary packages and open ports; bake in agents (SSM, CloudWatch).
+
+## Watch out
+A golden image is only as safe as its last patch; rebuild regularly.
+
+## Check yourself
+Which service automates building and testing hardened AMIs? EC2 Image Builder.
+---
+Q: Skill 3.2.2: Apply instance profiles, service roles, and execution roles appropriately to authorize compute workloads.
+L: Mid
+H: Workloads get roles, not keys.
+A:
+_Exam task 3.2: Design, implement, and troubleshoot security controls for compute workloads_
+
+## What to know
+Workloads get roles, not keys.
+
+## Key points
+- EC2 instance profile, Lambda execution role, ECS task role, EKS IRSA or Pod Identity, service roles for services acting on your behalf.
+- Least privilege per workload; use iam:PassRole with iam:PassedToService restrictions.
+- Credentials come from the metadata service (require IMDSv2) or the runtime and rotate automatically.
+- Do not put access keys in code, AMIs or user data.
+
+## Watch out
+Wide PassRole plus RunInstances lets someone launch a powerful role and read its credentials.
+
+## Check yourself
+How should an EC2 app get S3 access? An instance profile role.
+---
+Q: Skill 3.2.3: Scan compute resources for known vulnerabilities (for example, scan container images and Lambda functions by using Amazon Inspector, monitor compute runtimes by using GuardDuty).
+L: Mid
+H: Scan for known weaknesses and watch for behaviour at runtime.
+A:
+_Exam task 3.2: Design, implement, and troubleshoot security controls for compute workloads_
+
+## What to know
+Scan for known weaknesses and watch for behaviour at runtime.
+
+## Key points
+- Inspector: continuous scanning of EC2 (agent or agentless), ECR images, Lambda functions and code; network reachability findings.
+- GuardDuty Runtime Monitoring for EC2, ECS Fargate and EKS; Malware Protection for EBS volumes.
+- Feed findings to Security Hub and automate patching or rebuilds.
+
+## Watch out
+Inspector finds vulnerabilities; GuardDuty finds threats. They answer different questions.
+
+## Check yourself
+Which service finds CVEs in ECR images? Inspector.
+---
+Q: Skill 3.2.4: Deploy patches across compute resources to maintain secure and compliant environments by automating update processes and by integrating continuous validation (for example, Systems Manager Patch Manager, Amazon Inspector).
+L: Mid
+H: Patch on a schedule and verify it worked.
+A:
+_Exam task 3.2: Design, implement, and troubleshoot security controls for compute workloads_
+
+## What to know
+Patch on a schedule and verify it worked.
+
+## Key points
+- Patch Manager: patch baselines, patch groups by tag, maintenance windows, scan or scan and install, compliance reporting.
+- Inspector validates continuously and reports remaining vulnerabilities.
+- For containers and immutable infrastructure, rebuild images and redeploy instead of patching in place.
+- Test in non-production first and stage rollouts.
+
+## Watch out
+Scan mode reports only; install mode changes instances.
+
+## Check yourself
+Which feature defines which patches apply to which instances? Patch Manager patch baselines and patch groups.
+---
+Q: Skill 3.2.5: Configure secure administrative access to compute resources (for example, Systems Manager Session Manager, EC2 Instance Connect).
+L: Mid
+H: Remove standing admin paths.
+A:
+_Exam task 3.2: Design, implement, and troubleshoot security controls for compute workloads_
+
+## What to know
+Remove standing admin paths.
+
+## Key points
+- Session Manager: IAM-based, no inbound ports, no bastion, session logging to S3 and CloudWatch, KMS encryption. In private subnets it needs endpoints for ssm, ssmmessages and ec2messages (or NAT) and an instance profile with SSM permissions.
+- EC2 Instance Connect pushes a temporary key; Instance Connect Endpoint reaches private instances without public IPs.
+- Restrict with IAM conditions and tags; require MFA where useful.
+
+## Watch out
+Opening port 22 to the internet is the wrong answer when Session Manager fits.
+
+## Check yourself
+Shell access with no open ports and full logging? Session Manager.
+---
+Q: Skill 3.2.6: Configure security tools to discover and remediate vulnerabilities within a pipeline (for example, Amazon Q Developer, Amazon CodeGuru Security).
+L: Mid
+H: Find problems before deployment.
+A:
+_Exam task 3.2: Design, implement, and troubleshoot security controls for compute workloads_
+
+## What to know
+Find problems before deployment.
+
+## Key points
+- CodeGuru Security scans code for vulnerabilities and suggests fixes; Amazon Q Developer offers security scans and fixes.
+- Inspector scans images and Lambda in registries; dependency and secret scanning in CI.
+- Fail the pipeline on high-severity findings; sign artifacts (AWS Signer) to protect the software supply chain.
+- Use least-privilege pipeline roles and OIDC instead of stored keys.
+
+## Watch out
+Scanning only in production is too late.
+
+## Check yourself
+Which service scans code for vulnerabilities in a pipeline? Amazon CodeGuru Security.
+---
+Q: Skill 3.2.7: Implement protections and guardrails for generative AI applications (for example, by applying GenAI OWASP Top 10 for LLM Applications protections).
+L: Mid
+H: Treat the model as an untrusted component and constrain inputs, outputs and actions.
+A:
+_Exam task 3.2: Design, implement, and troubleshoot security controls for compute workloads_
+
+## What to know
+Treat the model as an untrusted component and constrain inputs, outputs and actions.
+
+## Key points
+- Amazon Bedrock Guardrails: content filters, denied topics, word filters, sensitive information (PII) filters, contextual grounding checks, applied to inputs and outputs.
+- OWASP LLM risks: prompt injection, sensitive information disclosure, insecure output handling, excessive agency, supply chain, model denial of service.
+- Private access with VPC endpoints, model invocation logging, least-privilege tool and data access, human approval for risky actions, output validation.
+
+## Watch out
+A system prompt is not a security boundary.
+
+## Check yourself
+Which feature redacts PII and blocks topics for a Bedrock app? Bedrock Guardrails.
+---
+Q: Skill 3.3.1: Design and troubleshoot appropriate network controls to permit or prevent network traffic as required (for example, security groups, network ACLs, AWS Network Firewall).
+L: Mid
+H: Use the right control at the right boundary.
+A:
+_Exam task 3.3: Design and troubleshoot network security controls_
+
+## What to know
+Use the right control at the right boundary.
+
+## Key points
+- Security groups: stateful, allow only, attach to ENIs, can reference other groups (use the load balancer's group as the source).
+- Network ACLs: stateless, allow and deny, ordered rules, subnet level, need ephemeral ports 1024 to 65535 for returns. Block one IP with a NACL deny.
+- Network Firewall: stateful (Suricata rules, domain lists) and stateless inspection; Route 53 Resolver DNS Firewall for DNS.
+- Troubleshoot with Reachability Analyzer and flow logs.
+
+## Watch out
+Security groups cannot deny. NAT gateways do not filter.
+
+## Check yourself
+ACCEPT inbound but REJECT on the response in flow logs? A network ACL blocks the return traffic.
+---
+Q: Skill 3.3.2: Design secure connectivity between hybrid and multi-cloud networks (for example, AWS Site-to-Site VPN, AWS Direct Connect, MAC Security [MACsec]).
+L: Mid
+H: Connect on premises and other clouds privately and encrypted.
+A:
+_Exam task 3.3: Design and troubleshoot network security controls_
+
+## What to know
+Connect on premises and other clouds privately and encrypted.
+
+## Key points
+- Site-to-Site VPN: IPsec, two tunnels, over the internet; works with virtual private gateway or transit gateway.
+- Direct Connect: private, consistent, not encrypted by default; add VPN over Direct Connect (public VIF or private IP VPN) or MACsec on dedicated connections.
+- Transit Gateway for hub and spoke; Client VPN for users.
+- Keep routing and CIDRs non-overlapping.
+
+## Watch out
+Private does not mean encrypted.
+
+## Check yourself
+Which Direct Connect connections support MACsec? Dedicated connections on supported speeds.
+---
+Q: Skill 3.3.3: Determine and configure security workload requirements for communication between hybrid environments and AWS (for example, by using AWS Verified Access).
+L: Mid
+H: Decide who may reach which application from where.
+A:
+_Exam task 3.3: Design and troubleshoot network security controls_
+
+## What to know
+Decide who may reach which application from where.
+
+## Key points
+- Verified Access gives per-application access based on identity and device posture, without a VPN, with Cedar policies and logging.
+- Client VPN for network-level access; PrivateLink and endpoints for service access.
+- Define requirements: authentication, authorization, encryption, logging, segmentation.
+
+## Watch out
+A VPN gives network access; Verified Access gives application access.
+
+## Check yourself
+Contractors need one internal web app by identity and device, no VPN? Verified Access.
+---
+Q: Skill 3.3.4: Design network segmentation based on security requirements (for example, north/south and east/west traffic protections, isolated subnets).
+L: Mid
+H: Separate things so a breach in one place cannot spread freely.
+A:
+_Exam task 3.3: Design and troubleshoot network security controls_
+
+## What to know
+Separate things so a breach in one place cannot spread freely.
+
+## Key points
+- North/south traffic (in and out of the VPC): WAF, edge, Network Firewall, NAT, endpoints.
+- East/west traffic (between workloads): security group references, separate subnets and VPCs, Transit Gateway route tables, Network Firewall inspection, VPC Lattice policies.
+- Isolated subnets with no internet route; separate accounts for stronger isolation.
+- Gateway endpoints for S3 and DynamoDB (free); interface endpoints for other services and for on-premises access.
+
+## Watch out
+VPC peering is not transitive, and overlapping CIDRs cannot peer.
+
+## Check yourself
+Which endpoint works from on premises? An interface endpoint.
+---
+Q: Skill 3.3.5: Identify unnecessary network access (for example, AWS Verified Access, Network Access Analyzer, Amazon Inspector network reachability findings).
+L: Mid
+H: Find paths that should not exist.
+A:
+_Exam task 3.3: Design and troubleshoot network security controls_
+
+## What to know
+Find paths that should not exist.
+
+## Key points
+- Network Access Analyzer checks that paths match your access scope (for example internet to private resources).
+- Reachability Analyzer answers whether one specific path works and why not.
+- Inspector network reachability findings show ports reachable from the internet.
+- Flow logs and Config show real use and drift; remove unused rules.
+
+## Watch out
+Reachability Analyzer tests one path; Network Access Analyzer hunts for unintended paths.
+
+## Check yourself
+Which tool finds all unintended internet paths? Network Access Analyzer.
