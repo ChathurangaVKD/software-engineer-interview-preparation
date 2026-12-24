@@ -210,6 +210,7 @@ const DATA = /*DATA*/;
 const TOPICS = DATA.topics, QA = DATA.qa||[], QS = DATA.questions, BYID = Object.fromEntries(QS.map(q=>[q.id,q]));
 const TKEYS = Object.keys(TOPICS).sort(), TENT = TKEYS.map(k=>[k,TOPICS[k]]);
 /* A separate course (AWS Certified Security - Specialty). Its topics have their own group and are left out of the Java interview defaults and readiness. */
+const SCS_SEC={"1.1":"Monitoring and alerting","1.2":"Logging","1.3":"Troubleshooting logs","2.1":"Plan and test","2.2":"Respond and recover","3.1":"Network edge","3.2":"Compute and AI","3.3":"Network","4.1":"Authentication","4.2":"Authorization","5.1":"In transit","5.2":"At rest and retention","5.3":"Secrets, keys, certificates","6.1":"Accounts and policies","6.2":"Deployment and sharing","6.3":"Compliance and audit"};
 const COURSE=new Set(["30","24","25","26","27","28","29"]), INTERVIEW_KEYS=TKEYS.filter(k=>!COURSE.has(k)), QAI=QA.filter(x=>!COURSE.has(x.topic)), QSI=QS.filter(q=>!COURSE.has(q.topic));
 const QAN = QA.reduce((m,x)=>(m[x.topic]=(m[x.topic]||0)+1,m),{});
 const L = "ABCDEFGH", GOAL = 20, $ = s => document.querySelector(s), app = $("#app");
@@ -893,7 +894,7 @@ function studyTopic(k){ ttsStop(); Q=null; if(S){ clearInterval(S.t); S=null; } 
   if(COURSE.has(k)&&qa.length){ const lessons=qa.filter(x=>/^(Start here|Section lesson):/.test(x.question)), skills=qa.filter(x=>/^Skill \d/.test(x.question)), groups=[];
     skills.forEach(x=>{ const m=x.answer.match(/^_Exam task ([\d.]+): ([^\n]*)_/), tk=m?m[1]:""; let g=groups.find(g=>g.k===tk); if(!g){ g={k:tk,t:m?m[2]:"",items:[]}; groups.push(g); } g.items.push(x); });
     oln=(lessons.length?`<section class="card" style="margin-top:14px"><b>${k==="30"?"Overview":"Section lessons"}</b> <span class="mute">${k==="30"?"read in order":"the idea in plain words, how it fits together, traps and a self-check"}</span>${lessons.map(x=>olnDet(x,x.question.replace(/^(Start here|Section lesson):\s*/,""))).join("")}</section>`:"")+
-      (groups.length?`<section class="card" style="margin-top:14px"><b>Official exam outline</b> <span class="mute">${skills.length} skills in the order of the exam guide. Open a skill for its notes.</span>${groups.map(g=>`<h3 style="margin:16px 0 4px">Task ${esc(g.k)}: ${esc(g.t)}</h3>`+g.items.map(x=>olnDet(x,x.question)).join("")).join("")}</section>`:""); }
+      (groups.length?`<section class="card" style="margin-top:14px"><b>Official exam outline</b> <span class="mute">${skills.length} skills in the order of the exam guide. Open a skill for its notes.</span>${groups.map(g=>`<h3 style="margin:18px 0 2px">${esc(g.k)} ${esc(SCS_SEC[g.k]||"")}</h3><p class="mute" style="margin:0 0 4px">Official task ${esc(g.k)}: ${esc(g.t)}</p>`+g.items.map(x=>olnDet(x,x.question)).join("")).join("")}</section>`:""); }
   app.innerHTML=`<div class="single fade"><div class="row"><button class="btn ghost" onclick="studyHome()">← All guides</button><h1 style="margin:0">${ICON[k]||""} ${esc(t)}</h1>${done?'<span class="tag" style="color:var(--ok)">✓ studied</span>':""}</div>
    <section class="card" style="margin-top:14px"><b>What this topic covers</b><p style="margin:.4em 0">${esc(intro[0])}</p><b>Suggested study order</b><p style="margin:.4em 0">${esc(intro[1])}</p><b>What interviewers look for</b><p style="margin:.4em 0">${esc(intro[2])}</p></section>
    ${oln}

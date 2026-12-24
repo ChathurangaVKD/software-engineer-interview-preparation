@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.5
+- The SCS-C03 outline headings use the 16 short section names (for example 1.1 Monitoring and alerting) with the official task wording beneath.
+
 ## 0.16.4
 - The SCS-C03 study guides now show the official outline: lessons first, then each task with its skills as openable notes, in the order of the exam guide.
 
