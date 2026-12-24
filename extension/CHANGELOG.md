@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.1
+- Pages use the full window width on wide screens (Home, Certification path, Progress and the other single-column screens were capped before).
+
 ## 0.17.0
 - Renamed to **Interview and Exam Prep** (it was Java Interview Bank), to match what it now covers. The extension id and your saved progress are unchanged.
 - The Home page has a Certification card with progress and a Start or Continue button, kept separate from interview readiness.
