@@ -43,12 +43,12 @@ A:
 Encryption at rest protects stored data if the storage is reached. You choose who controls the key, where encryption happens, and how long data is kept and protected from deletion. Backups and replicas need the same care.
 
 ## How it fits together
-```
-KEY CONTROL:  AWS owned < AWS managed < customer managed KMS < CloudHSM / external key store
-WHERE:        server-side (SSE-S3, SSE-KMS, DSSE-KMS, SSE-C)  |  client-side
-INTEGRITY:    versioning, Object Lock, Glacier Vault Lock, Backup Vault Lock, code signing
-LIFECYCLE:    S3 Lifecycle, EFS Lifecycle, DLM, AWS Backup, FSx for Lustre backups
-```
+| Question | Options |
+|---|---|
+| **Who controls the key** | From least to most control: AWS owned, AWS managed, customer managed KMS key, CloudHSM or external key store |
+| **Where it is encrypted** | Server-side (SSE-S3, SSE-KMS, DSSE-KMS, SSE-C) or client-side |
+| **Integrity** | Versioning, Object Lock, Glacier Vault Lock, Backup Vault Lock, code signing |
+| **Lifecycle** | S3 Lifecycle, EFS Lifecycle, Data Lifecycle Manager, AWS Backup, FSx for Lustre backups |
 
 ## Tiny example
 Compliance says nobody, including root, may delete records for seven years. Use S3 Object Lock in compliance mode on a versioned bucket.
@@ -80,13 +80,13 @@ A:
 Secrets, keys and certificates are the things that unlock everything else. Keep them out of code, rotate them, give each a clear owner, and mask sensitive data wherever it appears in logs or messages.
 
 ## How it fits together
-```
-SECRETS       Secrets Manager (rotation, resource policy)  |  Parameter Store (config)
-KEYS          KMS generated | imported | custom key store (CloudHSM) | external key store
-CERTIFICATES  ACM (public) | AWS Private CA (internal)
-MASKING       CloudWatch Logs data protection | SNS message data protection | Guardrails
-MULTI-REGION  multi-Region KMS keys, secret replication, Private CA per Region
-```
+| Need | Use |
+|---|---|
+| **Secrets** | Secrets Manager (rotation, resource policy). Parameter Store for plain configuration |
+| **Keys** | KMS generated, imported, custom key store (CloudHSM) or external key store |
+| **Certificates** | ACM for public certificates, AWS Private CA for internal ones |
+| **Masking** | CloudWatch Logs data protection, SNS message data protection, Bedrock Guardrails |
+| **Multi-Region** | Multi-Region KMS keys, secret replication, a Private CA per Region |
 
 ## Tiny example
 A database password must rotate every 30 days with no code changes. Secrets Manager rotates it through a Lambda function and applications fetch the current value.

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.3
+- The compact text layouts in the SCS-C03 lessons (service map, exam weights, the 16 sections, build and run controls, network layers, key and secrets choices) are now clear tables, and tables in general are roomier and easier to read.
+
 ## 0.17.2
 - All the text diagrams in the SCS-C03 lessons (detection, logging, incident response, edge, identity, policy evaluation, encryption in transit, accounts, governance, exam tips and the study loop) are now Mermaid diagrams.
 

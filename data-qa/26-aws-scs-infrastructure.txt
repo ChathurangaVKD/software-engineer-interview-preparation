@@ -44,12 +44,11 @@ A:
 Compute is where your code runs, so harden what runs it. Give workloads roles instead of keys, close admin doors, keep software patched and scanned, build from hardened images, and watch behaviour at runtime. For generative AI, add guardrails around what goes into and comes out of the model.
 
 ## How it fits together
-```
-BUILD                     RUN                          ACCESS
-Image Builder, scanning   instance profile / task role  Session Manager
-signed images, code sign  IMDSv2 required               no inbound ports
-Inspector, CodeGuru       GuardDuty Runtime Monitoring  logged to S3 / CloudWatch
-```
+| Stage | What to use |
+|---|---|
+| **Build** | Image Builder, image scanning, signed images, code signing, Inspector, CodeGuru |
+| **Run** | Instance profile or task role, IMDSv2 required, GuardDuty Runtime Monitoring |
+| **Access** | Session Manager: no inbound ports, sessions logged to S3 or CloudWatch |
 
 ## Tiny example
 An SSRF bug lets an attacker call the instance metadata endpoint. With IMDSv2 required, the simple request fails because it lacks a session token.
@@ -81,13 +80,13 @@ A:
 Design the network so each tier can talk only to what it must, keep AWS service traffic private, filter what leaves, and check regularly for paths you didn't intend.
 
 ## How it fits together
-```
-Subnet boundary: NACL (stateless, allow + deny)
-Instance edge:   security group (stateful, allow only)
-Egress:          Network Firewall (domains), DNS Firewall (DNS), endpoints (AWS services)
-Hybrid:          Site-to-Site VPN | Direct Connect (+ VPN or MACsec) | Client VPN | Verified Access
-Checks:          Reachability Analyzer, Network Access Analyzer, Flow Logs
-```
+| Where | Control |
+|---|---|
+| **Subnet boundary** | NACL: stateless, allow and deny rules |
+| **Instance edge** | Security group: stateful, allow rules only |
+| **Egress** | Network Firewall for domains, DNS Firewall for DNS, VPC endpoints for AWS services |
+| **Hybrid** | Site-to-Site VPN, Direct Connect (plus VPN or MACsec), Client VPN, Verified Access |
+| **Checks** | Reachability Analyzer, Network Access Analyzer, Flow Logs |
 
 ## Tiny example
 Private instances must read S3 with no internet and no cost: add a gateway endpoint for S3. On-premises servers reaching S3 over Direct Connect need an interface endpoint instead.
