@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.6
+- Outline rows have proper spacing: each skill is its own padded row with clear gaps between sections. Course pages say "What the exam looks for" and give an exam-style study order.
+
 ## 0.16.5
 - The SCS-C03 outline headings use the 16 short section names (for example 1.1 Monitoring and alerting) with the official task wording beneath.
 
