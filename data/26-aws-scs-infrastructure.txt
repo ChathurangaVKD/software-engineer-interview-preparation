@@ -1,0 +1,519 @@
+# AWS Security Specialty SCS-C03 domain 3
+
+# Network
+Q: A custom network ACL allows inbound TCP 443 from anywhere and nothing outbound. The web server's security group allows inbound 443. Clients can't connect. What fixes it?
+= Allow outbound TCP 1024-65535 in the network ACL
+- Allow outbound TCP 443 in the network ACL
+- Allow outbound TCP 443 in the security group
+- Allow inbound TCP 1024-65535 in the security group
+? Network ACLs are stateless. Responses go to the client's ephemeral port, so they need an outbound rule.
+
+Q: A company has a dedicated 10 Gbps Direct Connect connection. Policy now requires encryption on the link with the least impact on throughput. What should it use, if the location supports it?
+= MACsec on the connection
+- A Site-to-Site VPN over the connection
+- A private virtual interface with a VPC endpoint
+- Nothing, as Direct Connect encrypts traffic by default
+? MACsec encrypts at layer 2 at close to line rate. A VPN also encrypts, but with lower tunnel throughput. Direct Connect alone isn't encrypted.
+
+Q: Which statement about security groups and network ACLs is correct?
+= Security groups are stateful and allow only; network ACLs are stateless and support allow and deny
+- Security groups support deny rules; network ACLs do not
+- Both are stateful
+- Network ACLs attach to instances; security groups attach to subnets
+? Security groups attach to ENIs, are stateful and have allow rules. Network ACLs attach to subnets, are stateless and are evaluated in rule number order.
+
+Q: You must block one malicious IP address from reaching a subnet right away. Which control can do this?
+= A network ACL deny rule
+- A route table entry to the internet gateway
+- An IAM policy
+- A security group deny rule
+? Security groups cannot deny. A network ACL deny rule blocks the address at the subnet boundary.
+
+Q: A custom network ACL allows inbound HTTPS but clients cannot get responses. What is likely missing?
+= An outbound rule for ephemeral ports, since network ACLs are stateless
+- An inbound rule for port 22
+- A route to a NAT gateway
+- A security group rule for outbound HTTPS only
+? Return traffic needs an explicit outbound allow for ephemeral ports (1024-65535) because network ACLs don't track connections.
+
+Q: Private instances need to reach S3 without internet access and without extra cost. What should you use?
+= A gateway VPC endpoint for S3
+- An interface endpoint with a transit gateway
+- A NAT gateway
+- A VPN connection to S3
+? Gateway endpoints for S3 and DynamoDB are free and use route table entries.
+
+Q: On-premises servers must reach S3 over Direct Connect without using the public internet. Which endpoint type is needed?
+= An interface endpoint for S3
+- A VPC peering connection
+- An internet gateway
+- A gateway endpoint for S3
+? Gateway endpoints are not reachable from on premises. Interface endpoints use private IPs that can be reached over VPN or Direct Connect.
+
+Q: A company must filter outbound traffic by domain name, such as only allowing *.example.com from private subnets. Which service?
+= AWS Network Firewall with a stateful domain list rule
+- A network ACL
+- A NAT gateway
+- A security group with DNS names
+? Security groups and network ACLs use IPs and ports. Network Firewall inspects at layer 7 for domain names.
+
+Q: Malware in a VPC uses DNS queries to leak data to attacker-controlled domains. What blocks this?
+= Route 53 Resolver DNS Firewall with domain block lists
+- Security group egress rules
+- A WAF web ACL on the ALB
+- AWS Shield Standard
+? DNS Firewall filters outbound DNS queries from the VPC resolver.
+
+Q: A company needs encrypted connectivity to its data centre quickly, over the internet. Which is the best fit?
+= AWS Site-to-Site VPN
+- An internet gateway
+- VPC peering
+- AWS Direct Connect alone
+? VPN is IPsec-encrypted over the internet. Direct Connect is private but not encrypted by default.
+
+Q: A team wants to find any unintended path from the internet to internal resources across the VPCs. Which tool?
+= Network Access Analyzer
+- AWS Artifact
+- Amazon Macie
+- VPC Flow Logs
+? Network Access Analyzer checks that network paths match the access scope you define. Reachability Analyzer answers whether one specific path works.
+
+Q: Contractors need access to one internal web app from unmanaged networks, based on identity and device posture, without a VPN. What fits?
+= AWS Verified Access
+- A bastion host
+- Client VPN full tunnel
+- A public ALB
+? Verified Access gives per-application access using identity and device trust.
+
+Q: In what language are AWS Verified Access policies written?
+= Cedar
+- IAM JSON only
+- SQL
+- Rego
+? Verified Access policies use Cedar, the same language as Verified Permissions.
+
+Q: Which Inspector finding type shows an instance port reachable from the internet?
+= Network reachability
+- Code vulnerability
+- License
+- Package vulnerability
+? Inspector's network reachability findings detect unintended exposure paths.
+
+Q: All outbound traffic from 30 VPCs must be limited to an approved list of domain names, managed centrally. Which design fits?
+= Transit gateway routing to an inspection VPC with AWS Network Firewall domain rules
+- Security groups in each VPC that list the approved domain names
+- Network ACLs in each VPC that list the IP addresses of the domains, updated by a Lambda function
+- An AWS WAF web ACL attached to each VPC's NAT gateway
+? Network Firewall filters by domain using SNI or the Host header. Security groups and NACLs don't understand domains, and WAF doesn't attach to NAT gateways.
+
+Q: A database subnet must have no route to or from the internet, but must still download from S3. What should the team do?
+= Add an S3 gateway endpoint to the subnet's route table
+- Add a NAT gateway in the database subnet
+- Add an internet gateway with a restrictive network ACL
+- Add an egress-only internet gateway to the VPC
+? A gateway endpoint gives private access to S3 with no internet path, at no extra charge.
+
+Q: A security team must prove that no path exists from any internet gateway to instances tagged "restricted", across the account. Which tool is designed for this?
+= Network Access Analyzer
+- Reachability Analyzer
+- VPC Flow Logs
+- Traffic Mirroring
+? Network Access Analyzer evaluates all paths against a scope you define. Reachability Analyzer tests one source and destination at a time.
+
+Q: Instances in a web tier must accept traffic only from an ALB, whose IP addresses change. What is the best security group rule?
+= Inbound from the ALB's security group
+- Inbound from the ALB's current IP addresses
+- Inbound from the whole VPC CIDR range
+- Inbound from 0.0.0.0/0 on the ALB's port
+? Referencing a security group follows the ALB whatever its addresses are.
+
+Q: A subnet's network ACL has rule 100 ALLOW all inbound from 0.0.0.0/0 and rule 200 DENY inbound from 203.0.113.10. The address can still connect. Why?
+= Rule 100 matches first, so rule 200 is never evaluated
+- Network ACLs don't support deny rules for single addresses
+- The security group overrides the network ACL's deny rule
+- Network ACL changes take 24 hours to reach all instances
+? Rules are evaluated in ascending order and stop at the first match. The deny needs a lower number.
+
+Q: A company needs an encrypted connection from its data center to AWS within a day, over its existing internet line. What should it choose?
+= AWS Site-to-Site VPN
+- AWS Direct Connect with MACsec
+- AWS Transit Gateway peering
+- AWS PrivateLink to the data center
+? A VPN uses IPsec over the internet and can be ready quickly. Direct Connect usually takes weeks.
+
+Q: Contractors need browser access to one internal web application, checked on identity and device posture for each request, without a VPN. Which service fits?
+= AWS Verified Access
+- AWS Client VPN
+- AWS Network Firewall
+- Amazon VPC Lattice
+? Verified Access evaluates each request against identity and device trust data.
+
+# Compute and AI
+Q: Administrators need shell access to instances in private subnets. No inbound ports or SSH keys are allowed, and sessions must be logged. What meets this?
+= Systems Manager Session Manager
+- A bastion host in a public subnet
+- EC2 Instance Connect with public IP addresses
+- AWS Client VPN with SSH to each instance
+? Session Manager works through the agent's outbound connection, uses IAM, and logs sessions to S3 or CloudWatch Logs.
+
+Q: A chatbot on Amazon Bedrock must not discuss legal advice, and must mask personal data in its replies. What is the most direct solution?
+= Configure Amazon Bedrock Guardrails
+- Add an AWS WAF managed rule group
+- Run Amazon Macie on the prompts
+- Fine-tune the model on approved replies
+? Guardrails support denied topics and sensitive information filters for both prompts and responses. Macie only scans S3.
+
+Q: Administrators need shell access to private instances with no open inbound ports, no bastion host, and session logging. Which service?
+= AWS Systems Manager Session Manager
+- Opening port 22 to the office IP
+- A bastion host in a public subnet
+- EC2 key pairs shared by the team
+? Session Manager uses IAM for access, needs no inbound ports, and can log sessions to S3 or CloudWatch.
+
+Q: An application on EC2 needs to read from S3. What is the recommended way to give it credentials?
+= Attach an IAM role through an instance profile
+- Embed access keys in the AMI
+- Hard-code keys in the application config in Git
+- Store access keys in the user data script
+? Roles provide automatically rotated temporary credentials through the instance metadata service.
+
+Q: How can you reduce the risk of SSRF attacks stealing EC2 role credentials from the metadata service?
+= Require IMDSv2
+- Use IMDSv1 with a firewall
+- Open port 169.254.169.254 in the security group
+- Disable the instance profile only at night
+? IMDSv2 uses session tokens that simple SSRF requests cannot obtain. Set HttpTokens to required.
+
+Q: Which service builds, tests and distributes hardened, patched AMIs through a pipeline?
+= EC2 Image Builder
+- AWS Directory Service
+- Amazon Macie
+- AWS Backup
+? Image Builder automates golden image creation with hardening components and tests.
+
+Q: A company wants continuous scanning of EC2 instances, container images in ECR and Lambda functions for software vulnerabilities. Which service?
+= Amazon Inspector
+- AWS Config
+- Amazon Macie
+- Amazon GuardDuty
+? Inspector scans for CVEs and unintended network exposure. GuardDuty detects threats.
+
+Q: A company launches a generative AI chatbot and wants to block harmful content, redact PII and deny certain topics. Which feature?
+= Amazon Bedrock Guardrails
+- AWS WAF rate-based rules
+- Security groups on the model
+- VPC Flow Logs
+? Guardrails add content filters, denied topics, word filters and sensitive information filters to model input and output.
+
+Q: How can you ensure every new AMI includes hardening and runs tests before use?
+= Use an EC2 Image Builder pipeline with hardening components and tests
+- Hand-build each AMI from a console
+- Patch at first boot only
+- Copy any public AMI
+? Image Builder automates building, hardening, testing and distributing images.
+
+Q: Which service defines patch baselines and maintenance windows for fleets of instances?
+= Systems Manager Patch Manager
+- AWS Artifact
+- AWS Config
+- Amazon Macie
+? Patch Manager applies baselines on a schedule and reports compliance.
+
+Q: How can you check instances for missing patches without installing them?
+= Run Patch Manager in scan mode
+- Delete the instances
+- Use CloudFront
+- Use Route 53 health checks
+? Scan mode reports compliance. Scan and install applies patches.
+
+Q: Which service helps find security vulnerabilities in application code during development and in the pipeline?
+= Amazon CodeGuru Security
+- AWS Direct Connect
+- Amazon Macie
+- AWS Shield
+? CodeGuru Security scans code and suggests fixes. Amazon Q Developer offers similar scans.
+
+Q: Which approach finds vulnerabilities before deployment?
+= Add code and dependency scans to the CI/CD pipeline
+- Wait for GuardDuty
+- Scan only in production
+- Rely on security groups
+? Shift-left scanning catches issues early.
+
+Q: A company wants hardened AMIs rebuilt monthly, tested, and shared with all its accounts automatically. Which service fits?
+= EC2 Image Builder
+- AWS CodeDeploy
+- AWS Compute Optimizer
+- Amazon Data Lifecycle Manager
+? Image Builder pipelines build, test and distribute AMIs and container images on a schedule.
+
+Q: Code on an EC2 instance needs to read from DynamoDB. What is the most secure way to give it credentials?
+= Attach an IAM role to the instance through an instance profile
+- Store an access key in the instance's user data
+- Store an access key in Parameter Store as a String
+- Bake an access key into the AMI with restricted permissions
+? Roles provide temporary credentials that rotate automatically.
+
+Q: A company must find vulnerable packages in container images in ECR when pushed, and again when new CVEs are published. What should it enable?
+= ECR enhanced scanning with Amazon Inspector
+- ECR basic scanning with scan on push
+- GuardDuty Runtime Monitoring for containers
+- AWS Config recording for ECR repositories
+? Enhanced scanning is continuous. Basic scanning runs on push or on demand only.
+
+Q: Instances in a patch group must install critical security patches automatically, but only 7 days after release and only on Sunday nights. Which TWO features are needed?
+= A patch baseline with an auto-approval delay
+= A maintenance window that runs the patch task
+- An Amazon Inspector suppression rule
+- A Session Manager preference document for the group
+- An EC2 Auto Scaling scheduled action
+? The baseline controls what is approved and when. The maintenance window controls when it is installed.
+
+Q: Session Manager can't connect to an instance in a private subnet with no internet route. The agent is running and the instance profile is correct. What is missing?
+= Interface endpoints for Systems Manager and its messaging service
+- An inbound security group rule for TCP 22 from the AWS console's addresses
+- A gateway endpoint for Systems Manager in the route table
+- A public IP address and an EC2 key pair for the instance
+? The agent needs outbound HTTPS to the ssm and ssmmessages endpoints. No inbound access to the instance is required.
+
+Q: An ECS task on Fargate needs S3 access for the application, and ECR access to pull its image. How should permissions be assigned?
+= S3 to the task role, and ECR to the task execution role
+- S3 to the task execution role, and ECR to the task role
+- Both to the EC2 instance profile of the cluster's hosts
+- Both to the service-linked role for Amazon ECS
+? The execution role is used by ECS to start the task. The task role is used by your code. Fargate has no instance profile for you to manage.
+
+Q: A company must stop applications on EC2 from being tricked by SSRF into revealing role credentials. Which TWO actions help most?
+= Require IMDSv2 on all instances
+= Deny ec2:RunInstances when IMDSv2 isn't required
+- Move the instances to a larger instance type
+- Replace the instance roles with long-term access keys
+- Turn on detailed monitoring for each instance
+? IMDSv2 needs a session token obtained with a PUT request, which most SSRF flaws can't make. The second control stops new instances without it.
+
+Q: GuardDuty must detect suspicious processes and file access inside containers on EKS. What is needed?
+= GuardDuty Runtime Monitoring with its security agent
+- GuardDuty with only its foundational data sources
+- Amazon Inspector enhanced scanning of ECR images
+- EKS control plane logging sent to CloudWatch Logs
+? Operating-system-level activity needs the agent. EKS audit logs show Kubernetes API calls, not processes.
+
+Q: A team wants hard-coded secrets and vulnerable dependencies found before code is merged. Where should the checks run?
+= In the pull request stage of the CI pipeline
+- In a monthly scan of the production instances
+- In a CloudWatch alarm on application errors
+- In the post-incident review after each release
+? Finding problems before merging is cheapest and stops them reaching production.
+
+Q: An AI assistant can call internal tools. Testers used a document with hidden instructions to make it delete records. Which TWO measures reduce this risk most?
+= Give the assistant's tools least-privilege roles and require confirmation for destructive actions
+= Screen retrieved content and prompts for prompt attacks
+- Increase the model's maximum output length
+- Encrypt the model's training data with a customer managed key
+- Raise the model's temperature so that its output is less predictable to a potential attacker
+? This is indirect prompt injection. Limit what the agent can do and filter untrusted input.
+
+# Network edge
+Q: An application behind an ALB receives a flood of login requests from a changing set of IP addresses, each sending thousands per minute. What stops this with the least effort?
+= An AWS WAF rate-based rule on the ALB
+- Network ACL deny rules for each address
+- Security group deny rules for each address
+- Shield Standard with a larger ALB target group
+? A rate-based rule blocks sources over a threshold automatically. Security groups can't deny, and manual lists can't keep up.
+
+Q: Which resources can an AWS WAF web ACL be attached to directly?
+= CloudFront, Application Load Balancer, API Gateway REST APIs and AppSync
+- Gateway endpoints and route tables
+- S3 buckets and RDS instances
+- Network Load Balancer and EC2 instances
+? WAF protects layer 7 HTTP(S) front doors. It does not attach to NLBs or instances.
+
+Q: A login endpoint is being hit with thousands of password guesses from many IPs. Which WAF feature addresses this with the least effort?
+= A rate-based rule, or Fraud Control account takeover prevention
+- A larger instance size
+- A network ACL on the subnet
+- Shield Standard alone
+? Rate-based rules limit requests per IP. ATP managed rules also detect credential stuffing.
+
+Q: A CloudFront distribution serves a private S3 bucket. How do you ensure users cannot bypass CloudFront and hit S3 directly?
+= Use origin access control and a bucket policy that allows only the distribution
+- Make the bucket public
+- Use a signed URL only for the first request
+- Use a security group on the bucket
+? OAC lets CloudFront sign requests to S3. The bucket policy grants access only to that distribution.
+
+Q: Which design ensures an ALB behind CloudFront only accepts traffic that came through CloudFront?
+= Allow the CloudFront managed prefix list in the ALB security group and validate a secret custom header
+- Use the AWS Shield Advanced console
+- Open the ALB to 0.0.0.0/0
+- Put the ALB in a public subnet with no security group
+? The managed prefix list restricts sources to CloudFront edge IPs. A secret header stops other CloudFront distributions from using the origin.
+
+Q: A company needs managed DDoS response help, cost protection for scaling during attacks and advanced layer 7 protections. What should it buy?
+= AWS Shield Advanced
+- AWS Artifact
+- AWS Shield Standard
+- Amazon Inspector
+? Shield Standard is automatic and free. Advanced adds the response team, cost protection and enhanced detection.
+
+Q: A web application on an ALB faces SQL injection and cross-site scripting attempts. Which edge strategy fits?
+= AWS WAF with managed rule groups for common exploits
+- Security group rules only
+- A larger instance type
+- Network ACLs only
+? SQL injection and XSS are layer 7 attacks that WAF inspects.
+
+Q: A browser app on another origin cannot read objects from an S3 bucket. Which S3 setting controls this?
+= Cross-origin resource sharing (CORS) configuration on the bucket
+- Bucket versioning
+- Lifecycle rules
+- Object Lock
+? CORS tells browsers which origins may call the bucket. It is not an access control.
+
+Q: How do AWS IoT Core policies protect devices?
+= They authorize actions such as connect, publish and subscribe for a device identity, and should follow least privilege
+- They replace certificates
+- They encrypt device firmware
+- They only configure billing
+? IoT policies attach to certificates or identities and allow specific topics and actions.
+
+Q: Which WAF capability can match clients by their TLS client fingerprint?
+= JA3 or JA4 fingerprint matching
+- Size constraint
+- Geo match
+- SQL injection match
+? Fingerprint matching helps identify bots using the same TLS stack.
+
+Q: A security team wants to add a vendor's WAF rule set to its web ACL. Where do they usually find it?
+= AWS Marketplace managed rule groups
+- IAM Identity Center
+- Amazon Macie
+- AWS Artifact
+? Third-party managed rule groups are subscribed to through the Marketplace and added to a web ACL.
+
+Q: A vendor's security product emits logs in the Open Cybersecurity Schema Framework. Which service ingests it into a central data lake?
+= Amazon Security Lake as a custom source
+- AWS Config
+- AWS Artifact
+- Amazon Inspector
+? Security Lake accepts custom sources that deliver OCSF-formatted data.
+
+Q: How can findings from a third-party tool be viewed beside AWS findings?
+= Send them to Security Hub through a supported integration
+- Print them
+- Email them to root
+- Store them in EBS only
+? Security Hub accepts partner and custom findings.
+
+Q: A public web application on an ALB must withstand large layer 3 and 4 attacks, get help from AWS experts during attacks, and be protected from scaling costs they cause. What is needed?
+= AWS Shield Advanced
+- AWS Shield Standard
+- AWS WAF with rate-based rules
+- AWS Network Firewall
+? Shield Advanced includes response team access and cost protection. Shield Standard is free but has neither.
+
+Q: Users must be able to reach an S3 website bucket's content only through CloudFront. What is the recommended configuration?
+= Origin access control, with a bucket policy allowing the CloudFront distribution
+- A public bucket with a hard-to-guess name used as the origin
+- A bucket policy allowing only the IP address ranges that AWS publishes for CloudFront
+- S3 presigned URLs created by CloudFront for each viewer request
+? OAC signs requests to S3, and the policy checks the distribution's ARN with aws:SourceArn. The S3 REST endpoint must be the origin.
+
+Q: An application must block visitors from two countries, except for a list of partner IP addresses in those countries. Which solution works?
+= AWS WAF rules: allow the partner IP set first, then block by geographic match
+- CloudFront geographic restrictions with a block list of both countries and an allowed IP list
+- Network ACL rules that deny the address ranges of both countries
+- Route 53 geolocation routing that returns no answer for both countries
+? WAF evaluates rules by priority, so an exception is possible. CloudFront geo restrictions have no IP exceptions.
+
+Q: A browser application at app.example.com can't read objects from an S3 bucket, although the same request works with curl. The browser console shows a cross-origin error. What should be changed?
+= The bucket's CORS configuration should allow the application's origin
+- The bucket policy should allow anonymous read access from the user's browser
+- The bucket should have static website hosting turned on
+- The application should send its requests through a VPC endpoint
+? CORS is enforced by browsers, which is why curl works. It doesn't grant permission by itself.
+
+Q: An application is exposed to SQL injection attempts. It runs behind CloudFront and an ALB. Where should AWS WAF be attached to block attacks as early as possible?
+= To the CloudFront distribution
+- To the ALB's target instances
+- To the VPC's internet gateway
+- To the application's NAT gateway
+? CloudFront stops requests at the edge. Also make sure the ALB can't be reached directly.
+
+Q: Attackers rotate IP addresses but use the same automated client. Which AWS WAF capability identifies such a client by its TLS handshake?
+= JA3 or JA4 fingerprint matching
+- Geographic match conditions
+- IP set reference rules
+- Size constraint rules
+? TLS fingerprints stay stable when the IP address changes.
+
+Q: An IoT device should publish only to its own MQTT topic. What is the best way to enforce this for thousands of devices?
+= An AWS IoT policy using the thing name policy variable in the topic ARN
+- A separate IAM user with its own access key for each device
+- One shared certificate for all devices, and a documented naming convention for topics
+- A Lambda function that deletes messages from the wrong device
+? Policy variables such as ${iot:Connection.Thing.ThingName} let one policy scale to all devices.
+
+# Edge cases and traps
+Q: How do you allow web servers to be reached only from the load balancer?
+= Reference the load balancer's security group as the source in the web server's group
+- Allow 0.0.0.0/0
+- Allow the VPC CIDR
+- Use a network ACL allow only
+? Security group references follow the load balancer even when its IPs change.
+
+Q: An interface endpoint with private DNS enabled still resolves to public IPs. What should you check?
+= The VPC has DNS support and DNS hostnames enabled
+- Whether the endpoint has an internet gateway
+- Whether a NAT gateway exists
+- Whether CloudTrail logs the VPC
+? Private DNS needs both enableDnsSupport and enableDnsHostnames.
+
+Q: Can two VPCs with overlapping CIDR blocks be peered?
+= No
+- Yes, with a route table override
+- Yes, if in the same account
+- Yes, through a gateway endpoint
+? Peering requires non-overlapping CIDR ranges.
+
+Q: Where must the ACM certificate for an edge-optimized API Gateway custom domain be?
+= us-east-1
+- The Region of the Lambda function
+- Any Region
+- eu-west-1
+? Edge-optimized endpoints use CloudFront, so the certificate is in us-east-1. Regional endpoints use their own Region.
+
+Q: In which Region do you create a WAF web ACL that protects a CloudFront distribution?
+= us-east-1 (global scope)
+- Any Region
+- The Region of the origin
+- Where the ALB is
+? CloudFront web ACLs use the global scope in us-east-1.
+
+Q: How do you test a new WAF rule without blocking real users?
+= Set the rule action to Count and review the logs
+- Set it to Block in production
+- Disable WAF logging
+- Move the rule to the last priority
+? Count mode records matches without blocking.
+
+Q: A Lambda function in a VPC cannot call an external API. What is needed?
+= A NAT gateway in a public subnet and a route from the function's subnets
+- A public IP on the function
+- An internet gateway route in the private subnet only
+- A gateway endpoint
+? VPC-attached functions have no public IP. They need NAT for internet access.
+
+Q: An instance in a private subnet with no internet needs Session Manager. What is required?
+= Interface endpoints for ssm, ssmmessages and ec2messages, plus an instance profile with SSM permissions
+- Port 22 open to the VPC
+- A bastion host
+- A public IP
+? The SSM agent must reach the service privately and the instance needs a role.
+
+Q: Which Direct Connect connections support MACsec?
+= Dedicated connections on supported speeds
+- Hosted connections of any speed
+- VPN connections
+- Public virtual interfaces only
+? MACsec is available on dedicated connections, not hosted ones.

@@ -3,7 +3,7 @@
   "displayName": "Java Interview Bank",
   "icon": "media/icon.png",
   "description": "Prepare for Java and backend interviews in VS Code: 1,200+ MCQs, 240+ short interview Q&A with model answers, coding challenges, a job-description prep path and an optional Claude coach.",
-  "version": "0.14.4",
+  "version": "0.16.2",
   "publisher": "chathurangavkd",
   "license": "MIT",
   "engines": {
@@ -24,7 +24,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/ChathurangaVKD/software-engineer-interview-preparation"
+    "url": "https://github.com/ChathurangaVKD/software-engineering-interview-and-exam-prep"
   },
   "main": "./extension.js",
   "activationEvents": [],

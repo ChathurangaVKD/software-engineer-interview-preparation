@@ -1,0 +1,369 @@
+# AWS Security Specialty SCS-C03 domain 6
+
+# Accounts and organization policies
+Q: An SCP on an OU allows only S3 and EC2. An administrator in a member account has AdministratorAccess. What can the administrator use?
+= Only S3 and EC2
+- All AWS services
+- Nothing, until the SCP names the user
+- All services except S3 and EC2
+? The SCP sets the maximum, and the identity policy grants within it.
+
+Q: A company wants to ensure that no identity outside its organization can read S3 data in any member account, even if a bucket policy allows it. What enforces this centrally?
+= A resource control policy using aws:PrincipalOrgID
+- A service control policy using aws:PrincipalOrgID
+- A permissions boundary on every role in the accounts
+- An AWS Config rule that checks each bucket policy
+? RCPs limit access to your resources, including by outside principals. SCPs only affect principals in your own accounts, and Config only detects.
+
+Q: What do service control policies (SCPs) do?
+= Set the maximum permissions for accounts in an organization, without granting any
+- Grant permissions to IAM users
+- Replace IAM policies
+- Apply to the management account
+? SCPs are guardrails. They filter what IAM policies can allow, and they do not affect the management account.
+
+Q: A company wants to stop any principal, even from outside the organization, from accessing its S3 buckets and KMS keys except through approved paths. Which policy type is designed for this?
+= Resource control policies (RCPs)
+- Service control policies
+- Tag policies
+- Backup policies
+? RCPs set the maximum permissions on resources in the organization, including access from external principals. SCPs limit your own principals.
+
+Q: Which organization policy type enforces baseline configuration of a service, such as blocking public EBS snapshot sharing, regardless of API changes?
+= Declarative policies
+- Tag policies
+- Chat applications policies
+- Backup policies
+? Declarative policies enforce desired service configuration at scale, and remain in force even when new APIs or features appear.
+
+Q: An SCP must restrict workloads to two approved Regions but still allow global services such as IAM. How?
+= Deny with a condition on aws:RequestedRegion, exempting global service actions using NotAction
+- Use a tag policy
+- Disable IAM in the SCP
+- Deny all actions in every Region
+? IAM, CloudFront, Route 53 and other global services use us-east-1 endpoints, so they must be excluded from a Region deny.
+
+Q: Which service sets up a multi-account landing zone with preventive and detective guardrails and an account factory?
+= AWS Control Tower
+- AWS Trusted Advisor
+- AWS Config alone
+- AWS Artifact
+? Control Tower orchestrates Organizations, IAM Identity Center, CloudTrail, Config and controls to build a landing zone.
+
+Q: Which two accounts does Control Tower create for security and logging?
+= Audit
+= Log Archive
+- Network
+- Billing
+? The Log Archive account stores centralised logs. The Audit account gives security and compliance teams read and audit access.
+
+Q: How should a security service such as GuardDuty be administered across an organization?
+= Designate a delegated administrator account that is not the management account
+- Enable it manually in each account
+- Use root users in each account
+- Run it only from the management account
+? Delegated administrators keep daily work out of the management account and manage member accounts centrally.
+
+Q: How can a company remove the need to maintain root credentials in member accounts?
+= Use centralised root access management in AWS Organizations
+- Share one root password
+- Disable CloudTrail
+- Create access keys for root
+? Centralised root access lets the management or delegated admin account remove root credentials from member accounts and perform privileged root tasks with short-lived sessions.
+
+Q: Which is best practice for the root user?
+= Enable MFA, use it only for tasks that require it, and never create access keys for it
+- Share the root password with the team
+- Use root for daily administration
+- Create root access keys for automation
+? Root has unrestricted access, so it is used rarely and protected with MFA.
+
+Q: In the AWS Security Reference Architecture, where should an organization's logs be centralised?
+= A dedicated Log Archive account that few people can access
+- The management account
+- Each workload account
+- A developer sandbox account
+? Isolating logs in a locked-down account protects them if a workload account is compromised.
+
+Q: Where should daily operation of an organization-wide security service such as GuardDuty be performed?
+= In a delegated administrator account, not the management account
+- In a developer sandbox
+- In the management account root user
+- In every account separately
+? Delegated administrators keep the management account minimal.
+
+Q: A company must ensure member accounts can't leave its organization. What should it do?
+= Attach an SCP that denies organizations:LeaveOrganization
+- Attach a tag policy that marks accounts as permanent
+- Remove the OrganizationAccountAccessRole from accounts
+- Turn on consolidated billing for all member accounts
+? An SCP stops all principals in member accounts, including root.
+
+Q: A company wants new accounts created with logging, guardrails and baseline networking through a self-service process. Which feature fits?
+= AWS Control Tower Account Factory
+- AWS License Manager
+- AWS Trusted Advisor
+- AWS Systems Manager Fleet Manager
+? Account Factory provisions governed accounts with the landing zone's baseline.
+
+Q: An SCP denies all actions outside eu-west-1 and eu-central-1. After it is applied, IAM and CloudFront operations fail. What should be done?
+= Exempt global services from the deny with NotAction
+- Add us-east-1 to each administrator's IAM policy
+- Move the SCP from the OU to the management account
+- Replace the SCP with a permissions boundary on root
+? Global services are handled in us-east-1, so Region-deny policies must exclude them.
+
+Q: A company must guarantee that EBS snapshots and AMIs can never be shared publicly in any account, including through APIs added in the future. Which policy type is built for this?
+= A declarative policy for EC2
+- A tag policy for snapshots
+- An AI services opt-out policy
+- A backup policy for snapshots
+? Declarative policies enforce a service's configuration, whichever API is used.
+
+Q: A company wants to remove root passwords from all member accounts but still be able to delete a misconfigured S3 bucket policy that locks everyone out. What should it use?
+= Centralized root access with short-term privileged root sessions
+- A shared root password stored in Secrets Manager and rotated monthly
+- An IAM user named root with AdministratorAccess
+- An SCP that allows root actions only for S3
+? IAM centralized root access removes credentials and permits specific root tasks from the management or delegated account.
+
+Q: Why should workloads not run in the organization's management account?
+= SCPs and RCPs don't restrict it, so guardrails have no effect there
+- It can't have IAM roles, so workloads there would need long-term access keys
+- It can't use more than one Region for its resources
+- It doesn't support CloudTrail logging for workloads
+? Keep the management account for organization management only and protect it strictly.
+
+Q: A company wants its security team to manage Security Hub, GuardDuty and Macie for all accounts, without access to the management account. What should it configure?
+= The security account as delegated administrator for each service
+- A role in the management account for each member of the team
+- A read-only IAM user in every member account for the team
+- An SCP that gives the team full access to the three services
+? Delegated administration moves service management out of the management account. SCPs never grant access.
+
+Q: A company sets up AWS Control Tower. It wants existing accounts in its organization to receive the same controls. What should it do?
+= Enroll the existing accounts, or register their OU
+- Delete the accounts and create them again in Account Factory
+- Copy the log archive account's settings into each account
+- Move the accounts into a second organization
+? Existing accounts can be enrolled individually, or together by registering their OU.
+
+Q: An organization has the default FullAWSAccess SCP on the root. An OU's administrator removes it from the OU and attaches no other SCP. What is the effect on accounts in that OU?
+= All actions are denied, since nothing is allowed at that level
+- Nothing changes, because the root's SCP is inherited as an allow
+- Only the root user of each account can still perform actions
+- Accounts return to standalone status outside the organization
+? An action must be allowed at every level from the root to the account. AWS requires at least one SCP attached to each entity, so in practice one must be swapped for another, but the logic is the same: no allow at a level means deny.
+
+# Deployment and sharing
+Q: Every ALB in an organization, including those in accounts added later, must have the same AWS WAF rules. Which service does this with the least effort?
+= AWS Firewall Manager
+- AWS Network Firewall
+- AWS Resource Access Manager
+- AWS Trusted Advisor
+? Firewall Manager applies WAF policies across the organization and covers new accounts and resources automatically.
+
+Q: A team wants to deploy the same CloudFormation stack to many accounts and Regions from one place. Which feature?
+= CloudFormation StackSets
+- CloudWatch dashboards
+- AWS Service Catalog portfolios only
+- Systems Manager Run Command
+? StackSets deploy stacks across accounts and Regions, and can integrate with Organizations.
+
+Q: How can you check infrastructure-as-code for policy violations before deployment?
+= CloudFormation Guard rules or cfn-lint in the pipeline
+- Use Amazon Macie
+- Rely on GuardDuty
+- Review the stack after production deploy
+? Guard evaluates templates against policy-as-code rules, so problems are found before resources exist.
+
+Q: A security team wants to automatically apply WAF rules and security group baselines to new resources across all accounts. Which service?
+= AWS Firewall Manager
+- Amazon Macie
+- AWS Shield Standard
+- IAM Access Analyzer
+? Firewall Manager centrally enforces WAF, Shield Advanced, security group, Network Firewall and DNS Firewall policies across an organization. It needs Organizations and AWS Config.
+
+Q: A company wants to share a transit gateway or subnets with other accounts in the organization without copying them. Which service?
+= AWS Resource Access Manager (RAM)
+- Amazon Detective
+- AWS Backup
+- AWS DataSync
+? RAM shares supported resources across accounts or an organization.
+
+Q: How can a platform team let developers launch only approved, pre-configured products?
+= AWS Service Catalog
+- AWS Artifact
+- AWS Shield
+- Amazon Inspector
+? Service Catalog offers approved products with launch constraints, so users deploy without needing broad permissions.
+
+Q: Why must you control who can edit tags when using tag-based access control?
+= Because anyone who can change tags may grant themselves access
+- Tags are encrypted
+- Tags are free text only
+- Tags cannot be audited
+? ABAC depends on tags, so tag changes must be restricted by policy.
+
+Q: How can you require every new EC2 instance to carry a CostCenter tag?
+= Use an SCP or IAM condition on aws:RequestTag and a Config required-tags rule to detect gaps
+- CloudFront
+- A bucket policy
+- A Route 53 record
+? Request-tag conditions prevent untagged creation and Config detects existing drift.
+
+Q: A pipeline must reject CloudFormation templates that create unencrypted S3 buckets before anything is deployed. What should be added?
+= An AWS CloudFormation Guard check in the pipeline
+- An AWS Config rule for bucket encryption
+- A CloudTrail Insights event selector
+- A CloudFormation drift detection run after each release
+? Guard evaluates templates as policy-as-code. Config and drift detection act after deployment.
+
+Q: A networking account owns a VPC, and other accounts must launch resources in its subnets without owning the VPC. How should access be given?
+= Share the subnets using AWS Resource Access Manager
+- Peer the VPC with a VPC in each account
+- Export the VPC as a CloudFormation stack set
+- Give each account's root user access to the VPC
+? RAM supports VPC subnet sharing within an organization.
+
+Q: A baseline of IAM roles and Config rules must be deployed to all current and future accounts in an OU. Which option needs the least effort?
+= CloudFormation StackSets with service-managed permissions and automatic deployment
+- A CloudFormation template that each account's owner runs by hand
+- A script on an administrator's laptop that loops through all accounts in the OU each week
+- AWS Config aggregators that copy rules between accounts
+? Service-managed stack sets deploy automatically when accounts join the OU.
+
+Q: A company requires every new EC2 instance to have a cost-center tag. Instances without it must not launch. What enforces this?
+= An SCP that denies ec2:RunInstances when aws:RequestTag/cost-center is missing
+- A tag policy that lists the allowed values of the cost-center tag for all EC2 instances
+- A cost allocation tag activated in the billing console
+- A resource group that contains all tagged instances
+? A Null condition on aws:RequestTag blocks untagged launches. Tag policies check values but don't by themselves require a tag to be present.
+
+Q: Security groups in all accounts must be audited, and overly permissive rules removed automatically. Which service provides this centrally?
+= AWS Firewall Manager security group policies
+- AWS Shield Advanced protection groups
+- Amazon Inspector network reachability rules
+- AWS Trusted Advisor security checks
+? Firewall Manager content audit policies can detect and remediate rules across the organization.
+
+# Compliance and audit
+Q: A customer asks for AWS's own SOC 2 report. Where does the company get it?
+= AWS Artifact
+- AWS Audit Manager
+- AWS Config
+- AWS Security Hub
+? Artifact provides AWS's compliance reports. Audit Manager collects evidence about your own use of AWS.
+
+Q: Security groups that open port 22 to the internet must be detected and fixed automatically. Which combination fits best?
+= An AWS Config rule with a Systems Manager Automation remediation
+- An Amazon Inspector scan with a Patch Manager baseline
+- An Amazon Macie job with an EventBridge schedule
+- An AWS Artifact report with an SNS notification
+? Config evaluates the resource and can start an Automation runbook to correct it.
+
+Q: A company must show auditors that all resources met a standard such as PCI DSS over time and see which are noncompliant. Which service combination helps?
+= AWS Config conformance packs and Security Hub standards
+- Amazon Cognito
+- Amazon SES
+- AWS Direct Connect
+? Conformance packs bundle Config rules and remediation, and Security Hub shows standards scores.
+
+Q: Auditors ask for AWS's own SOC and ISO reports. Where do you get them?
+= AWS Artifact
+- AWS Config
+- Amazon Inspector
+- AWS Audit Manager
+? Artifact provides on-demand AWS compliance reports and agreements. Audit Manager collects evidence about your own usage.
+
+Q: A company wants to continuously gather evidence from its AWS usage mapped to a framework to prepare for an audit. Which service?
+= AWS Audit Manager
+- AWS Shield
+- Amazon GuardDuty
+- AWS Artifact
+? Audit Manager automates evidence collection against prebuilt or custom frameworks.
+
+Q: Which tool reviews a workload against AWS best practices and records improvement items?
+= AWS Well-Architected Tool
+- AWS Artifact
+- Amazon Macie
+- AWS KMS
+? The Well-Architected Tool guides reviews using the framework pillars, including Security.
+
+Q: What does the AWS Well-Architected Tool provide for a workload?
+= A guided review against best-practice questions, with improvement items
+- Key rotation
+- Automatic patching
+- A DDoS response team
+? It records answers, risks and improvement plans against the pillars.
+
+Q: A Config rule marks S3 buckets without public access block as noncompliant. The company wants them fixed automatically. What should it add?
+= A remediation action using a Systems Manager Automation document
+- A GuardDuty suppression rule for the affected buckets in each account
+- An Audit Manager assessment with weekly evidence
+- A Trusted Advisor notification to the bucket owner
+? Config can run an Automation runbook automatically with an IAM role that can make the change.
+
+Q: An auditor wants continuous evidence that the company's AWS usage meets PCI DSS controls, organized by control. Which service should be used?
+= AWS Audit Manager
+- AWS Artifact
+- Amazon Detective
+- AWS Trusted Advisor
+? Audit Manager maps collected evidence to framework controls. Artifact supplies AWS's own reports.
+
+Q: A company wants a single view of Config compliance for all accounts and Regions. What should it set up?
+= An AWS Config aggregator for the organization
+- A CloudTrail trail for the organization
+- An S3 bucket policy covering the organization
+- A Security Lake subscriber for Config
+? An aggregator collects configuration and compliance data in one account. It is read-only.
+
+Q: A team wants to review a workload's design against AWS security best practices and track the improvements over time. What should it use?
+= The AWS Well-Architected Tool
+- AWS Artifact reports
+- Amazon Inspector findings
+- AWS Health Dashboard events
+? The tool guides a review by pillar, including Security, and records risks and milestones.
+
+# Edge cases and traps
+Q: After removing FullAWSAccess from an OU and attaching an SCP allowing only ec2:*, what happens to S3 actions in its accounts?
+= They are denied
+- They are allowed
+- They are allowed for administrators
+- They depend on tag policies
+? With an allow-list SCP strategy, anything not allowed is denied.
+
+Q: Do SCPs restrict the root user of member accounts?
+= Yes
+- No
+- Only on weekends
+- Only in the management account
+? SCPs affect every principal in member accounts, including root.
+
+Q: Do SCPs affect service-linked roles?
+= No
+- Yes, all of them
+- Only AWS managed ones
+- Only in the management account
+? Service-linked roles are not restricted by SCPs.
+
+Q: How does Control Tower implement preventive and detective controls?
+= Preventive with SCPs or RCPs, detective with Config rules
+- Preventive with Config, detective with SCPs
+- Both with CloudTrail
+- Both with Lambda
+? Proactive controls use CloudFormation Hooks.
+
+Q: Do RCPs apply to resources in the management account?
+= No
+- Yes
+- Only for S3
+- Only for KMS
+? RCPs do not affect the management account's resources.
+
+Q: How can you contain a compromised member account quickly across the organization?
+= Move it to a quarantine OU with a deny-all SCP
+- Delete the organization
+- Remove all IAM users
+- Change the Region
+? A deny-all SCP stops most actions without touching the account contents.

@@ -49,12 +49,22 @@ TOPICS = {  # file prefix -> (title, area)
     "17": "DevOps, Cloud and Git",
     "18": "Networking, OS and Web Basics",
 }
+COURSE_SCS = {  # a separate course: AWS Certified Security - Specialty (SCS-C03); one topic per exam domain
+    "24": "SCS-C03 Domain 1: Detection",
+    "25": "SCS-C03 Domain 2: Incident Response",
+    "26": "SCS-C03 Domain 3: Infrastructure Security",
+    "27": "SCS-C03 Domain 4: Identity and Access Management",
+    "28": "SCS-C03 Domain 5: Data Protection",
+    "29": "SCS-C03 Domain 6: Governance and Foundations",
+}
+TOPICS.update(COURSE_SCS)
 QA_ONLY = {  # topics that only have interview Q&A (data-qa/), no MCQs
     "19": "Job Skills: Tools and Platforms",
     "20": "Java Coding Challenges",
     "21": "SQL Coding Challenges",
     "22": "AWS for Backend Engineers",
     "23": "AI and LLM Engineering",
+    "30": "SCS-C03 Start here: the big picture",
 }
 
 

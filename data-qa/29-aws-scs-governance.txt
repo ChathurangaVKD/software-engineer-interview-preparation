@@ -1,0 +1,182 @@
+Q: Section lesson: Accounts and organization policies
+L: Mid
+H: Use Organizations with SCPs, RCPs and declarative policies, Control Tower for a landing zone, delegated administrators, and carefully managed root access.
+A:
+## The idea in plain words
+Many accounts give strong isolation. Organizations lets you manage them as one unit and set guardrails above every account. Control Tower builds a ready-made landing zone, and delegated administrators let security teams run tools without using the management account.
+
+## How it fits together
+```
+Management account (billing, Organizations only)
+ ├─ Security OU: Audit / security tooling, Log Archive
+ ├─ Infrastructure OU: Network, shared services
+ ├─ Workloads OU: prod, non-prod
+ └─ Quarantine OU: deny-all SCP
+Policies: SCP (your principals) | RCP (resources) | declarative (service baselines) | tag, backup, AI opt-out
+```
+
+## Tiny example
+Restrict workloads to two Regions: an SCP denies actions when `aws:RequestedRegion` is outside the list, using NotAction to exempt global services such as IAM.
+
+## Key points to remember
+- SCPs grant nothing, don't affect the management account or service-linked roles, but do limit member-account root users. Removing FullAWSAccess turns it into an allow list.
+- RCPs limit access to resources (S3, KMS, STS, SQS, Secrets Manager), including by outside principals, and don't apply to management account resources.
+- Declarative policies enforce service baselines such as blocking public EBS snapshots.
+- AI services opt-out policies stop your content being used to improve AWS AI services.
+- Control Tower: landing zone, Log Archive and Audit accounts, controls (preventive via SCP or RCP, detective via Config, proactive via CloudFormation Hooks), Account Factory, drift detection, optional and custom controls.
+- Delegated administrators for GuardDuty, Security Hub, Config, Macie, Inspector, Firewall Manager, Access Analyzer, Detective, Identity Center.
+- Root: central root access management for member accounts, MFA, no root keys, documented break-glass procedure.
+
+## Traps interviewers like
+- "SCPs restrict the management account." They don't.
+- "SCPs grant access." They don't.
+- "Run workloads in the management account." Keep it minimal.
+- "A Region-deny SCP with no exemptions is fine." It breaks global services.
+
+## Check yourself
+1. Which policy limits outsiders reaching your buckets? RCP.
+2. Which accounts does Control Tower create for logs and audit? Log Archive and Audit.
+3. How to contain a compromised account? Quarantine OU with a deny-all SCP.
+---
+Q: Section lesson: Deployment and sharing
+L: Mid
+H: Deploy the same secure baseline everywhere with IaC and StackSets, check templates before deploy, tag consistently, enforce centrally with Firewall Manager and share with RAM or Service Catalog.
+A:
+## The idea in plain words
+Secure by default means every account and Region gets the same tested setup. Write it as code, check it before it runs, apply it from one place, and share resources instead of copying them.
+
+## How it fits together
+```
+CODE        CloudFormation (or third-party IaC) ──> cfn-lint, CloudFormation Guard, Hooks
+ROLL OUT    StackSets across accounts and Regions
+ENFORCE     Firewall Manager (WAF, security groups, Network Firewall, DNS Firewall, Shield Advanced)
+SHARE       RAM (subnets, transit gateways, resolver rules) | Service Catalog (approved products)
+ORGANISE    tags + tag policies
+```
+
+## Tiny example
+Roll out a baseline of CloudTrail, Config and GuardDuty settings to 50 accounts: one StackSet targeting an OU, with Guard rules checking the template first.
+
+## Key points to remember
+- StackSets integrate with Organizations. Guard and cfn-lint check templates before resources exist. Third-party IaC such as Terraform also works.
+- Tags group resources by department, cost centre or environment. Tag policies standardise keys and values. ABAC depends on tags, so restrict who can change them. Require tags with `aws:RequestTag` conditions and Config rules.
+- Firewall Manager needs Organizations and Config, and an administrator account.
+- RAM shares resources without copies. Service Catalog gives approved products with launch constraints.
+
+## Traps interviewers like
+- "Clone the stack by hand into each account." Use StackSets.
+- "Tag policies stop untagged resources." They standardise values; use conditions and rules to require tags.
+- "Copy the subnet into each account." Share it with RAM.
+
+## Check yourself
+1. Deploy a template to many accounts? StackSets.
+2. Check a template before deploy? CloudFormation Guard or cfn-lint.
+3. Org-wide security group baselines? Firewall Manager.
+---
+Q: Section lesson: Compliance and audit
+L: Mid
+H: Config and Security Hub detect and remediate noncompliance, Audit Manager and Artifact provide evidence, and the Well-Architected Tool reviews architecture.
+A:
+## The idea in plain words
+Compliance is proving, continuously, that resources follow the rules. Detect drift automatically, fix it where you can, notify people, and collect evidence an auditor can use.
+
+## How it fits together
+```
+DETECT   Config rules, conformance packs, aggregators ──┐
+STANDARDS Security Hub (FSBP, CIS, PCI DSS, NIST) ──────┼─> notify (EventBridge, SNS, User Notifications)
+FIX      remediation actions (SSM Automation)  <────────┘
+EVIDENCE Audit Manager (your usage)  |  Artifact (AWS reports and agreements)
+REVIEW   Well-Architected Tool, Trusted Advisor
+```
+
+## Tiny example
+An auditor asks for AWS's SOC report and proof your buckets stay private. Download the report from Artifact and show Config compliance history for the public-access rule.
+
+## Key points to remember
+- Config: managed or custom rules, conformance packs, aggregator across accounts and Regions, remediation through SSM Automation.
+- Security Hub: standards scoring, aggregation, automation rules, custom actions.
+- Audit Manager collects evidence continuously against frameworks. Artifact holds AWS's own reports and agreements.
+- Well-Architected Tool reviews a workload against the pillars. Trusted Advisor security checks need a suitable support plan for the full set.
+- AWS User Notifications delivers notifications about events to chosen channels.
+- Shared responsibility: AWS secures the cloud; you secure what's in it, more of it on EC2, less on managed services.
+
+## Traps interviewers like
+- "Artifact collects evidence about my accounts." It holds AWS's reports; Audit Manager collects yours.
+- "Security Hub scores without Config." Controls need recording.
+- "Fix drift once and it stays fixed." Use continuous rules and remediation.
+
+## Check yourself
+1. Where do you get AWS's SOC reports? Artifact.
+2. Which service collects your own audit evidence? Audit Manager.
+3. How to auto-fix a noncompliant resource? Config rule with an SSM Automation remediation.
+---
+Q: What do SCPs, RCPs and declarative policies do?
+L: Senior
+H: SCPs cap your principals, RCPs cap access to your resources, declarative policies enforce service baselines.
+A:
+| Policy | Controls |
+|---|---|
+| **SCP** | Maximum permissions for **your** principals in member accounts |
+| **RCP** | Maximum permissions on **resources**, even for outside principals |
+| **Declarative policy** | Baseline service configuration that holds as APIs change |
+| Tag policy | Standard tag keys and values |
+| Backup policy | Central backup plans |
+
+## Edge cases
+- SCPs grant nothing.
+- SCPs do **not** affect the **management account** or **service-linked roles**, but they **do** limit the member accounts' root users.
+- RCPs do not apply to management account resources.
+- Removing `FullAWSAccess` turns the strategy into an allow list: anything not allowed is denied.
+- Region deny uses `aws:RequestedRegion` and must **exempt global services** with `NotAction`.
+---
+Q: What is Control Tower?
+L: Mid
+H: A landing zone builder with Log Archive and Audit accounts, Account Factory, and preventive, detective and proactive controls.
+A:
+- Creates **Log Archive** and **Audit** accounts, an organization trail, Identity Center and a baseline.
+- **Controls**: preventive (SCP or RCP), detective (Config rules), proactive (CloudFormation Hooks).
+- **Account Factory** provisions accounts. **Drift detection** flags changes. **Customizations for Control Tower** adds your own baseline.
+- The Security Reference Architecture places logs in a dedicated Log Archive account and tools in a security tooling account.
+---
+Q: How do you manage security services across an organization?
+L: Mid
+H: Delegated administrators, trusted access, and keep the management account nearly empty.
+A:
+- Designate a **delegated administrator** (not the management account) for GuardDuty, Security Hub, Config, Macie, Inspector, Firewall Manager, Access Analyzer, Detective and Identity Center.
+- **Trusted access** lets a service operate across the organization.
+- **Firewall Manager** enforces WAF, security group, Shield Advanced, Network Firewall and DNS Firewall policies and needs **Organizations and Config**.
+- **Centralised root access management** removes root credentials from member accounts; use MFA on the management root, never create root keys.
+- A **quarantine OU** with a deny-all SCP contains a compromised account.
+---
+Q: How do you deploy and share resources safely at scale?
+L: Mid
+H: StackSets for multi-account deployment, Guard and cfn-lint before deploy, Service Catalog for approved products, RAM for sharing.
+A:
+- **CloudFormation StackSets**: one template, many accounts and Regions.
+- **CloudFormation Guard**, **cfn-lint** and **Hooks**: check templates before resources exist.
+- **Service Catalog**: approved, pre-configured products with launch constraints.
+- **RAM**: share transit gateways, subnets, resolver rules without copying.
+- **Tags**: standardise with tag policies and use them for ABAC; restrict who can edit tags.
+---
+Q: How do you prove compliance?
+L: Mid
+H: Config conformance packs and Security Hub standards for posture, Audit Manager for evidence, Artifact for AWS reports.
+A:
+- **Config** rules and **conformance packs** with remediation; **aggregators** for multiple accounts.
+- **Security Hub** standards (FSBP, CIS, PCI DSS, NIST) show scores over time.
+- **Audit Manager**: continuous evidence collection mapped to a framework.
+- **Artifact**: AWS's own SOC, ISO and PCI reports and agreements.
+- **Well-Architected Tool**: review a workload against the pillars.
+- **Trusted Advisor**: checks; the full set needs a Business or higher support plan.
+---
+Q: What does the shared responsibility model mean in practice?
+L: Junior
+H: AWS secures the cloud; you secure what you put in it, and the more managed the service the less you handle.
+A:
+| Service | You handle |
+|---|---|
+| EC2 | Guest OS, patches, firewall, data, IAM |
+| RDS | Data, access, parameters, encryption choice (not the OS) |
+| S3, Lambda | Data, IAM, configuration (no servers) |
+
+AWS handles the hardware, facilities, hypervisor and managed service software.

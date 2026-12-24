@@ -1,0 +1,435 @@
+# AWS Security Specialty SCS-C03 domain 1
+
+# Logging
+Q: A company must know which principal deleted specific objects from an S3 bucket. A multi-Region CloudTrail trail with default settings exists, but the deletions don't appear. What is needed?
+= Enable S3 data events on the trail for the bucket
+- Enable log file validation on the trail for the bucket
+- Enable VPC Flow Logs on the subnets that reach the bucket
+- Enable management events for write operations on the trail
+? Object-level calls are data events, which are off by default. Management events cover bucket-level actions.
+
+Q: A security team wants logs from many accounts and Regions, plus third-party tools, normalized to an open schema and stored in its own account. Which option has the least operational overhead?
+= Amazon Security Lake
+- Amazon Detective with a delegated administrator
+- CloudWatch Logs with cross-account subscription filters
+- Lambda functions that convert logs into Parquet files in S3
+? Security Lake converts data to OCSF and stores it in S3 in your account, with organization-wide collection.
+
+Q: Auditors need proof that CloudTrail log files in S3 were not modified or deleted after delivery. What provides it?
+= CloudTrail log file validation
+- S3 server access logs on the bucket
+- SSE-KMS encryption of the log files
+- An AWS Config rule that checks the trail
+? Validation creates signed digest files containing hashes of each log file, so changes and gaps can be detected.
+
+Q: A security team needs a record of every GetObject call on one S3 bucket for audit. Which setting provides it?
+= Enable CloudTrail S3 data events for the bucket
+- Enable CloudTrail management events only
+- Enable GuardDuty S3 Protection and read its findings
+- Enable S3 Versioning on the bucket
+? GetObject is an object-level call, so it is a data event and is off by default. GuardDuty only alerts on suspicious activity; it is not a full access record.
+
+Q: An auditor must be able to prove CloudTrail logs were not edited after delivery. What should be enabled?
+= Log file validation on the trail
+- CloudTrail Insights on the trail
+- SSE-KMS encryption on the log bucket
+- S3 Transfer Acceleration on the log bucket
+? Log file validation creates signed digest files with hashes, so tampering or deletion can be detected. Encryption protects confidentiality, not integrity.
+
+Q: A company wants to query security logs from AWS and third parties in one place using a common schema, stored in its own S3 buckets. Which service fits?
+= Amazon Security Lake
+- Amazon Kinesis Data Firehose alone
+- Amazon Detective
+- AWS Config aggregator
+? Security Lake normalises logs to OCSF in Parquet, stores them in your account, and supports custom and third-party sources.
+
+Q: An analyst wants to run SQL against years of CloudTrail logs stored in S3 without loading a database. What is the best option?
+= Amazon Athena
+- Amazon RDS with an import job
+- Amazon Macie
+- CloudWatch Metrics
+? Athena queries data in S3 directly. CloudTrail Lake is another option for SQL over events.
+
+Q: Which log source shows which IP addresses connected to an instance and how many bytes were sent, but not the packet contents?
+= VPC Flow Logs
+- AWS Config configuration history
+- CloudTrail management events
+- Route 53 Resolver query logs
+? Flow logs record connection metadata only. Traffic Mirroring captures packets.
+
+Q: A team suspects malware on an instance is looking up command-and-control domains. Which log shows the domain names queried?
+= Route 53 Resolver query logs
+- ALB access logs
+- CloudTrail data events
+- VPC Flow Logs
+? Flow logs show IPs and ports, not domain names. Resolver query logs record DNS queries from VPCs.
+
+Q: API Gateway access logging is configured on a stage but nothing is written. What commonly causes this?
+= The account-level CloudWatch Logs role ARN for API Gateway has not been set
+- The API uses an edge-optimized endpoint
+- The API has no usage plan
+- The stage has no WAF web ACL
+? API Gateway needs an account-level IAM role it can assume to write to CloudWatch Logs.
+
+Q: A team needs to search and visualise logs from many sources with full-text queries and dashboards. Which service fits best?
+= Amazon OpenSearch Service
+- Amazon Inspector
+- AWS Artifact
+- AWS Config
+? OpenSearch is built for indexing, searching and dashboards over log data.
+
+Q: Flow logs must be kept five years and queried only rarely at the lowest cost. What storage design fits?
+= S3 in Parquet with lifecycle rules, queried with Athena
+- EBS volumes on an instance
+- An OpenSearch cluster
+- CloudWatch Logs with indefinite retention
+? S3 plus Athena is cheap for long retention and occasional queries.
+
+Q: Security needs near real-time alerting on application log patterns. Which destination fits?
+= CloudWatch Logs with metric filters and alarms
+- Amazon Macie
+- AWS Backup
+- S3 Glacier
+? CloudWatch Logs supports metric filters, alarms and subscriptions for fast reaction.
+
+Q: An analyst must count last night's failed sign-ins per source IP from logs already in CloudWatch Logs. What should they use?
+= CloudWatch Logs Insights
+- A new metric filter
+- AWS Config
+- VPC Flow Logs
+? Metric filters only apply to data arriving after they exist. Logs Insights queries existing data.
+
+Q: A team wants one dashboard that combines CloudWatch, OpenSearch and other data sources. Which service fits?
+= Amazon Managed Grafana
+- AWS Artifact
+- Amazon Inspector
+- AWS Shield
+? Managed Grafana visualises data from many sources.
+
+Q: VPC Flow Logs must be kept for five years at the lowest cost, and queried with SQL only a few times a year. Where should they be sent?
+= Amazon S3 in Parquet format, queried with Athena
+- CloudWatch Logs, queried with Logs Insights
+- Amazon OpenSearch Service with hot storage nodes
+- Amazon Data Firehose to an Amazon Redshift cluster
+? S3 with lifecycle rules is cheapest for long retention, and Athena charges only per query.
+
+Q: An analyst suspects malware on EC2 instances is resolving command-and-control domain names. Instances use the VPC's default resolver. Which log shows the domain names and the instances that queried them?
+= Route 53 Resolver query logs
+- VPC Flow Logs in a custom format
+- Route 53 public hosted zone query logs
+- CloudTrail management events
+? Resolver query logs record lookups made from inside VPCs. Flow logs have IP addresses, not names. Public hosted zone logs cover queries for domains you host.
+
+Q: A team needs to count failed API calls by IAM principal over the last six hours. CloudTrail already sends events to a CloudWatch Logs log group. What is the fastest way?
+= Run a CloudWatch Logs Insights query on the log group
+- Export the log group to S3 and create an Athena table
+- Create a metric filter and wait for new data points
+- Stream the log group to an OpenSearch Service domain
+? Logs Insights queries existing data immediately. Metric filters apply only to data that arrives after they are created.
+
+Q: A company wants its third-party SIEM to receive normalized AWS security logs without granting it access to every source account. Which approach fits best?
+= Collect in Security Lake and add the SIEM as a subscriber
+- Give the SIEM an IAM user with read access in each account
+- Copy each account's CloudTrail bucket to the SIEM with DataSync
+- Send all logs to one CloudWatch dashboard and share it publicly
+? Security Lake subscribers get controlled query or data access to centralized OCSF data.
+
+Q: A company has an organization trail. An administrator in a member account tries to turn it off. What happens?
+= The request fails, because members can't modify an organization trail
+- It turns off for that member account only, until someone re-enables it
+- It turns off for the whole organization, and an alert is sent
+- It succeeds only if the administrator uses the root user
+? Organization trails are managed from the management or delegated administrator account.
+
+Q: Logs from 50 accounts should be readable in one monitoring account in CloudWatch, without copying the data. What is the simplest option?
+= CloudWatch cross-account observability with source account links
+- A subscription filter in each account to a central Kinesis stream
+- A scheduled export of each log group to a central S3 bucket
+- A cross-account role that engineers assume into each account
+? Linked source accounts share logs, metrics and traces with a monitoring account.
+
+Q: Security logs from several sources need near real-time full-text search, correlation and dashboards. Which service is most suitable?
+= Amazon OpenSearch Service
+- Amazon Athena
+- AWS CloudTrail Lake
+- Amazon S3 Select
+? OpenSearch indexes data as it arrives and includes dashboards. Athena is better for occasional queries on S3.
+
+Q: Traffic between VPCs passes through a transit gateway. The team wants one place to record flows between all attached VPCs. What should it enable?
+= Transit gateway flow logs
+- Flow logs on each internet gateway
+- Route 53 Resolver query logs
+- Network Access Analyzer scopes
+? Transit gateway flow logs record traffic that crosses the gateway.
+
+# Monitoring and alerting
+Q: A team wants GuardDuty to detect communication with known malicious IP addresses. VPC Flow Logs are not enabled. What must the team do before enabling GuardDuty?
+= Nothing, because GuardDuty reads flow data independently
+- Publish VPC Flow Logs to an S3 bucket GuardDuty can read
+- Publish VPC Flow Logs to a CloudWatch Logs log group
+- Install the CloudWatch agent on each of the instances
+? GuardDuty consumes its own stream of flow log, DNS and CloudTrail data. Your own logging settings don't matter.
+
+Q: A company has 120 accounts and wants one CloudTrail trail that members cannot turn off. What is the simplest design?
+= An organization trail created from the management or delegated administrator account
+- A separate trail in each account, deployed with StackSets
+- CloudWatch Logs subscriptions in every account
+- A trail in the management account only, covering that account
+? An organization trail logs every member account, and member accounts cannot modify or delete it.
+
+Q: Which service continuously analyses CloudTrail, VPC flow and DNS data with threat intelligence, with no log configuration by you?
+= Amazon GuardDuty
+- AWS Config
+- Amazon Macie
+- Amazon Inspector
+? GuardDuty reads those sources through its own independent streams. Inspector finds vulnerabilities, Macie finds sensitive data in S3, and Config tracks configuration.
+
+Q: A company wants to find S3 buckets that contain credit card numbers and names. Which service does this?
+= Amazon Macie
+- Amazon Inspector
+- Amazon GuardDuty
+- AWS Security Hub
+? Macie discovers sensitive data in S3 using managed and custom data identifiers.
+
+Q: Security needs one place to see findings from GuardDuty, Inspector and Macie across all accounts and Regions, with cross-Region aggregation. What should it use?
+= Security Hub with a delegated administrator and a finding aggregation Region
+- CloudWatch Logs Insights in one account
+- An S3 bucket where each service writes raw files
+- Three separate dashboards in each account
+? Security Hub aggregates and normalises findings from other services and can aggregate across Regions and accounts.
+
+Q: Operations wants an alarm whenever the root user signs in to the console. What is the standard pattern?
+= Send CloudTrail to CloudWatch Logs, create a metric filter for root ConsoleLogin, and alarm to SNS
+- Enable Amazon Inspector in the account
+- Turn on S3 server access logging
+- Enable VPC Flow Logs and filter for the root user
+? A CloudTrail-to-CloudWatch metric filter and alarm is the classic approach. An EventBridge rule on the sign-in event also works.
+
+Q: A company wants every new S3 bucket checked automatically for public access, with a record of compliance over time. Which service is designed for this?
+= AWS Config with a managed rule
+- AWS Shield Advanced
+- Amazon Detective
+- Amazon Macie
+? Config evaluates resource configuration against rules and keeps history. Macie looks at data content.
+
+Q: What must be turned on for most Security Hub CSPM standards controls to produce results?
+= AWS Config resource recording
+- AWS WAF logging
+- VPC Flow Logs
+- Amazon Macie
+? Most CSPM controls evaluate resource configuration through Config, so recording must be enabled.
+
+Q: An engineer wants GuardDuty to ignore findings from a company vulnerability scanner that runs from a known IP. What is the best approach?
+= Create a trusted IP list, or a suppression rule for those findings
+- Delete the VPC Flow Logs
+- Block the IP with a network ACL
+- Disable GuardDuty in that Region
+? Trusted IP lists stop findings from listed addresses, and suppression rules auto-archive matching findings.
+
+Q: Which feature of CloudTrail highlights an unusual spike in write API calls compared with normal patterns?
+= CloudTrail Insights
+- Organization trail
+- Event history
+- Log file validation
+? Insights events flag unusual API call rates or error rates against a baseline.
+
+Q: You are asked to decide what to monitor for a new payment workload. What is the best first step?
+= Classify its data and identify threats and compliance requirements, then map them to log sources and alerts
+- Enable every log type everywhere
+- Wait for the first incident
+- Turn on only CloudTrail management events
+? Monitoring requirements come from the workload's data sensitivity, threats and compliance duties.
+
+Q: A workload handles regulated data and must prove who accessed it. Which monitoring need does this create?
+= Object-level access records such as CloudTrail S3 data events
+- Only CloudWatch CPU metrics
+- Only a Route 53 health check
+- Only AWS Health events
+? Audit duties require recording data access, which is off by default.
+
+Q: A company needs an alarm when its public endpoint stops responding. Which is a direct fit?
+= A Route 53 health check with a CloudWatch alarm, or a CloudWatch Synthetics canary
+- AWS Artifact
+- VPC Flow Logs
+- Macie
+? Health checks and synthetic canaries monitor availability from outside.
+
+Q: A company has 80 accounts in AWS Organizations. The security team wants GuardDuty findings from every account and Region visible in one place, including accounts created later. The team must not work in the management account. What should it do?
+= Register a security account as GuardDuty delegated administrator and auto-enable members in each Region
+- Enable GuardDuty in the management account and share its console with the security team through a cross-account role
+- Create an EventBridge rule in each account that emails findings to the security team
+- Enable GuardDuty once in us-east-1, because findings are global across Regions
+? GuardDuty is regional and supports a delegated administrator with auto-enable for new accounts.
+
+Q: A security team wants an alert whenever the root user of any account signs in to the console. CloudTrail is on. Which solution needs the least custom code?
+= An EventBridge rule matching root console sign-in events, with an SNS topic as target
+- A Lambda function that downloads CloudTrail files hourly and searches for root events
+- An Amazon Inspector assessment that reports root activity to an SNS topic
+- A daily IAM credential report that is stored in S3 and queried with Athena
+? Console sign-ins reach EventBridge through CloudTrail. Consider the Region too: global sign-in events may appear in us-east-1.
+
+Q: Personal data may have been uploaded to several hundred S3 buckets. The company needs to find which buckets hold it, on an ongoing basis. Which service should it use?
+= Amazon Macie with automated sensitive data discovery
+- Amazon Inspector with continuous scanning turned on
+- AWS Config with a rule for bucket encryption
+- GuardDuty with S3 Protection turned on
+? Macie samples and classifies S3 objects. GuardDuty S3 Protection looks for suspicious access, not for personal data.
+
+Q: A company must continuously check all accounts against a set of 40 configuration rules, and deploy the set as one unit across its organization. What should it use?
+= An AWS Config organization conformance pack
+- A CloudTrail organization trail with Insights
+- An AWS Audit Manager custom framework
+- A Systems Manager Patch Manager baseline
+? A conformance pack groups Config rules and remediation actions and can be deployed organization-wide.
+
+Q: A payment application runs on Lambda, API Gateway and DynamoDB. The team must detect unusual reads of the card table by any principal. What must be captured first?
+= CloudTrail data events for the DynamoDB table
+- VPC Flow Logs for the Lambda function's subnets
+- CloudWatch metrics for consumed read capacity
+- CloudTrail management events for DynamoDB
+? Item-level operations such as GetItem are data events. Metrics show volume but not who made the request.
+
+Q: A company wants to be notified if any of its CloudTrail trails stop logging. Which approach reacts fastest?
+= An EventBridge rule on the StopLogging and DeleteTrail API calls
+- A weekly Trusted Advisor report sent by email to the security team
+- An AWS Config rule that is evaluated every 24 hours
+- A monthly Audit Manager evidence review
+? Management API calls reach EventBridge in near real time. An SCP that denies these calls would also prevent the problem.
+
+Q: Security Hub findings from four Regions must be visible in one Region. What should the team configure?
+= Cross-Region aggregation with a home Region
+- A CloudTrail trail that applies to all Regions
+- S3 Cross-Region Replication of the findings bucket
+- An organization Config aggregator in each Region
+? Security Hub can link Regions to one aggregation Region.
+
+Q: A team must be alerted when the number of rejected SSH connections in VPC Flow Logs is unusually high. The logs go to CloudWatch Logs. What should it create?
+= A metric filter and a CloudWatch alarm on the metric
+- A Logs Insights query pinned to a dashboard
+- A log group retention policy with an SNS target
+- A resource policy on the log group for SNS
+? A metric filter turns matching log lines into a metric, and the alarm sends the notification. A dashboard doesn't alert.
+
+# Troubleshooting logs
+Q: A new EC2 instance runs the CloudWatch agent, but no log group appears. The instance is in a private subnet with no internet access. Which TWO causes are likely?
+= The instance profile lacks CloudWatch Logs permissions
+= There is no interface endpoint for CloudWatch Logs
+- The security group has no inbound rule for port 443
+- CloudTrail data events are not enabled for EC2
+- The subnet has no gateway endpoint for CloudWatch Logs
+? The agent needs permission and an outbound path. CloudWatch Logs uses an interface endpoint; gateway endpoints exist only for S3 and DynamoDB. The agent makes outbound calls, so no inbound rule is needed on the instance.
+
+Q: An EC2 instance runs the CloudWatch agent but no logs arrive. The agent is running and its config is correct. What is the most likely cause?
+= The instance profile lacks CloudWatch Logs permissions, or the instance cannot reach the endpoint
+- CloudTrail is turned off
+- Security Hub is not enabled
+- The VPC has no internet gateway attached to the log group
+? The agent needs IAM permissions through an instance profile and a network path (internet, NAT or a VPC endpoint) to CloudWatch.
+
+Q: A Lambda function runs successfully but produces no CloudWatch logs. What should you check first?
+= The execution role's permissions to create log streams and put log events
+- The Lambda resource policy
+- The VPC route tables
+- The function's reserved concurrency
+? The execution role needs logs:CreateLogStream and logs:PutLogEvents. The managed policy AWSLambdaBasicExecutionRole provides them.
+
+Q: CloudTrail stops delivering log files to an S3 bucket encrypted with a customer managed KMS key. Which two items should you check?
+= The KMS key policy allows CloudTrail to use the key
+= The bucket policy allows cloudtrail.amazonaws.com to write
+- The GuardDuty detector status
+- The VPC endpoint policy for CloudTrail
+- The Lambda execution role
+? Delivery needs both the bucket policy and, with SSE-KMS, a key policy that lets CloudTrail generate data keys.
+
+Q: Which CloudFront logging option delivers near real-time request data?
+= Real-time logs sent to Kinesis Data Streams
+- VPC Flow Logs
+- Standard logs to S3, always within seconds
+- AWS Config recorder
+? Standard logs arrive in S3 with delay. Real-time logs stream to Kinesis.
+
+Q: A CloudTrail trail was changed to encrypt logs with a customer managed KMS key. Since then, no log files have been delivered to S3. The bucket policy is unchanged. What is the most likely cause?
+= The key policy doesn't let CloudTrail generate data keys
+- The key is symmetric and CloudTrail needs an asymmetric one
+- The bucket must have S3 Object Lock turned on first
+- The trail must be deleted and created again as an organization trail
+? CloudTrail's service principal needs kms:GenerateDataKey* on the key.
+
+Q: A Lambda function runs successfully but no log group appears in CloudWatch Logs. Which TWO checks should come first?
+= The execution role allows logs:CreateLogGroup, logs:CreateLogStream and logs:PutLogEvents
+= The execution role isn't restricted by a boundary or SCP that denies CloudWatch Logs
+- The function's resource policy allows logs.amazonaws.com to invoke it and read its environment
+- The function's VPC has a NAT gateway for sending its logs
+- The function has reserved concurrency of at least one
+? Lambda writes logs using its execution role. Log delivery is handled by the Lambda service, so it doesn't depend on the function's VPC networking.
+
+Q: A team can't find S3 GetObject calls in CloudTrail but can see CreateBucket calls. Which statement is correct?
+= The trail records management events but not S3 data events
+- The trail is in the wrong Region for object-level activity
+- S3 object reads are never recorded by CloudTrail
+- The bucket must have versioning before reads are recorded
+? CreateBucket is a management event. GetObject is a data event and must be selected.
+
+Q: VPC Flow Logs to CloudWatch Logs show the status "Access error". What should be corrected?
+= The IAM role for flow logs, or its trust policy
+- The security group of the network interfaces
+- The network ACL's outbound rule for port 443
+- The VPC's DNS hostnames and DNS support settings
+? The role must trust vpc-flow-logs.amazonaws.com and be able to write to the log group.
+
+# Edge cases and traps
+Q: Which S3 call is a management event, so a default trail records it?
+= DeleteBucket
+- GetObject
+- PutObject
+- DeleteObject
+? Bucket-level calls are management events. Object-level calls are data events and are off by default.
+
+Q: GuardDuty raises no DNS findings for an instance that uses its own DNS server. Why?
+= DNS findings only cover queries resolved by the default VPC (Route 53) resolver
+- GuardDuty only reads DNS logs from S3
+- DNS findings need a Route 53 hosted zone
+- GuardDuty does not support DNS analysis
+? A custom resolver bypasses the DNS data source GuardDuty reads.
+
+Q: Security Hub controls show no data for many resources. What is the likely cause?
+= AWS Config recording is not enabled for those resource types
+- GuardDuty is disabled
+- CloudTrail log validation is off
+- The VPC has no internet gateway
+? CSPM controls evaluate configuration through Config.
+
+Q: VPC Flow Logs show a request as ACCEPT but its response as REJECT. What is the likely cause?
+= A network ACL blocks the return traffic
+- A security group blocks the response
+- The instance is stopped
+- The route table is missing
+? Security groups are stateful, so responses are allowed automatically. Stateless network ACLs can reject return traffic.
+
+Q: Which traffic is NOT captured by VPC Flow Logs?
+= Requests to the instance metadata service and the Amazon DNS server
+- Traffic rejected by a network ACL
+- Traffic between two subnets
+- Traffic to a gateway endpoint
+? Metadata, Amazon DNS, DHCP and license activation traffic are excluded.
+
+Q: Must S3 data events be enabled on your CloudTrail trail for GuardDuty S3 Protection to work?
+= No, GuardDuty reads them through its own stream
+- Yes, on every bucket
+- Yes, but only for write events
+- Yes, plus Macie must be enabled
+? GuardDuty uses independent data sources and does not depend on your trail settings.
+
+Q: Which TWO can be destinations of a CloudWatch Logs subscription filter?
+= Kinesis Data Streams
+= Amazon Data Firehose
+- An SQS queue
+- An SNS topic
+? Subscription filters deliver to Kinesis Data Streams, Firehose or Lambda, not directly to SQS or SNS.
+
+Q: Macie cannot read objects encrypted with a customer managed KMS key. What should you check?
+= The key policy allows Macie to decrypt
+- The bucket has versioning off
+- The bucket is in another Region than GuardDuty
+- S3 Transfer Acceleration is off
+? Macie needs permission to use the key to decrypt objects before it can classify them.

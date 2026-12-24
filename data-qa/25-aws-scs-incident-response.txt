@@ -1,0 +1,167 @@
+Q: Section lesson: Plan and test
+L: Mid
+H: Prepare before the incident: separate accounts, break-glass access, written runbooks, automation, and rehearsals such as game days and Fault Injection Service.
+A:
+## The idea in plain words
+Incident response is won before the incident. Plan who can do what, build the tools and access in advance, write the steps down, automate the boring parts, and rehearse until the steps work under stress.
+
+## How it fits together
+```
+PLAN               PREPARE                      TEST
+runbooks     ──>   separate accounts      ──>   game days
+playbooks          break-glass roles (MFA)      Fault Injection Service
+                   central immutable logs       Resilience Hub
+                   EventBridge automation
+```
+
+## Tiny example
+Detection fires at 3 a.m. A break-glass role with MFA already exists, logs are already in a locked Log Archive account, and an SSM Automation runbook isolates the instance. Nobody creates users or hunts for logs.
+
+## Key points to remember
+- Separate accounts limit the blast radius. Keep a forensic account and a Log Archive account ready.
+- Break-glass roles: pre-created, MFA, alert on use. Never create users mid-incident.
+- Runbooks and playbooks: Systems Manager Automation, OpsCenter, incident management tooling.
+- Automate: GuardDuty, Security Hub or Config finding, then EventBridge, then Lambda, Step Functions or SSM Automation.
+- Test with game days and Fault Injection Service. Resilience Hub assesses resilience.
+- Shield Advanced gives a response team and cost protection for DDoS planning.
+
+## Traps interviewers like
+- "Give responders admin and trust them." Prepare narrow, logged emergency access.
+- "Logs stay in the workload account." They must survive a compromise, so centralise them.
+- "A written plan is enough." Untested plans fail.
+
+## Check yourself
+1. Best way to limit blast radius? Separate accounts per workload or environment.
+2. How do you practise response safely? Game days and Fault Injection Service.
+3. What gives responders access without sharing root? A pre-created break-glass role with MFA and alerts.
+---
+Q: Section lesson: Respond and recover
+L: Mid
+H: Contain first, preserve evidence, investigate on copies, remove persistence, rebuild from clean images, then learn.
+A:
+## The idea in plain words
+When something is compromised, stop the damage first, keep the evidence, find out how far it went, remove every foothold, then rebuild clean. Deleting or terminating early destroys the evidence you need.
+
+## How it fits together
+```
+CONTAIN ──> CAPTURE ──> INVESTIGATE ──> ERADICATE ──> RECOVER ──> LEARN
+deny / isolate  memory, disk   Detective, Athena   remove persistence   rebuild, restore   update runbooks
+```
+
+## Tiny example
+GuardDuty says an instance role's credentials are used from outside AWS. Revoke the role's active sessions, isolate the instance with an empty security group, capture memory, snapshot the volume, analyse a copy in the forensic account, then rebuild from a clean image.
+
+## Key points to remember
+- Credentials: deactivate the key or deny the principal, revoke role sessions (deny on `aws:TokenIssueTime`), search CloudTrail, hunt persistence (users, keys, roles, trust policies, Lambda, EC2, KMS grants).
+- EC2: remove from the load balancer and Auto Scaling group (Standby), quarantine security group, network ACL deny to cut existing connections, capture memory before stopping, snapshot, copy encrypted with a customer managed key and share to the forensic account.
+- Other resources: S3 Block Public Access, Lambda reserved concurrency 0, KMS disable, container isolation and cordon.
+- Investigate with Detective, Athena, Security Lake, GuardDuty finding details.
+- Evidence: separate account, Object Lock compliance, hashes, chain of custody.
+- Recover by rebuilding from clean images or IaC and restoring from backups or versioning.
+
+## Traps interviewers like
+- "Terminate the instance." Memory and instance store data are lost, and scope stays unknown.
+- "A new security group ends the attack." Existing tracked connections survive.
+- "Share the snapshot." Snapshots under the AWS managed `aws/ebs` key can't be shared.
+- "Remove the attacker's key and finish." Persistence may remain.
+
+## Check yourself
+1. Memory or disk first? Memory.
+2. How do you kill stolen role sessions? Revoke active sessions.
+3. Where do you analyse the disk? On a copy, in an isolated forensic account.
+---
+Q: What is the incident response order and the rule of thumb?
+L: Junior
+H: Prepare, detect and analyse, contain, eradicate, recover, learn. Contain first and preserve evidence; never terminate first.
+A:
+## Lifecycle
+Prepare → detect and analyse → **contain** → eradicate → recover → learn.
+
+## Rules
+- **Contain first, investigate second.**
+- Preserve evidence: do not stop, reboot or terminate before memory is captured.
+- Work on **copies**, in an **isolated forensic account**.
+- Hunt for **persistence** before declaring success.
+---
+Q: How do you respond to compromised IAM credentials?
+L: Mid
+H: Deactivate the key or deny the principal, revoke role sessions, search CloudTrail, remove persistence, rotate secrets.
+A:
+## Steps
+1. **Deactivate** the access key (do not delete yet) or attach a deny.
+2. For role sessions use **revoke active sessions**, which adds a deny on `aws:TokenIssueTime`.
+3. Search **CloudTrail** for everything the identity did.
+4. Remove **persistence**: new users, keys, roles, changed trust policies, Lambda functions, EC2 instances, KMS grants, scheduled rules.
+5. Rotate secrets the identity could read.
+
+## Edge cases
+- A key leaked to a public repository may get an AWS **quarantine policy**, but you must still rotate it and investigate.
+- Root compromise: change the password, replace MFA, delete root keys, review all activity.
+- Role credentials stolen from an instance (an exfiltration finding): revoke sessions **and** rebuild the instance.
+---
+Q: How do you handle a compromised EC2 instance?
+L: Senior
+H: Isolate with a quiet security group, remove from the Auto Scaling group, capture memory, snapshot disks, analyse a copy elsewhere, rebuild from a clean image.
+A:
+## Procedure
+1. Tag it, then remove it from load balancers and put it in **Standby** or detach it from the Auto Scaling group so it is not replaced.
+2. Replace its security groups with an **empty quarantine group**. Add a **network ACL deny** if existing connections must be cut at once.
+3. Revoke the instance role's sessions.
+4. Capture **memory** (Systems Manager Run Command or a forensic tool), then snapshot **EBS** volumes.
+5. Copy the snapshot encrypted with a **customer managed key**, share the key and snapshot to a **forensic account**, analyse on an isolated instance.
+6. **Rebuild** from a clean AMI or IaC instead of cleaning in place.
+
+## Edge cases
+- Stopping loses **memory** and **instance store** data.
+- Existing tracked connections **survive** a security group change.
+- Snapshots under the AWS managed `aws/ebs` key **cannot be shared**.
+---
+Q: How do you contain other kinds of incidents?
+L: Mid
+H: S3: Block Public Access. Lambda: reserved concurrency 0. KMS: disable the key. Containers: isolate and cordon. DDoS: Shield Advanced and WAF.
+A:
+| Resource | Action |
+|---|---|
+| Exposed S3 bucket | Turn on **Block Public Access**, then review data events and server access logs, use Macie to scope |
+| Compromised Lambda | **Reserved concurrency 0**, remove role permissions, keep code and logs |
+| ECS or EKS | Isolate with network policy or security group, cordon the node, preserve the pod |
+| Abused KMS key | **Disable** (reversible), tighten the key policy |
+| Ransomware on S3 | Restore from **versioning**; protect with Object Lock and MFA delete |
+| DDoS | Shield Advanced response team, WAF rate rules, CloudFront |
+---
+Q: Which AWS tools help you investigate?
+L: Mid
+H: Detective for behaviour graphs and root cause, Athena or Security Lake for log queries, GuardDuty for finding context, Inspector for vulnerabilities.
+A:
+- **Detective** builds a behaviour graph from CloudTrail, flow logs, GuardDuty and EKS data for root cause analysis.
+- **Athena**, **Security Lake** and **CloudTrail Lake** query raw logs at scale.
+- **GuardDuty** findings show actor, resource and timeline.
+- **Inspector** shows whether a known vulnerability was the way in.
+- **AWS Support** and the AWS security incident response service help during active events.
+
+Logs must be **centralised, immutable and searchable before** the incident.
+---
+Q: How do you automate incident response?
+L: Mid
+H: Detect with GuardDuty, Config or Security Hub, route through EventBridge, act with Lambda, Step Functions or SSM Automation.
+A:
+## Pattern
+Source (GuardDuty, Security Hub, Config) → **EventBridge rule** → **Lambda**, **Step Functions** or **SSM Automation** → notify with SNS.
+
+## Examples
+- Config rule marks a bucket public → remediation action runs an SSM Automation document that enables Block Public Access.
+- High-severity GuardDuty finding → Step Functions isolates the instance and snapshots volumes.
+- Analyst clicks a Security Hub **custom action** to run a remediation.
+
+## Prepare
+Runbooks, break-glass roles with MFA and alerting, separate accounts for small blast radius, **game days** and **Fault Injection Service** to test.
+---
+Q: How should evidence be stored?
+L: Mid
+H: In a separate account, immutable with Object Lock compliance mode, with hashes and a chain of custody.
+A:
+- Store in an **S3 bucket in a separate account** with **Object Lock compliance mode**.
+- Keep **log file validation** digests and record **hashes** of snapshots.
+- Record who handled what and when (chain of custody).
+- Never analyse the original. Mount a **copy** on an isolated instance in a forensic account.
+- Restrict access with a small, MFA-protected role and alert on use.

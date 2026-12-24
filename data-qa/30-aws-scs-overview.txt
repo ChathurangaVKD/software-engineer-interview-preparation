@@ -1,0 +1,264 @@
+Q: Start here: what is the AWS Certified Security - Specialty and what does it test?
+L: Junior
+H: A specialty certification for people with about 3 to 5 years of experience securing cloud solutions; it tests six areas, mostly choosing the right AWS security service or setting for a scenario.
+A:
+## The idea in plain words
+This certification proves you can secure workloads on AWS: spot problems, respond to them, protect the network, control who can do what, protect data, and govern many accounts. It is a scenario exam. You are rarely asked what a service is; you are asked which service or setting solves a situation, and why the other choices are worse.
+
+## How it fits together
+```
+        GOVERN (Domain 6)  accounts, guardrails, compliance
+   ┌─────────────────────────────────────────────────────┐
+   │ PROTECT: Infrastructure (3)   Identity (4)   Data (5) │
+   └───────────────┬─────────────────────────┬───────────┘
+                   │ events and logs         │ findings
+            DETECT (Domain 1) ───────> RESPOND (Domain 2)
+```
+Protect so fewer things go wrong, detect what still does, respond and recover, and govern all of it across accounts.
+
+## Tiny example
+"A company must find which principal deleted S3 objects, and stop developers creating over-powerful roles." Part one is Detection (data events). Part two is Identity (permissions boundary). One question can touch two domains.
+
+## Key points to remember
+- Target candidate: about 3 to 5 years of experience securing cloud solutions.
+- The exam validates: data classification and protection, encryption at rest and in transit, secure internet protocols, using security services to secure production, trade-offs between cost, security and complexity, and security operations and risk.
+- Recommended knowledge: shared responsibility, identity at scale, multi-account governance, software supply chain risk, incident prevention and response, vulnerability management, firewall rules at scale (layers 3 to 7), root cause analysis, responding to an audit, logging and monitoring, encryption, disaster recovery and backup.
+- Out of scope for the candidate: designing cryptographic algorithms, packet-level traffic analysis, architecting whole deployments, managing end-user compute, training machine learning models.
+
+## Traps interviewers like
+- "It is a memorisation exam." It is mostly decisions between similar services.
+- "I only need my strongest domain." Scoring is compensatory, but every domain has weight.
+- "Real exam questions are the best practice." Using leaked questions can cost you the certification. Use original questions.
+
+## Check yourself
+1. How many areas does it test? Six domains.
+2. What is the style of question? A scenario where you pick the best service or setting.
+3. Is packet-level analysis tested? It is out of scope for the target candidate.
+---
+Q: Start here: how is the exam run and scored?
+L: Junior
+H: 65 questions, 50 scored and 15 unscored, scaled 100 to 1,000 with 750 to pass, compensatory scoring, four question types and no penalty for guessing.
+A:
+## The idea in plain words
+You sit one exam and need an overall passing score. You do not have to pass each domain separately, so a strong domain can offset a weaker one, but a very weak one still costs you many points.
+
+## How it fits together
+```
+65 questions
+ ├─ 50 scored      ── count toward 100-1,000 scaled score, pass at 750
+ └─ 15 unscored    ── look the same, you cannot tell which
+Question types: multiple choice | multiple response | ordering | matching
+```
+
+## Tiny example
+A "choose two" question needs both correct options. An ordering question wants 3 to 5 steps in the right sequence, such as evidence capture from most to least volatile.
+
+## Key points to remember
+- 50 scored questions, 15 unscored, pass mark 750 on a scale of 100 to 1,000.
+- Compensatory scoring: only the overall result matters.
+- Unanswered questions count as wrong. There is no penalty for guessing, so answer everything.
+- Multiple choice: one correct answer and three distractors. Multiple response: two or more correct from five or more options. Ordering: 3 to 5 items. Matching: 3 to 7 prompts, all pairs must be right.
+- Exam time and price are not on the outline pages. Confirm them on the certification page when you book.
+- A percentage on practice tests is only a guide because the real score is scaled.
+
+## Traps interviewers like
+- "Leave hard ones blank." Blank is scored wrong.
+- "Pass each domain." You only need the overall score.
+- "Matching gives partial credit." All pairs must be correct.
+
+## Check yourself
+1. Pass mark? 750.
+2. Does a wrong answer cost extra? No, so never leave blanks.
+3. Which question type needs every pair right? Matching.
+---
+Q: Start here: the six domains and their weights
+L: Junior
+H: Identity 20%, Infrastructure 18%, Data protection 18%, Detection 16%, Incident response 14%, Governance 14%; study the heaviest first.
+A:
+## The idea in plain words
+The exam is split into six domains. The weights tell you where the points are. Identity and access management is the largest and shows up inside questions from every other domain.
+
+## How it fits together
+```
+Domain                                  Weight   Tasks  Skills
+4 Identity and Access Management         20%       2      8
+3 Infrastructure Security                18%       3     16
+5 Data Protection                        18%       3     12
+1 Detection                              16%       3     13
+2 Incident Response                      14%       2      9
+6 Security Foundations and Governance    14%       3     12
+                                        ----      ---    ---
+                                        100%      16     70
+```
+
+## Tiny example
+Detection decides what you can see, Incident Response uses it, and Governance sets the guardrails that make both repeatable across accounts.
+
+## Key points to remember
+- 6 domains, 16 tasks (the course's 16 sections), 70 skills.
+- Suggested study order by weight: Identity, Data Protection, Infrastructure, Detection, Incident Response, Governance.
+- Each domain has its own course topic with section lessons, study notes and practice questions.
+- The mapping from every official skill to practice questions is in the SYLLABUS file of the study repository.
+
+## Traps interviewers like
+- "Weights equal question counts exactly." They are percentages of scored content.
+- "Governance is minor." It is 14% and touches every multi-account scenario.
+
+## Check yourself
+1. Which domain is heaviest? Identity and Access Management at 20%.
+2. How many skills are listed? 70.
+3. Which two domains are 14%? Incident Response and Governance.
+---
+Q: Start here: the 16 sections and what each one is about
+L: Junior
+H: Each domain has two or three tasks; together they are the 16 sections you will study.
+A:
+## The idea in plain words
+Each domain is split into tasks. Each task becomes one section lesson in this course. Read this map first so every later detail has a place to sit.
+
+## How it fits together
+```
+1 DETECTION        1.1 Monitoring and alerting   1.2 Logging   1.3 Troubleshooting logs
+2 INCIDENT RESP.   2.1 Plan and test             2.2 Respond and recover
+3 INFRASTRUCTURE   3.1 Network edge              3.2 Compute and AI   3.3 Network
+4 IDENTITY         4.1 Authentication            4.2 Authorization
+5 DATA PROTECTION  5.1 In transit                5.2 At rest and retention   5.3 Secrets, keys, certificates
+6 GOVERNANCE       6.1 Accounts and policies     6.2 Deployment and sharing  6.3 Compliance and audit
+```
+
+## Tiny example
+"Block a country from a login page" is section 3.1 (edge). "Prove logs weren't edited" is 1.2 (logging). "Stop a stolen session" is 2.2 (respond).
+
+## Key points to remember
+- Detection: see events (monitoring), keep trustworthy records (logging), fix gaps (troubleshooting).
+- Incident response: prepare and rehearse (plan and test), then contain, investigate and recover (respond).
+- Infrastructure: the edge (WAF, Shield, CloudFront), compute (roles, patching, AI guardrails) and the network (security groups, firewalls, endpoints, hybrid links).
+- Identity: who you are (authentication) and what you may do (authorization).
+- Data: protect it moving (in transit), stored (at rest and retention) and the keys and secrets themselves.
+- Governance: many accounts and guardrails, consistent deployment, and proving compliance.
+
+## Traps interviewers like
+- "Domains are separate silos." Many scenarios cross two or three.
+
+## Check yourself
+1. Which section covers WAF? 3.1 Network edge.
+2. Which covers KMS? 5.2 and 5.3.
+3. Where do SCPs live? 6.1 Accounts and organization policies.
+---
+Q: Start here: the AWS security services at a glance
+L: Junior
+H: Group services by job: detect, respond, protect network, protect identity, protect data, govern.
+A:
+## The idea in plain words
+Do not memorise 60 services as a flat list. Group them by the job they do and the exam becomes a set of small choices inside each group.
+
+## How it fits together
+```
+DETECT & LOG      CloudTrail, CloudWatch, Config, GuardDuty, Security Hub, Inspector, Macie,
+                  Security Lake, Detective, Athena, OpenSearch, Managed Grafana, VPC Flow Logs
+RESPOND           Systems Manager (OpsCenter, Automation), Step Functions, Lambda, EventBridge,
+                  Detective, Automated Forensics Orchestrator, Fault Injection Service, Resilience Hub
+EDGE & NETWORK    CloudFront, WAF, Shield, Route 53 (+DNS Firewall), Network Firewall, Firewall Manager,
+                  VPC (security groups, NACLs, endpoints), PrivateLink, Transit Gateway, Direct Connect,
+                  Site-to-Site VPN, Client VPN, Verified Access, ELB, API Gateway
+COMPUTE & AI      EC2 (Image Builder, Instance Connect), EKS, EMR, Lambda, Session Manager, Patch Manager,
+                  Bedrock (Guardrails), CodeGuru Security, Amazon Q, SageMaker AI, IoT Core
+IDENTITY          IAM, STS, IAM Identity Center, Cognito, Directory Service, Verified Permissions,
+                  Roles Anywhere, Access Analyzer
+DATA & KEYS       KMS, CloudHSM, Secrets Manager, ACM, Private CA, S3 (Object Lock), Backup,
+                  DataSync, EFS, FSx, Data Lifecycle Manager
+GOVERN            Organizations, Control Tower, CloudFormation (StackSets, Guard), Service Catalog, RAM,
+                  Audit Manager, Artifact, Trusted Advisor, Well-Architected Tool
+```
+The official in-scope list is non-exhaustive and can change, and security aspects of services not listed can still be tested.
+
+## Tiny example
+Need to decide between GuardDuty, Inspector and Macie? Ask what is being examined: behaviour (GuardDuty), software (Inspector) or S3 data (Macie).
+
+## Key points to remember
+- Choose by the job, then by the constraint (scale, cost, least overhead, speed).
+- "Native and managed" usually beats "custom script".
+- Many services appear in several domains, for example KMS in data protection and in incident response.
+
+## Traps interviewers like
+- "More services means more secure." The exam rewards the simplest managed fit.
+
+## Check yourself
+1. Which group holds KMS and Secrets Manager? Data and keys.
+2. Which services govern many accounts? Organizations, Control Tower, Firewall Manager, RAM.
+3. Which tool investigates root cause? Detective.
+---
+Q: Start here: decision patterns that solve most questions
+L: Mid
+H: Contain first, explicit deny wins, managed beats custom, roles beat keys, central logs in a separate account, and read the deciding words.
+A:
+## The idea in plain words
+Most questions have one answer that is the most secure, most managed and least effort. Learn a few rules and apply them to wording such as "least operational overhead", "immediately" and "across all accounts".
+
+## How it fits together
+```
+Wording in the question           Lean towards
+least operational overhead   -->  managed / native feature
+across the whole organization -->  Organizations integration, delegated admin
+prevent                      -->  SCP, RCP, boundary, deny, resource policy
+detect / alert               -->  GuardDuty, Config, CloudTrail, Security Hub, EventBridge
+immediately (compromise)     -->  contain first (deny, isolate), then investigate
+without changing the app     -->  network or edge control (WAF, endpoint policy)
+temporary credentials        -->  roles and STS
+private access to a service  -->  VPC endpoint
+```
+
+## Tiny example
+"Stop all accounts from using Regions outside the EU, with least effort" points to an SCP on `aws:RequestedRegion`, not a Lambda that deletes resources.
+
+## Key points to remember
+- Explicit deny always wins. SCPs, RCPs, boundaries and session policies only limit.
+- Contain first, preserve evidence, then investigate and rebuild.
+- Roles and temporary credentials beat long-term keys.
+- Logs go to a separate, locked-down account.
+- Encrypt with customer managed keys when you need policy control and audit.
+- When two options both work, choose the one with less custom code to run.
+
+## Traps interviewers like
+- "The most powerful option is best." The least privilege that works is best.
+- "Delete the compromised instance." Isolate and capture evidence first.
+
+## Check yourself
+1. "Least operational overhead" points to what? A managed or native feature.
+2. Which wins, allow or deny? An explicit deny.
+3. What first in an active compromise? Contain.
+---
+Q: Start here: how to study this course
+L: Junior
+H: Overview, then one section lesson at a time, then questions per domain, then timed mock exams, then retry misses.
+A:
+## The idea in plain words
+Go from the whole picture to the details, then back to practice. Do not start by reading every edge case.
+
+## How it fits together
+```
+1 Overview (these notes)  ->  2 Section lesson  ->  3 Study notes and key facts
+        ^                                                    |
+        |                                                    v
+ 6 Retry misses  <-  5 Timed mock exams  <-  4 Practice questions (by domain)
+```
+
+## Tiny example
+Day with Identity: read the overview map, read the Authentication and Authorization lessons, skim the notes, take 20 questions, write each miss as a rule, retry misses tomorrow.
+
+## Key points to remember
+- Start with the heaviest domains: Identity, Data Protection, Infrastructure.
+- Use the edge-case questions after you can answer the basics.
+- Mark questions you are unsure about as Revisit so they come back.
+- Take timed practice exams late in your preparation and review every wrong answer.
+- Check the official exam guide before you sit the exam, because the service list can change.
+- Original practice questions only. Do not use leaked real exam questions.
+
+## Traps interviewers like
+- "Read everything once." Retrieval practice with questions works better.
+- "Memorise service names." Practise choosing between them.
+
+## Check yourself
+1. What comes before the section lessons? This overview.
+2. How do you find weak areas? Missed and Revisit questions.
+3. Which domains first? The heaviest: Identity, Data Protection, Infrastructure.

@@ -1,0 +1,418 @@
+# AWS Security Specialty SCS-C03 domain 4
+
+# Authorization
+Q: A user's identity policy allows s3:* and ec2:*. The user's permissions boundary allows s3:* and dynamodb:*. What can the user do?
+= S3 only
+- S3 and EC2 only
+- S3 and DynamoDB only
+- S3, EC2 and DynamoDB
+? Effective permissions are the overlap of both. A boundary never grants anything itself.
+
+Q: A SaaS vendor assumes a role in many customers' accounts. A customer worries that another customer could trick the vendor into using its role. What prevents this?
+= Require sts:ExternalId in the role's trust policy
+- Require aws:PrincipalOrgID in the role's trust policy
+- Attach a permissions boundary to the role
+- Shorten the role's maximum session duration
+? This is the confused deputy problem. A unique external ID per customer proves which customer the vendor is acting for.
+
+Q: A user has s3:GetObject on an SSE-KMS encrypted object in the same account but receives AccessDenied. The bucket policy has no deny statements. What is the most likely cause?
+= The user lacks kms:Decrypt on the key
+- The user lacks kms:Encrypt on the key
+- The user lacks s3:ListBucket on the bucket
+- The user lacks s3:GetEncryptionConfiguration
+? S3 decrypts with the caller's permissions, so reading needs kms:Decrypt as well as s3:GetObject.
+
+Q: Developers should manage only EC2 instances whose project tag matches their own. New projects start weekly, and policies shouldn't need updates. Which approach works best?
+= ABAC comparing aws:ResourceTag with aws:PrincipalTag
+- RBAC with one IAM role and policy for each project
+- Resource-based policies attached to each instance
+- An SCP listing the instance ARNs of each project
+? One ABAC policy scales with tags. EC2 instances don't support resource-based policies.
+
+Q: A request is allowed by an identity policy but an SCP in the organization denies the action. What is the result?
+= Denied
+- Allowed, since the identity policy is more specific
+- Allowed, if the user has MFA
+- Allowed for the root user only
+? SCPs set the maximum permissions. Anything outside them is denied, whatever the identity policy says.
+
+Q: A developer can create IAM roles. How do you stop them creating a role more powerful than themselves?
+= Require a permissions boundary on every role they create, and deny removing it
+- Rename the role prefix
+- Enable CloudTrail data events
+- Give them the AdministratorAccess policy
+? Use iam:PermissionsBoundary conditions so created roles are capped, and deny DeleteRolePermissionsBoundary.
+
+Q: What does a permissions boundary do on its own?
+= Sets the maximum permissions an identity can have, without granting any
+- Applies to the whole organization
+- Overrides an explicit deny
+- Grants all the permissions listed in it
+? An action must be allowed by both the identity policy and the boundary.
+
+Q: A third-party vendor will assume a role in your account. How do you prevent the confused deputy problem?
+= Require a unique ExternalId in the role's trust policy condition
+- Share your root credentials
+- Give the vendor an IAM user with a password
+- Disable CloudTrail for the role
+? The ExternalId ensures the vendor assumes the role only on behalf of the right customer.
+
+Q: An AWS service calls another service on your behalf and you want to ensure it acts only for one specific resource. Which condition keys help?
+= aws:SourceArn and aws:SourceAccount
+- aws:TokenIssueTime
+- aws:CurrentTime
+- aws:UserAgent
+? These keys prevent a cross-service confused deputy, by tying the request to the originating resource and account.
+
+Q: In an ABAC design, how is access granted so that people can only use resources tagged with their own project?
+= A policy condition comparing aws:PrincipalTag/project to aws:ResourceTag/project
+- An SCP that denies all tags
+- Using the user's name in each bucket name
+- A separate policy per project listing every resource
+? ABAC scales by matching tags on principals and resources, so one policy covers many projects. Control who can change tags.
+
+Q: A policy must restrict an S3 bucket to requests that arrive through a specific VPC endpoint. Which condition key is correct?
+= aws:SourceVpce
+- aws:ReferringVpc
+- aws:SourceIp
+- aws:UserAgent
+? aws:SourceIp does not apply to requests through a VPC endpoint because they use private addresses.
+
+Q: A bucket policy should apply only to principals in your AWS Organization. What is the simplest condition?
+= aws:PrincipalOrgID
+- aws:RequestedRegion
+- aws:SourceArn
+- aws:PrincipalTag
+? aws:PrincipalOrgID matches any principal in the organization, so you need not list every account.
+
+Q: A user is denied when reading an S3 object in a bucket encrypted with a customer managed KMS key, even though S3 permissions are correct. What is missing?
+= kms:Decrypt permission for the user (and the key policy allowing it)
+- ec2:DescribeInstances
+- s3:PutBucketPolicy
+- iam:PassRole
+? Reading an SSE-KMS object needs permission to use the key as well as S3 permission.
+
+Q: How can you decode a long encoded authorization failure message returned by an AWS API call?
+= Call sts:DecodeAuthorizationMessage with permission to do so
+- Run the IAM credential report
+- Read the S3 server access log
+- Use VPC Flow Logs
+? The decoded message states which policy caused the denial.
+
+Q: A company wants to be alerted when an S3 bucket or IAM role becomes accessible from outside its organization. Which service?
+= IAM Access Analyzer with the organization as the zone of trust
+- AWS Artifact
+- Amazon Detective
+- AWS Trusted Advisor
+? Access Analyzer finds resources shared outside the zone of trust (your account or organization).
+
+Q: How can you quickly find unused roles, users and permissions to tighten them?
+= Access Analyzer unused access findings, or IAM last accessed information
+- VPC Flow Logs
+- S3 Inventory
+- AWS Config timeline for EC2
+? Unused access analysis highlights unused roles, keys, passwords and permissions.
+
+Q: A team needs temporary, narrower permissions for a single AssumeRole call than the role normally has. What do they use?
+= A session policy passed when assuming the role
+- A new access key
+- A bucket ACL
+- A new SCP
+? A session policy can only reduce the permissions of the role for that session, not add to them.
+
+Q: Which policy type is used to define fine-grained, application-level permissions using the Cedar language?
+= Amazon Verified Permissions
+- S3 bucket ACLs
+- Service control policies
+- IAM permissions boundaries
+? Verified Permissions stores Cedar policies and evaluates authorization for your own applications.
+
+Q: Account A's role must write to an S3 bucket in account B. The role's IAM policy allows s3:PutObject on the bucket. Requests are denied. No SCPs exist. What is missing?
+= A bucket policy in account B allowing the role
+- A permissions boundary on the role in account A
+- A trust policy on the bucket for account A
+- An S3 access key for account B in the role
+? Cross-account access needs an allow on both sides.
+
+Q: Which policy statement lets users manage only their own access keys, with one policy for everyone?
+= Resource "arn:aws:iam::111122223333:user/${aws:username}"
+- Resource "arn:aws:iam::111122223333:user/*" with an MFA condition
+- Resource "*" with a condition on aws:SourceIp for the office
+- Principal "${aws:username}" with the resource set to "*"
+? Policy variables are replaced with the caller's values. Identity policies have no Principal element.
+
+Q: A CI role needs to deploy Lambda functions that use the role app-lambda-role. Deployment fails with an error about iam:PassRole. What is the least-privilege fix?
+= Allow iam:PassRole on app-lambda-role, conditioned on iam:PassedToService for Lambda
+- Allow iam:PassRole on all roles in the account, conditioned on aws:MultiFactorAuthPresent
+- Allow sts:AssumeRole on app-lambda-role for the CI role
+- Add the CI role to the trust policy of app-lambda-role
+? PassRole should name the exact role and the service that may receive it.
+
+Q: A role's policy allows ec2:RunInstances on "*". A launch fails with an encoded authorization message. How can the administrator see the reason?
+= Decode it with sts:DecodeAuthorizationMessage
+- Decrypt it with kms:Decrypt and the EBS key
+- Look it up in the IAM credential report
+- Submit it to AWS Artifact for a full report
+? STS decodes the message and shows the failing statement and context.
+
+Q: A security team wants to know which IAM roles and permissions haven't been used for 90 days across the organization. Which feature gives this directly?
+= IAM Access Analyzer unused access findings
+- IAM Access Analyzer external access findings
+- IAM Policy Simulator batch simulations
+- Amazon Macie policy findings
+? The unused access analyzer reports unused roles, keys, passwords and permissions.
+
+Q: This statement is meant to deny everything without MFA: Effect Deny, Action *, Condition Bool aws:MultiFactorAuthPresent false. A user with only an access key can still call APIs. Why?
+= The key is missing from requests using long-term credentials, so Bool doesn't match
+- Deny statements with a wildcard action don't apply to IAM users that have access keys
+- The condition works only when attached to a group, not a user
+- MFA conditions are evaluated only for the root user
+? Use BoolIfExists, which matches when the key is absent.
+
+Q: A company uses ABAC on a project tag. An engineer changed the tag on another team's instance and gained control of it. What should be added?
+= A deny on changing the project tag except for a trusted role
+- A longer random value for each project's tag
+- A second tag that repeats the project name
+- An AWS Config rule that records each tag change and its author
+? With ABAC, tag write access is permission management. Config would only detect the change.
+
+Q: An application needs to decide whether a signed-in customer may edit a specific document in the app, with policies kept outside the code. Which service is designed for this?
+= Amazon Verified Permissions
+- AWS IAM Access Analyzer
+- AWS Resource Access Manager
+- IAM Roles Anywhere
+? Verified Permissions evaluates Cedar policies for your application's own resources.
+
+Q: An SNS topic policy allows S3 to publish. The security team worries that another customer's bucket could publish to it. What should be added?
+= Conditions on aws:SourceArn and aws:SourceAccount
+- A condition on aws:MultiFactorAuthPresent
+- A condition on sts:ExternalId for the S3 service
+- A permissions boundary on the SNS topic
+? A service principal is shared by all customers. Source conditions limit it to your bucket and account.
+
+Q: In one account, a bucket policy allows user Ana to read a bucket. Ana has no IAM policies. No SCP or RCP applies. Can Ana read the objects?
+= Yes, because the bucket policy alone is enough in the same account
+- No, because an identity policy is always needed in the same account
+- No, because bucket policies can't name individual IAM users
+- Yes, but only if the bucket also has an ACL naming Ana
+? Within one account, either an identity or a resource policy can grant access, with no explicit deny.
+
+Q: A role has AmazonS3FullAccess. It is assumed with a session policy that allows only s3:GetObject on one bucket. What can the session do?
+= Only GetObject on that bucket
+- Everything in S3, on all buckets
+- Everything in S3, on that bucket only
+- Nothing, since the policies conflict
+? Session permissions are the overlap of the role's policies and the session policy.
+
+Q: A company wants developers to create roles for their applications but never exceed a defined set of permissions. What should be required?
+= A permissions boundary on every role they create
+- An inline policy copied into every role they create
+- A naming convention for every role they create
+- A tag on every role showing its owner's name
+? Condition role creation on iam:PermissionsBoundary, and deny removing it.
+
+Q: An IAM administrator wants to test whether a role could call s3:DeleteObject on a bucket, without actually calling it. Which tool should be used?
+= IAM Policy Simulator
+- AWS CloudTrail Lake
+- AWS Trusted Advisor
+- Amazon Detective
+? The simulator evaluates policies without making the request.
+
+Q: A user in a member account has AdministratorAccess but can't launch instances in us-west-2. The error mentions an explicit deny in a service control policy. Who can fix it?
+= An administrator of the organization's policies
+- The user, by attaching a broader IAM policy
+- The root user of the member account
+- The user, by assuming a role in the same account
+? SCPs apply to every principal in the member account, root included.
+
+Q: IAM Access Analyzer reports that a KMS key can be used by an unknown external account. What is the correct response?
+= Check whether the access is intended, and if not, remove it from the key policy
+- Archive the finding, because KMS keys can't be used from outside the account
+- Delete the KMS key immediately to stop the external account
+- Rotate the KMS key material so the external account loses access
+? Rotation doesn't change who is allowed to use a key. Deleting it could make data unreadable.
+
+Q: Which permission set would let a user with limited rights escalate to administrator?
+= iam:CreatePolicyVersion on a policy attached to the user
+- iam:GetPolicyVersion on a policy attached to the user
+- iam:ListAttachedUserPolicies on all users
+- iam:GenerateCredentialReport on the account
+? The user can write a new version with full access and set it as default. The others only read.
+
+Q: Which condition allows access only when the caller's department tag equals the resource's department tag?
+= StringEquals: aws:ResourceTag/department = ${aws:PrincipalTag/department}
+- StringEquals: aws:RequestTag/department = ${aws:PrincipalTag/department} on creation
+- StringLike: aws:TagKeys = department on both sides
+- Bool: aws:ResourceTag/department = true
+? This is the standard ABAC pattern. RequestTag refers to tags sent in the request, for example on creation.
+
+# Authentication
+Q: On-premises servers with certificates from a company's private CA need temporary AWS credentials. Long-term access keys are banned. Which solution fits?
+= IAM Roles Anywhere
+- Amazon Cognito user pools
+- IAM Identity Center
+- AWS Directory Service
+? Roles Anywhere exchanges an X.509 certificate from a trusted CA for temporary role credentials.
+
+Q: An application assumes role A, then uses those credentials to assume role B. Role B allows sessions of up to 12 hours. How long can the role B session last?
+= 1 hour
+- 12 hours
+- 36 hours
+- 15 minutes
+? Using one role to assume another is role chaining, which limits the session to one hour whatever the role's own maximum.
+
+Q: A script assumes Role A, which then assumes Role B. What is the maximum session duration for the second assumption?
+= 1 hour
+- 12 hours
+- 36 hours
+- 15 minutes
+? Role chaining limits sessions to one hour, whatever the role's maximum session duration.
+
+Q: Employees sign in with the company identity provider and need access to many AWS accounts through the AWS access portal. What is best?
+= IAM Identity Center connected to the external IdP, with permission sets
+- Shared access keys per team
+- An IAM user per employee per account
+- Cognito identity pools
+? Identity Center provides workforce single sign-on to multiple accounts using permission sets.
+
+Q: A mobile app needs customers to sign up, sign in with Google, and then upload to S3 with their own temporary credentials. What is the right combination?
+= Cognito user pool for authentication and an identity pool for AWS credentials
+- IAM Identity Center only
+- IAM users for each customer
+- A single shared role in the app
+? User pools authenticate users and issue tokens. Identity pools exchange tokens for temporary AWS credentials.
+
+Q: On-premises servers, which cannot use instance profiles, need AWS access using existing X.509 certificates. What fits?
+= IAM Roles Anywhere
+- EC2 instance profiles
+- Amazon Cognito
+- IAM users with access keys on disk
+? Roles Anywhere trusts a certificate authority (trust anchor) and issues temporary credentials to workloads outside AWS.
+
+Q: A GitHub Actions pipeline must deploy to AWS without long-lived keys. What should be set up?
+= An IAM OIDC identity provider and a role trusted for the repository, using AssumeRoleWithWebIdentity
+- An IAM user with an access key stored in repository secrets
+- A public S3 bucket
+- A shared root key
+? OIDC federation gives short-lived credentials and lets you restrict by repository and branch in the trust policy conditions.
+
+Q: Which is true about presigned URLs for S3?
+= They carry the permissions of the identity that created them and stop working when its credentials expire
+- They always last 30 days
+- They give the holder permissions of the bucket owner
+- They work even if the signer's permissions are removed
+? The URL is valid for its set duration, but never longer than the signing credentials, and it only allows what the signer could do.
+
+Q: A company wants AWS applications to authenticate against its existing on-premises Active Directory without storing directory data in AWS. Which Directory Service option?
+= AD Connector
+- Simple AD
+- Cognito
+- AWS Managed Microsoft AD as the only copy
+? AD Connector proxies requests to the on-premises directory.
+
+Q: A company with 60 accounts uses Microsoft Entra ID. Employees should sign in once and get different permissions in different accounts. New employees must be added automatically. What should it use?
+= IAM Identity Center with SAML and SCIM provisioning
+- An IAM user in each account with a matching password
+- An Amazon Cognito user pool federated with Entra ID
+- An IAM SAML provider created by hand in one account
+? Identity Center uses permission sets across accounts, and SCIM syncs users and groups.
+
+Q: A mobile app lets customers sign in with Google and then upload photos directly to their own S3 folder. Which combination is best?
+= A Cognito identity pool giving each user temporary credentials limited by a policy variable
+- A shared IAM user access key embedded in the app, with S3 write permissions limited to one bucket
+- IAM Identity Center with a permission set for each app customer
+- A Cognito user pool alone, with its ID token sent to S3 for authorization
+? Identity pools exchange sign-in tokens for AWS credentials. S3 doesn't accept Cognito tokens directly.
+
+Q: A presigned URL was created for 24 hours by an application running on EC2 with an instance role. It stopped working after about 6 hours. Why?
+= The temporary credentials that signed the URL expired
+- Presigned URLs have a fixed maximum life of 6 hours
+- The instance was restarted, which cancels its URLs
+- The object was read once, which invalidates the URL
+? A presigned URL is valid only as long as the credentials that signed it.
+
+Q: Users assigned to a permission set in IAM Identity Center don't see a change made to its policy when they open an account. What should an administrator check first?
+= Whether the permission set was reprovisioned to the account
+- Whether each user's password has expired in the directory
+- Whether the account's root user has turned on MFA
+- Whether the users have active long-term access keys
+? A permission set becomes a role in each account, and changes need to be provisioned there.
+
+Q: An application in account A assumes a role in account B. The role's maximum session is 8 hours, but the request for 8 hours fails. The application itself runs under an IAM role. Why?
+= Role chaining limits the new session to one hour
+- Cross-account sessions are always limited to 15 minutes
+- Only IAM users can request sessions over one hour, in any case
+- The external ID must be present for sessions over one hour
+? Using one role's temporary credentials to assume another is chaining, with a one-hour maximum.
+
+Q: GitHub Actions must deploy to AWS without stored access keys. Only the main branch of one repository may deploy. What should be configured?
+= An OIDC identity provider and a role whose trust policy checks the token's sub claim
+- An IAM user with access keys saved as encrypted GitHub repository secrets and rotated yearly
+- An IAM role whose trust policy allows any principal with an external ID
+- An IAM Identity Center user whose password is stored in the workflow file
+? The sub claim contains the repository and branch. Without that condition, other repositories could assume the role.
+
+Q: A company requires phishing-resistant MFA for administrators. Which option meets this?
+= FIDO2 security keys or passkeys
+- One-time codes sent by SMS
+- A virtual authenticator app with TOTP codes
+- One-time codes sent by email
+? FIDO2 credentials are bound to the site's domain. Codes can be typed into a fake page.
+
+Q: Which TWO statements about temporary credentials from AWS STS are correct?
+= They include a session token that must be sent with each request
+= They can't be extended, so a new set must be requested on expiry
+- They are stored in IAM and can be listed in the console
+- They always have exactly the same permissions as the root user
+- They remain valid until an administrator deletes the role's keys
+? STS credentials consist of an access key ID, a secret key and a session token, with a fixed expiry.
+
+Q: Users of a Cognito app can sign in, but calls to AWS services with identity pool credentials are denied. What should be checked first?
+= The IAM role that the identity pool assigns to authenticated users
+- The password policy of the user pool that handles the sign-in
+- The app client's callback URLs for the hosted sign-in page
+- The user pool's advanced security settings for blocking risky sign-ins
+? Sign-in works, so this is authorization. Identity pool credentials get their permissions from the mapped role.
+
+# Edge cases and traps
+Q: Which condition correctly denies requests lacking MFA, including calls made with long-term access keys?
+= BoolIfExists aws:MultiFactorAuthPresent false
+- Bool aws:MultiFactorAuthPresent false
+- StringEquals aws:MultiFactorAuthPresent none
+- Null aws:MultiFactorAuthPresent false
+? Long-term key calls omit the key, so plain Bool doesn't match. BoolIfExists does.
+
+Q: A developer has ec2:RunInstances and iam:PassRole on *. What is the risk?
+= They can launch an instance with a powerful role and read its credentials
+- They can delete the VPC
+- They can disable CloudTrail
+- None, PassRole only reads roles
+? Broad PassRole is a classic privilege escalation path.
+
+Q: Which S3 Object Ownership setting disables ACLs?
+= Bucket owner enforced
+- Object writer
+- Bucket owner preferred
+- Requester pays
+? With bucket owner enforced, ACLs are ignored and the bucket owner owns every object.
+
+Q: A role trust policy names arn:aws:iam::111122223333:root as principal. Who can assume it?
+= Any principal in that account that is also allowed sts:AssumeRole by its own policy
+- Only the root user
+- Everyone in the organization
+- Any AWS account
+? The root principal delegates to the account, whose own IAM policies then decide.
+
+Q: For a cross-account AssumeRole, what must allow the action?
+= The target role's trust policy and an sts:AssumeRole allow in the caller's account
+- Only the trust policy
+- Only the caller's identity policy
+- An SCP allow in the target account
+? Both accounts must allow.
+
+Q: What condition combination lets a role be assumed only by a specific GitHub repository?
+= Conditions on the token's sub claim in the OIDC trust policy
+- The user agent header
+- The instance ID
+- The VPC ID
+? The sub claim identifies repository and ref, so the trust policy can be narrowed.

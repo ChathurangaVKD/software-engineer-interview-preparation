@@ -38,6 +38,6 @@ The Claude coach runs through the **Claude Code extension** (`anthropic.claude-c
 
 ## Source
 
-https://github.com/ChathurangaVKD/software-engineer-interview-preparation (MIT)
+https://github.com/ChathurangaVKD/software-engineering-interview-and-exam-prep (MIT)
 
 Icons are VS Code Codicons by Microsoft, licensed CC BY 4.0 (https://github.com/microsoft/vscode-codicons).

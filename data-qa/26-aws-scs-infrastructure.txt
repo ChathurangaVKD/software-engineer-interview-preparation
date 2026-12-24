@@ -1,0 +1,202 @@
+Q: Section lesson: Network edge
+L: Mid
+H: Shield for DDoS, WAF for layer 7 rules, CloudFront for TLS, geo limits, signed access and origin protection.
+A:
+## The idea in plain words
+The edge is the first place traffic touches your system. Filter bad traffic there so it never reaches your servers: DDoS protection, web rules, geographic limits, and making sure the origin can only be reached through the edge.
+
+## How it fits together
+```
+Internet ──> Route 53 ──> CloudFront ──> WAF ──> ALB / API Gateway ──> app
+                           │ OAC to S3                  ^ only CloudFront prefix list + secret header
+                           └ Shield Standard / Advanced
+```
+
+## Tiny example
+A login endpoint is hit with thousands of guesses from many IPs. Add a WAF rate-based rule, or account takeover prevention managed rules, and test them in Count mode first.
+
+## Key points to remember
+- Shield Standard is free and automatic (L3/L4). Advanced adds the response team, cost protection and enhanced detection.
+- WAF attaches to CloudFront, ALB, API Gateway REST, AppSync, Cognito. Not NLB or EC2. Managed rule groups cover OWASP risks; also rate-based, geo match, Bot Control, ATP and CAPTCHA.
+- CloudFront: TLS, geo restriction, signed URLs and cookies, field-level encryption, origin access control for S3.
+- Lock an ALB origin with the CloudFront managed prefix list and a secret header.
+- WAF for CloudFront and its ACM certificates are in us-east-1.
+- Third-party WAF rules and OCSF data can be integrated.
+
+## Traps interviewers like
+- "Put WAF on the NLB." Not supported.
+- "Block it with a security group." Use the right layer, such as WAF for HTTP and a NACL for an IP.
+- "Make the S3 bucket public so CloudFront works." Use OAC.
+- "Turn on the rule in Block straight away." Test in Count first.
+
+## Check yourself
+1. Stop users bypassing CloudFront to S3? OAC and a bucket policy for the distribution.
+2. Brute force from many IPs? Rate-based rule or ATP.
+3. DDoS help and cost protection? Shield Advanced.
+---
+Q: Section lesson: Compute and AI
+L: Mid
+H: Roles instead of keys, IMDSv2, Session Manager, patching and scanning, hardened images, runtime monitoring and Bedrock Guardrails.
+A:
+## The idea in plain words
+Compute is where your code runs, so harden what runs it. Give workloads roles instead of keys, close admin doors, keep software patched and scanned, build from hardened images, and watch behaviour at runtime. For generative AI, add guardrails around what goes into and comes out of the model.
+
+## How it fits together
+```
+BUILD                     RUN                          ACCESS
+Image Builder, scanning   instance profile / task role  Session Manager
+signed images, code sign  IMDSv2 required               no inbound ports
+Inspector, CodeGuru       GuardDuty Runtime Monitoring  logged to S3 / CloudWatch
+```
+
+## Tiny example
+An SSRF bug lets an attacker call the instance metadata endpoint. With IMDSv2 required, the simple request fails because it lacks a session token.
+
+## Key points to remember
+- Role types: instance profile (EC2), execution role (Lambda), task role (ECS), IRSA or Pod Identity (EKS).
+- Session Manager: IAM-controlled, no bastion, no open ports, logging. In a private subnet it needs interface endpoints for `ssm`, `ssmmessages` and `ec2messages`.
+- Patch Manager, Inspector (CVEs on EC2, ECR, Lambda), Image Builder (golden AMIs), ECR scanning, Lambda code signing.
+- A Lambda in a VPC needs NAT for the internet.
+- Bedrock Guardrails: content filters, denied topics, word filters, PII filters, grounding checks.
+- OWASP LLM risks: prompt injection, sensitive data disclosure, insecure output handling, excessive agency.
+
+## Traps interviewers like
+- "Store keys in user data." Use roles.
+- "IMDSv1 behind a firewall is fine." Require IMDSv2.
+- "Open port 22 to the office IP." Prefer Session Manager.
+- "Give the AI agent broad tools." Limit tool permissions and require approval for risky actions.
+
+## Check yourself
+1. Stop SSRF stealing role credentials? Require IMDSv2.
+2. Shell without open ports or bastions? Session Manager.
+3. Block harmful model output and redact PII? Bedrock Guardrails.
+---
+Q: Section lesson: Network
+L: Mid
+H: Security groups and NACLs, endpoints, Network Firewall and DNS Firewall, hybrid links, and analysers for finding unwanted paths.
+A:
+## The idea in plain words
+Design the network so each tier can talk only to what it must, keep AWS service traffic private, filter what leaves, and check regularly for paths you didn't intend.
+
+## How it fits together
+```
+Subnet boundary: NACL (stateless, allow + deny)
+Instance edge:   security group (stateful, allow only)
+Egress:          Network Firewall (domains), DNS Firewall (DNS), endpoints (AWS services)
+Hybrid:          Site-to-Site VPN | Direct Connect (+ VPN or MACsec) | Client VPN | Verified Access
+Checks:          Reachability Analyzer, Network Access Analyzer, Flow Logs
+```
+
+## Tiny example
+Private instances must read S3 with no internet and no cost: add a gateway endpoint for S3. On-premises servers reaching S3 over Direct Connect need an interface endpoint instead.
+
+## Key points to remember
+- Security group: stateful, allow only, can reference another group. NACL: stateless, allow and deny, ordered, needs ephemeral ports 1024-65535 for returns. Block one IP with a NACL.
+- NAT gateways don't filter. Use Network Firewall (stateful domain rules), DNS Firewall (DNS exfiltration), or a proxy.
+- Gateway endpoints: S3 and DynamoDB, free, not reachable from on premises. Interface endpoints: most services, ENIs, security groups, reachable from on premises. Private DNS needs VPC DNS support and hostnames on.
+- Peering is not transitive and overlapping CIDRs can't peer. Use Transit Gateway.
+- Direct Connect isn't encrypted by default. MACsec works on dedicated connections.
+- Reachability Analyzer: can A reach B? Network Access Analyzer: which unintended paths exist?
+
+## Traps interviewers like
+- "Add a deny to the security group." Security groups can't deny.
+- "NAT will restrict outbound domains." It won't.
+- "Direct Connect is private so it's encrypted." Not by default.
+- "Use a gateway endpoint from on premises." Not possible.
+
+## Check yourself
+1. Block one malicious IP at the subnet? NACL deny.
+2. Filter outbound by domain? Network Firewall.
+3. Why do return packets fail with a custom NACL? Ephemeral ports not allowed outbound.
+---
+Q: Security group versus network ACL?
+L: Junior
+H: Security groups are stateful and allow only, attached to ENIs. Network ACLs are stateless, allow and deny, attached to subnets.
+A:
+| | Security group | Network ACL |
+|---|---|---|
+| Level | ENI | Subnet |
+| State | Stateful | Stateless |
+| Rules | Allow only | Allow and deny, ordered |
+| Source | Can reference another SG | CIDR only |
+
+## Edge cases
+- Block one bad IP: **network ACL deny**.
+- NACLs need **ephemeral ports 1024 to 65535** open for return traffic.
+- A security group change does not cut existing tracked connections.
+- Tier traffic by referencing the **load balancer's security group**.
+---
+Q: What does the AWS edge stack give you?
+L: Mid
+H: Shield for DDoS, WAF for layer 7 rules, CloudFront for TLS, geo restriction, signed URLs and origin protection.
+A:
+- **Shield Standard**: automatic, free, L3 and L4. **Shield Advanced**: response team, cost protection, advanced detection.
+- **WAF**: managed rule groups (OWASP), rate-based rules, geo match, Bot Control, account takeover (ATP) and fraud rules, CAPTCHA. Attach to **CloudFront, ALB, API Gateway REST, AppSync, Cognito**. Not NLB or EC2.
+- **CloudFront**: TLS, geo restriction, signed URLs and cookies, field-level encryption, **origin access control** for S3.
+- Protect an ALB origin with the **CloudFront managed prefix list** and a secret header.
+
+## Edge cases
+- CloudFront WAF and certificates live in **us-east-1**.
+- Test a WAF rule in **Count** mode first.
+---
+Q: How do you control network traffic leaving a VPC?
+L: Mid
+H: NAT gateways do not filter. Use Network Firewall for domains, DNS Firewall for DNS, and endpoints for AWS services.
+A:
+- **Network Firewall**: stateful (Suricata rules, domain lists) and stateless filtering, usually in an inspection VPC behind a transit gateway.
+- **Route 53 Resolver DNS Firewall**: blocks bad domains and DNS exfiltration.
+- **VPC endpoints** keep AWS service traffic off the internet.
+- **Gateway Load Balancer** for third-party appliances.
+- **Firewall Manager** applies policies across the organization.
+
+## Edge cases
+- A NAT gateway cannot filter by domain.
+- VPC peering is **not transitive**, and overlapping CIDRs cannot peer. Use Transit Gateway.
+---
+Q: Gateway endpoint or interface endpoint?
+L: Mid
+H: Gateway: free, S3 and DynamoDB only, route table based. Interface: PrivateLink ENIs, most services, reachable from on premises.
+A:
+| | Gateway | Interface |
+|---|---|---|
+| Services | S3, DynamoDB | Most services (and S3) |
+| Cost | Free | Hourly plus data |
+| Mechanism | Route table entry | ENI with private IP |
+| From on premises | No | Yes |
+| Control | Endpoint policy | Endpoint policy plus security group |
+
+## Edge cases
+- Private DNS needs VPC **DNS support and DNS hostnames** on.
+- Restrict a bucket to your path with `aws:SourceVpce`.
+- A Lambda in a VPC needs **NAT** for the internet.
+- Session Manager in a private subnet needs endpoints for `ssm`, `ssmmessages` and `ec2messages`.
+---
+Q: How do you connect on premises securely?
+L: Mid
+H: Site-to-Site VPN is IPsec over the internet; Direct Connect is private but not encrypted by default; add VPN or MACsec.
+A:
+- **Site-to-Site VPN**: IPsec, two tunnels, quick to set up.
+- **Direct Connect**: private and consistent, **not encrypted by default**. Add a VPN over it, or **MACsec** on dedicated connections.
+- **Client VPN**: users to a VPC. **Verified Access**: per-application zero-trust without a VPN.
+- Analyse paths with **Reachability Analyzer** (can A reach B) and **Network Access Analyzer** (what unintended paths exist).
+---
+Q: How do you secure compute: EC2, containers and Lambda?
+L: Senior
+H: Roles not keys, IMDSv2, Session Manager, patching, image hardening and scanning, runtime monitoring.
+A:
+- **Roles**: instance profile (EC2), execution role (Lambda), task role (ECS), IRSA or Pod Identity (EKS).
+- **IMDSv2 required** blunts SSRF credential theft.
+- **Session Manager**: no inbound ports, no bastion, IAM-controlled, logged.
+- **Patch Manager** and **Inspector** for patching and CVEs; **Image Builder** for hardened AMIs.
+- **ECR scanning**, signed images, **Lambda code signing** (AWS Signer).
+- **GuardDuty Runtime Monitoring** for EC2, ECS Fargate and EKS.
+- Pipeline scanning: CodeGuru Security, Amazon Q Developer, Inspector.
+---
+Q: How do you add guardrails to a generative AI application?
+L: Mid
+H: Bedrock Guardrails for content, topic, PII and grounding filters, private access, logging, least-privilege tools.
+A:
+- **Bedrock Guardrails**: content filters, denied topics, word filters, **sensitive information (PII) filters**, contextual grounding checks, on inputs and outputs.
+- Private access with **VPC endpoints**; turn on **model invocation logging**.
+- Know the OWASP LLM risks: **prompt injection**, sensitive data disclosure, insecure output handling, **excessive agency**.
+- Mitigate with least-privilege tool access, input and output filtering and human approval for risky actions.

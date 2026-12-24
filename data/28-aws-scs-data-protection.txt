@@ -1,0 +1,463 @@
+# AWS Security Specialty SCS-C03 domain 5
+
+# Encryption at rest and retention
+Q: Records must be kept for seven years, and nobody, including the root user, may delete them earlier. Which S3 setting meets this?
+= Object Lock in compliance mode
+- Object Lock in governance mode
+- Versioning with MFA delete
+- A bucket policy that denies s3:DeleteObject
+? Compliance mode can't be bypassed or shortened by anyone. Governance mode can be bypassed with a permission, and a bucket policy can be changed.
+
+Q: A company must control key policies and see every use of its encryption key in CloudTrail for S3 data. Which option?
+= SSE-KMS with a customer managed key
+- No encryption
+- SSE-S3
+- Client-side encryption with a key in the app
+? SSE-KMS with a customer managed key gives key policy control and CloudTrail records of key use.
+
+Q: Which approach encrypts a 2 GB file with KMS?
+= Envelope encryption: GenerateDataKey, encrypt locally with the data key, store the encrypted data key
+- Use a 2 GB KMS key
+- Call Encrypt on the whole file
+- Send the file to the Decrypt API
+? KMS Encrypt handles up to 4 KB. Larger data uses data keys.
+
+Q: What happens when you enable automatic rotation on a symmetric customer managed key?
+= New key material is generated, the key ID and ARN stay the same, and old material is kept to decrypt old data
+- The key ID changes and old data becomes unreadable
+- The key becomes an AWS managed key
+- Existing data is re-encrypted immediately
+? Rotation is transparent. Old ciphertext still decrypts because previous key material is retained.
+
+Q: A company requires single-tenant hardware security modules it fully controls. Which service?
+= AWS CloudHSM
+- AWS KMS with AWS managed keys
+- ACM
+- AWS Secrets Manager
+? CloudHSM provides dedicated HSMs under your control. AWS cannot see or recover your keys.
+
+Q: A company must make S3 objects immutable for 7 years, even root cannot delete them early. What do you configure?
+= S3 Object Lock in compliance mode
+- Object Lock in governance mode
+- MFA Delete only
+- Versioning only
+? Compliance mode cannot be bypassed by any user. Governance mode can be overridden by users with the bypass permission.
+
+Q: Which statement about S3 Object Lock is correct?
+= It requires versioning and applies to object versions
+- It only applies to Glacier
+- It works on unversioned buckets
+- It is configured per account, not per bucket or object
+? Object Lock works on versioned buckets and protects individual object versions.
+
+Q: Which is true about EBS encryption?
+= You can enable encryption by default for new volumes in a Region
+- EBS encryption needs an agent
+- Existing volumes can be encrypted in place with one click
+- Encrypted volumes cannot have snapshots
+? Account-level default encryption applies per Region. To encrypt an existing volume, snapshot, copy encrypted, and create a new volume.
+
+Q: An unencrypted RDS instance must become encrypted. What is the approach?
+= Create a snapshot, copy it with encryption enabled, and restore from the copy
+- Enable encryption in the instance settings while running
+- Turn on Multi-AZ
+- Attach a KMS key to the security group
+? Encryption can only be set at creation, so you restore from an encrypted snapshot copy.
+
+Q: A company needs backups protected against deletion by compromised administrators, even in the management account. Which feature?
+= AWS Backup Vault Lock, with copies in a separate account
+- Versioning on the backup vault only
+- A lifecycle rule to delete old backups
+- Daily snapshots in the same account with no lock
+? Vault Lock enforces immutability, and cross-account copies add isolation.
+
+Q: A company wants to use the normal KMS API and service integrations, but with key material generated and stored in a CloudHSM cluster it owns. What should it create?
+= A custom key store backed by CloudHSM
+- AWS managed key aws/s3
+- S3 Bucket Keys
+- SSE-S3
+? A custom key store keeps key material in a CloudHSM cluster you own while using KMS APIs.
+
+Q: What does an EFS lifecycle policy do?
+= Moves files not accessed for a set time to a lower-cost storage class
+- Deletes the file system
+- Encrypts files in transit
+- Replicates to another account
+? EFS lifecycle management tiers infrequently accessed files.
+
+Q: Which service automates creating, retaining and deleting EBS snapshots on a schedule?
+= Amazon Data Lifecycle Manager
+- AWS Artifact
+- AWS Shield
+- Amazon Macie
+? DLM policies manage snapshot lifecycles by tag.
+
+Q: A regulator requires a single-tenant HSM that only the company's staff can administer, accessed through PKCS#11. Which service fits?
+= AWS CloudHSM
+- AWS KMS with customer managed keys
+- AWS KMS with imported key material
+- AWS Secrets Manager with rotation
+? CloudHSM gives a dedicated cluster under your control. AWS KMS HSMs are multi-tenant and don't offer PKCS#11.
+
+Q: An unencrypted EBS volume must become encrypted with a customer managed key. What is the correct approach?
+= Snapshot it, copy the snapshot with encryption, and create a new volume from the copy
+- Change the volume's encryption attribute while it is detached from the instance, then reattach it
+- Turn on EBS encryption by default, which encrypts all existing volumes
+- Attach the KMS key to the instance profile and restart the instance
+? Existing volumes can't be encrypted in place. Encryption by default affects only new volumes.
+
+Q: A company must run only Lambda code that was approved and not modified. Which feature enforces this?
+= AWS Signer with a Lambda code signing configuration
+- Lambda function URLs with IAM authentication
+- Lambda environment variables encrypted with KMS
+- Amazon Inspector code scanning for Lambda
+? With an enforce policy, Lambda rejects code without a valid signature from an approved profile.
+
+Q: Log objects must move to an archive class after 90 days and be deleted after 7 years automatically. What should be configured?
+= An S3 Lifecycle rule with a transition and an expiration
+- An S3 Replication rule to a bucket in an archive class
+- S3 Object Lock with a retention period of 7 years
+- S3 Inventory with a daily report of old objects
+? Lifecycle rules handle both. Object Lock prevents deletion but never deletes.
+
+Q: A company needs backups for EBS, RDS, DynamoDB and EFS with one policy across its organization, copied to another Region. Which service should it use?
+= AWS Backup with organization backup policies
+- Amazon Data Lifecycle Manager with cross-Region copy
+- AWS DataSync with a scheduled task for each service
+- S3 Cross-Region Replication with a rule for each service
+? AWS Backup covers all these services. Data Lifecycle Manager handles EBS snapshots and AMIs only.
+
+Q: A company must encrypt data so that AWS never has access to the plaintext or the keys. Which approach meets this?
+= Client-side encryption with keys held outside AWS
+- SSE-KMS with a customer managed key and strict key policy
+- SSE-S3 with bucket default encryption
+- DSSE-KMS with an AWS managed key
+? With server-side encryption, AWS services handle plaintext while encrypting.
+
+Q: An application makes millions of requests to SSE-KMS objects and is hitting KMS request limits and high costs. What is the simplest improvement?
+= Turn on S3 Bucket Keys
+- Switch the bucket to SSE-C
+- Create one KMS key per object
+- Turn off CloudTrail for KMS
+? A bucket key greatly reduces calls from S3 to KMS. One effect: CloudTrail then shows the bucket ARN as encryption context.
+
+Q: How can a company check that an object uploaded to S3 was not corrupted on the way?
+= Send a checksum with the upload so that S3 verifies it
+- Compare the object's size with the bucket's total size
+- Turn on S3 Transfer Acceleration for the upload
+- Turn on server access logging for the bucket
+? S3 supports several checksum algorithms and rejects data that doesn't match.
+
+Q: A bucket's objects are encrypted with a customer managed key and must be replicated to another Region. Replication fails for these objects. What is needed?
+= Replication of KMS objects enabled, with decrypt and encrypt permissions for the replication role
+- Object Lock in governance mode on the source and destination buckets
+- The same single-Region KMS key selected as the default encryption key of the destination bucket
+- Public read access on the source bucket during the replication
+? The role must decrypt with the source key and encrypt with a key in the destination Region.
+
+Q: A company wants to be able to recover S3 objects after ransomware overwrites or deletes them. Which TWO features help directly?
+= S3 Versioning
+= S3 Object Lock
+- S3 Transfer Acceleration
+- S3 Requester Pays
+- S3 Select
+? Versioning keeps earlier versions, and Object Lock stops those versions being deleted.
+
+# Secrets, keys and certificates
+Q: A role in account B must decrypt with a customer managed KMS key in account A. Which TWO are required?
+= The key policy in account A allows the role or account B
+= An IAM policy in account B allows kms:Decrypt on the key
+- A replica of the key is created in account B
+- The accounts are in the same organization
+- An S3 bucket policy in account A allows the role
+? Cross-account KMS access needs permission on both sides. Multi-Region replicas stay in the same account.
+
+Q: An RDS password must rotate every 30 days with the least custom work. Which option fits best?
+= Secrets Manager with rotation enabled
+- Parameter Store SecureString with a rotation policy
+- KMS automatic key rotation set to 30 days
+- A CloudFormation dynamic reference to the password
+? Secrets Manager has built-in rotation for RDS. Parameter Store doesn't rotate values, and KMS rotates keys, not passwords.
+
+Q: A company must be able to destroy key material in KMS immediately on request, without a waiting period. Which key fits?
+= A customer managed key with imported key material
+- A customer managed key with AWS generated material
+- An AWS managed key created by the storage service
+- A multi-Region key with AWS generated material
+? Imported key material can be deleted at once. Deleting a KMS key itself always has a waiting period of at least 7 days.
+
+Q: An application in account A must decrypt data using a customer managed key in account B. What is required?
+= The key policy in account B allows account A, and an IAM policy in account A allows the use
+- Only an SCP in account B
+- Only an IAM policy in account A
+- The AWS managed key shared by RAM
+? Cross-account KMS use requires both the key policy and an identity policy.
+
+Q: Which statement is true about imported key material in KMS?
+= It does not rotate automatically, and you must keep a durable copy of the material
+- AWS keeps the only copy
+- It cannot be deleted
+- It rotates every year automatically
+? You manage the lifecycle of imported material, including manual rotation.
+
+Q: A regulator requires encryption keys to be generated and held outside AWS while still using KMS APIs. Which feature?
+= KMS external key store
+- Automatic rotation
+- AWS managed keys
+- SSE-S3
+? An external key store uses keys in an external key manager that you control, accessed through the KMS API.
+
+Q: A database password must rotate automatically every 30 days with no application code changes to the rotation logic. What fits?
+= AWS Secrets Manager with managed rotation
+- Parameter Store standard parameters
+- An encrypted S3 object
+- Environment variables
+? Secrets Manager rotates secrets through Lambda, with managed rotation for supported databases. Parameter Store has no built-in rotation.
+
+Q: A certificate for a CloudFront distribution is requested in ACM. In which Region must it be?
+= us-east-1
+- The Region of the S3 origin
+- Any Region
+- eu-west-1 only
+? CloudFront uses ACM certificates from US East (N. Virginia).
+
+Q: A team logs requests that sometimes contain email addresses and card numbers. How can they mask these in CloudWatch Logs automatically?
+= A CloudWatch Logs data protection policy
+- Object Lock
+- A network ACL
+- A security group rule
+? Data protection policies detect and mask sensitive data using managed data identifiers.
+
+Q: Which is true about multi-Region KMS keys?
+= They share key ID and key material across Regions but are managed independently, each with its own key policy
+- They automatically replicate key policies
+- They are the same key resource in every Region
+- They cannot be used for encryption
+? Replica keys have the same key ID and material, but each has its own policy, grants, and alias.
+
+Q: How do you rotate a KMS key that uses imported key material?
+= Create a new key with new imported material and update the alias to it
+- Wait for AWS to rotate it
+- Enable automatic rotation
+- Delete the key policy
+? Imported material is rotated manually, not automatically.
+
+Q: Which feature can mask sensitive data in messages published to an SNS topic?
+= SNS message data protection policies
+- SNS tags
+- SNS delivery retries
+- SNS FIFO topics
+? Data protection policies can audit, deny or de-identify sensitive data in messages.
+
+Q: An application caches its database password at startup. After Secrets Manager rotates it, connections fail. What is the best fix?
+= Fetch the secret again when authentication fails, using a caching client
+- Turn off rotation and change the password by hand during a yearly maintenance window
+- Store the password in a Lambda environment variable instead
+- Increase the rotation interval to its longest allowed value
+? Applications must handle rotation by refreshing the secret. The alternating-users strategy also reduces downtime.
+
+Q: A company must import its own key material into KMS and use the same key ID in two Regions. What should it create?
+= A multi-Region key with imported material, importing it into each replica
+- Two single-Region keys, which get the same ID from identical material
+- An AWS managed key, which KMS copies between Regions automatically on first use
+- An asymmetric key pair with one half stored in each Region
+? Multi-Region keys share a key ID. For imported material, you must import the same material into each related key.
+
+Q: Application logs in CloudWatch Logs sometimes contain email addresses. Support staff must read the logs but not those values. What is the simplest solution?
+= A CloudWatch Logs data protection policy that masks them
+- A separate KMS key for each log group's encryption
+- A Macie job that deletes log events containing them
+- A subscription filter that emails the affected entries
+? Data protection policies mask matches unless the user has logs:Unmask.
+
+Q: A key policy contains only one statement: it allows a single administrator role to use the key, with no statement for the account root. That role was deleted. What is the result?
+= The key is unmanageable, and the company must contact AWS Support
+- Any account administrator can still edit the key policy using IAM
+- KMS restores the default key policy after a period of 7 days
+- The root user can always edit a key policy, whatever it contains
+? Without the account principal in the key policy, IAM policies have no effect on the key. KMS warns about this lockout risk.
+
+Q: A secret in Secrets Manager must be read by a role in another account. It is encrypted with aws/secretsmanager. Access fails even with a correct resource policy. Why?
+= The AWS managed key can't be used from another account
+- Secrets can be read only in the account that owns them
+- The secret must be replicated to the other account first
+- The resource policy must also name the other account's root
+? Use a customer managed key and allow the other account in its key policy.
+
+Q: Which TWO statements about imported KMS key material are correct?
+= The company must keep its own copy, because AWS can't recover it if it is deleted or expires
+= It can be given an expiration date, after which the key can't be used until it is imported again
+- KMS rotates it automatically every year, exactly like the key material that AWS generates itself
+- It can be exported from KMS later by the administrator who imported it
+- It can be used only with asymmetric keys for signing and verification
+? With imported material, durability is your responsibility. KMS never exports key material in plaintext for these keys.
+
+Q: A certificate from ACM was not renewed automatically and expired. It was requested from ACM and validated by DNS. What is the most likely cause?
+= The validation CNAME record was removed from DNS
+- The certificate was used by more than one service
+- The certificate used an RSA key instead of ECDSA
+- The account had reached its KMS request limit
+? ACM renews DNS-validated certificates only while they are in use and the CNAME record exists.
+
+Q: Internal microservices need private TLS certificates that are short-lived and issued automatically from the company's own CA hierarchy. What should be used?
+= AWS Private Certificate Authority
+- Public certificates from ACM
+- Self-signed certificates in S3
+- AWS Signer signing profiles
+? AWS Private CA issues private certificates and supports short-lived ones. Signer is for code, not TLS.
+
+# Encryption in transit
+Q: All access to an S3 bucket must use TLS. What enforces this?
+= A bucket policy that denies requests when aws:SecureTransport is false
+- A bucket policy that denies requests when aws:SourceVpce is missing
+- Bucket default encryption with a customer managed KMS key
+- S3 Block Public Access with all four settings enabled
+? aws:SecureTransport is false for plain HTTP. Default encryption concerns data at rest.
+
+Q: How can you ensure all requests to an S3 bucket use HTTPS?
+= A bucket policy that denies requests where aws:SecureTransport is false
+- Use an ACL
+- Enable versioning
+- Enable Transfer Acceleration
+? A deny with the aws:SecureTransport condition blocks plain HTTP.
+
+Q: A security team wants to ensure ALB listeners only accept modern TLS versions. What do they change?
+= The listener's security policy
+- The route table
+- The target group health check
+- The WAF web ACL
+? ELB security policies define allowed protocols and ciphers.
+
+Q: An application must send traffic to an AWS service privately, with security groups, from inside the VPC. What provides this?
+= An interface VPC endpoint (AWS PrivateLink)
+- A gateway endpoint for any service
+- An internet gateway
+- A public NAT instance
+? Interface endpoints create ENIs in your subnets that you can protect with security groups.
+
+Q: How can traffic between SageMaker training containers be encrypted?
+= Enable inter-container traffic encryption on the training job
+- Enable CloudTrail
+- Use Macie
+- Use a security group on the S3 bucket
+? SageMaker has a setting that encrypts traffic between containers in distributed training.
+
+Q: How is data in transit encrypted between nodes of an Amazon EMR cluster?
+= Use an EMR security configuration with in-transit encryption and TLS certificates
+- Enable GuardDuty
+- Use a NACL
+- Turn on S3 versioning
+? EMR security configurations enable TLS for node communication.
+
+Q: Which feature automatically encrypts traffic between supported EC2 instance types in a VPC?
+= Nitro System encryption in transit
+- S3 Transfer Acceleration
+- CloudFront signed URLs
+- Direct Connect
+? Supported Nitro instances encrypt traffic between them without extra setup.
+
+Q: An ALB must refuse clients that use TLS 1.1 or older. What should be changed?
+= The security policy of the HTTPS listener
+- The ALB's security group inbound rules
+- The certificate's key algorithm in ACM
+- The target group's protocol version
+? The listener's security policy sets protocols and ciphers.
+
+Q: An S3 bucket must be reachable only through one VPC endpoint. Which bucket policy statement achieves this?
+= Deny all access when aws:SourceVpce is not the endpoint ID
+- Allow all access when aws:SourceIp is in the VPC's CIDR range
+- Deny all access when aws:SecureTransport is false
+- Allow all access when aws:PrincipalOrgID is the organization
+? The deny covers all other paths. Private IPs don't appear in aws:SourceIp. Take care: this also blocks the console and administrators.
+
+Q: A software provider wants to offer its service privately to customers' VPCs with overlapping IP ranges, without exposing its whole network. What should it use?
+= An endpoint service powered by AWS PrivateLink
+- VPC peering with each customer's VPC
+- A transit gateway shared through AWS RAM
+- A Site-to-Site VPN to each customer's VPC
+? PrivateLink exposes a single service and isn't affected by overlapping ranges. Peering and transit gateway routing are.
+
+Q: An RDS for PostgreSQL database must reject unencrypted client connections. What should be changed?
+= Set rds.force_ssl to 1 in the DB parameter group
+- Turn on storage encryption for the DB instance
+- Attach an ACM certificate to the DB subnet group
+- Allow only port 443 in the DB security group
+? The parameter forces TLS. Storage encryption protects data at rest only.
+
+Q: Traffic between nodes of an Amazon EMR cluster must be encrypted. Where is this configured?
+= In an EMR security configuration
+- In the cluster's security groups
+- In the S3 bucket policy for EMRFS
+- In the EC2 key pair settings
+? EMR security configurations contain in-transit and at-rest encryption settings.
+
+Q: Remote employees need access to many private resources in a VPC from their laptops, using the company's SAML identity provider. What should be used?
+= AWS Client VPN with federated authentication
+- AWS Site-to-Site VPN with a customer gateway
+- A gateway endpoint for each private resource
+- An internet-facing NLB for each private resource
+? Client VPN is for individual devices. Site-to-Site VPN connects networks.
+
+# Edge cases and traps
+Q: Since 2023 what encryption applies to every new S3 object by default?
+= SSE-S3
+- SSE-KMS
+- SSE-C
+- None
+? S3 applies SSE-S3 base-level encryption to new objects.
+
+Q: What is required to replicate SSE-KMS objects to another Region?
+= Enable replication of KMS-encrypted objects and permit decrypt on the source key and encrypt on the destination key
+- Nothing, replication ignores encryption
+- Only a bucket policy
+- Use SSE-S3 at the destination only
+? The replication role needs the right key permissions on both sides.
+
+Q: A key policy was changed so nobody can administer the key. What can be done?
+= Contact AWS Support to regain access
+- Use the root user to edit the policy anyway
+- Delete and recreate with the same ID
+- Rotate the key
+? If the key policy blocks everyone, AWS Support can restore access.
+
+Q: How can you check a KMS key is unused before scheduling deletion?
+= Disable it and alarm on CloudTrail events showing attempted use
+- Delete it immediately
+- Rotate it
+- Remove its alias
+? Disabling is reversible and reveals dependencies.
+
+Q: A rotation Lambda in a VPC cannot reach Secrets Manager. What is needed?
+= A VPC interface endpoint for Secrets Manager or NAT access
+- A gateway endpoint for Secrets Manager
+- A public IP on the secret
+- Disable the VPC
+? VPC-attached Lambdas need a network path to the service.
+
+Q: What happens to a locked Glacier Vault Lock policy?
+= It becomes immutable after confirmation, with a 24-hour window to test or abort
+- It can be edited anytime
+- It expires after 30 days
+- It only applies to new archives
+? Once completed, the lock policy cannot be changed or deleted.
+
+Q: Can encryption at rest be turned off on a DynamoDB table?
+= No, it is always on
+- Yes, in table settings
+- Yes, with a support ticket
+- Only for global tables
+? DynamoDB always encrypts at rest; you choose the key type.
+
+Q: The source RDS instance is encrypted. What is true of its read replica?
+= It must be encrypted
+- It can be unencrypted
+- It is unencrypted by default
+- It cannot exist in another Region
+? Replicas of encrypted instances are encrypted.
+
+Q: EBS encryption by default is turned on. What happens to existing unencrypted volumes?
+= They stay unencrypted
+- They are encrypted automatically
+- They are deleted
+- They are encrypted at next reboot
+? The setting applies to new volumes and snapshot copies only.

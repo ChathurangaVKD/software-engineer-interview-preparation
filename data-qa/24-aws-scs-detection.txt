@@ -1,0 +1,230 @@
+Q: Section lesson: Monitoring and alerting
+L: Mid
+H: Detect with GuardDuty, Config, Inspector and Macie, gather in Security Hub, and alert through EventBridge or CloudWatch alarms.
+A:
+## The idea in plain words
+Monitoring means deciding what "bad" looks like and being told when it happens. AWS has detectors for different kinds of bad: GuardDuty for attacker behaviour, Config for misconfiguration, Inspector for vulnerable software, Macie for sensitive data in S3. Security Hub collects what they find, and EventBridge or CloudWatch alarms turn a finding into a notification or an automatic fix.
+
+## How it fits together
+```
+DETECT                       GATHER              ACT
+GuardDuty  (threats)    ──┐
+Config     (drift)      ──┤
+Inspector  (CVEs)       ──┼─> Security Hub ──> EventBridge ──> SNS / Lambda / SSM Automation
+Macie      (S3 data)    ──┘   (one view,        CloudWatch alarm ──> SNS
+Health checks, Synthetics ──────────────────────> alarm
+```
+The arrows show typical pairings, not every supported route.
+
+## Tiny example
+"Alert me within minutes when the root user signs in." Send CloudTrail to CloudWatch Logs, add a metric filter for root console sign-in, alarm to SNS. Or skip the logs and use an EventBridge rule on the sign-in event.
+
+## Key points to remember
+- GuardDuty reads CloudTrail, VPC flow and DNS data by itself. It detects; it never blocks.
+- Config records configuration history, evaluates rules (managed or custom) and can auto-remediate with SSM Automation.
+- Security Hub gathers findings from many services and partners, supports cross-Region aggregation, automation rules and custom actions. Its posture checks need Config recording on.
+- Across an organization, use a delegated administrator for each service.
+- Reduce noise with trusted IP lists, threat lists and suppression rules.
+- Metric filters plus alarms give thresholds over time; EventBridge gives per-event reactions.
+
+## Traps interviewers like
+- "GuardDuty will block the attacker." It only reports; blocking needs automation.
+- "I must enable flow logs and DNS logs for GuardDuty." Not needed.
+- "Security Hub shows results on its own." Posture controls need Config recording.
+- "Macie scans my databases." Macie covers S3 only.
+
+## Check yourself
+1. Which service finds known CVEs on EC2, ECR images and Lambda? Inspector.
+2. How do you auto-fix a public bucket with least overhead? Config rule with an SSM Automation remediation.
+3. How do you run GuardDuty across 100 accounts? Delegated administrator with auto-enable.
+---
+Q: Section lesson: Logging
+L: Mid
+H: Generate, collect, protect, analyse: CloudTrail data events, flow and resolver logs, S3 or Security Lake storage, log file validation, then Athena, Logs Insights or OpenSearch.
+A:
+## The idea in plain words
+Logging answers "what happened?" after the fact, and no single log sees everything. CloudTrail records AWS API activity: who did what. Management events cover actions such as bucket-level changes, while object-level calls such as GetObject and DeleteObject are data events, which are off by default. Network and application activity needs other sources: VPC Flow Logs for connections, Route 53 Resolver query logs for DNS lookups, and API Gateway access logs for requests to a stage.
+
+Once you have logs, you need to store, trust, query and share them. S3 suits cheap long-term storage, and Athena can run SQL on it directly. CloudWatch Logs Insights queries log groups, OpenSearch gives full-text search and dashboards, and Security Lake collects logs from many accounts and third parties into one open schema.
+
+## How it fits together
+Think in four steps: generate, collect, protect, analyse.
+```
+GENERATE                     COLLECT / STORE              ANALYSE
+CloudTrail (API calls)  ──┐
+VPC / TGW Flow Logs     ──┼─> S3 ───────────────────────> Athena (occasional SQL)
+Resolver query logs     ──┤   CloudWatch Logs ──────────> Logs Insights
+API Gateway access logs ──┘   OpenSearch Service ───────> search, correlation, dashboards
+AWS + third-party logs  ────> Security Lake (OCSF) ─────> subscribers, e.g. SIEM
+
+PROTECT: CloudTrail log file validation (signed digests)
+```
+The arrows show typical pairings, not every supported route.
+
+## Tiny example
+"Who deleted reports/q3.csv, and was the CloudTrail log altered?" S3 data events record the principal, and they must be enabled before the deletion. Log file validation shows whether delivered log files were changed or deleted.
+
+## Key points to remember
+- S3 object-level calls (read, delete) need CloudTrail S3 data events. A default multi-Region trail doesn't record them.
+- Log file validation creates signed digest files with hashes of log files, so changes, deletions and gaps can be detected.
+- Network logs: VPC Flow Logs record connection metadata (IPs, ports, bytes), Traffic Mirroring captures packets, Resolver query logs show queried domain names and the querying instance, and transit gateway flow logs record traffic crossing the gateway.
+- Security Lake normalises AWS, third-party and custom logs to OCSF in Parquet, stores them in S3 in your account, supports organization-wide collection and gives subscribers (such as a SIEM) controlled access without access to source accounts.
+- Query choice: Athena for occasional SQL on S3, Logs Insights for data already in CloudWatch Logs, OpenSearch for near real-time full-text search and dashboards. For five-year flow log retention with rare queries, use S3 in Parquet with lifecycle rules and Athena.
+- Organization trails are managed from the management or delegated administrator account. Member accounts can't modify or turn them off.
+- CloudWatch cross-account observability links source accounts to a monitoring account, sharing logs, metrics and traces without copying the data.
+- API Gateway logging needs an account-level CloudWatch Logs role ARN. If it's missing, check this when a configured stage writes nothing.
+
+## Traps interviewers like
+- "A multi-Region trail logs everything." Multi-Region controls where events are captured, not whether data events are included.
+- "Encrypting logs proves they weren't edited." Encryption protects confidentiality. Log file validation checks integrity, and it detects tampering rather than preventing it.
+- "Flow logs or GuardDuty will cover it." Flow logs have no domain names or packet contents. GuardDuty alerts on suspicious activity but isn't a full access record.
+- "Create a metric filter to count last night's failures." Metric filters apply only to data arriving after they're created. Use Logs Insights.
+- "Public hosted zone query logs show what my instances look up." They cover queries for domains you host. Use Resolver query logs for lookups from inside a VPC.
+- Note on CloudTrail Lake: it is another SQL option for events, but the understanding is that AWS closed it to new customers in 2026. Check the current AWS documentation before recommending it.
+
+## Check yourself
+1. You must record every GetObject on one bucket. What do you enable? CloudTrail S3 data events for that bucket.
+2. An instance may be contacting command-and-control domains through the VPC's default resolver. Which log do you check? Route 53 Resolver query logs, which show the domain and the querying instance.
+3. A SIEM needs normalised logs from many accounts, with no access to those accounts. What's your design? Collect in Security Lake and add the SIEM as a subscriber.
+---
+Q: Section lesson: Troubleshooting logs
+L: Mid
+H: Missing logs are nearly always permissions, then network path, then agent or service configuration, then destination policies including KMS.
+A:
+## The idea in plain words
+When logs are missing, something along the path from source to destination is blocked. Walk the path in order: does the source have permission to write, can it reach the destination, is it configured to send, and is the destination willing to accept (bucket policy, key policy, destination policy)?
+
+## How it fits together
+```
+SOURCE ──> permission? ──> network path? ──> config on? ──> DESTINATION policy / KMS key policy?
+```
+Check in that order. Most problems are found in the first or last box.
+
+## Tiny example
+An EC2 instance runs the CloudWatch agent but nothing arrives. The agent is running and the config is right, so check the instance profile for CloudWatch Logs permissions and the route to the CloudWatch endpoint (internet, NAT or VPC endpoint).
+
+## Key points to remember
+- EC2 agent: instance profile permissions, agent running, agent config, route or endpoint.
+- Lambda: the execution role needs `logs:CreateLogStream` and `logs:PutLogEvents`.
+- API Gateway: the account-level CloudWatch Logs role ARN must be set.
+- CloudTrail to S3: bucket policy first, then the KMS key policy if SSE-KMS is used.
+- Cross-account CloudWatch Logs subscription: destination access policy in the receiving account.
+- No S3 object calls in CloudTrail: data events are off by default.
+- No Config results: the recorder is stopped or has no role. Security Hub controls with no data often mean Config is not recording.
+- Flow logs: ACCEPT inbound but REJECT on the response points to a network ACL. Flow logs skip metadata service, Amazon DNS and DHCP traffic.
+
+## Traps interviewers like
+- "Add more permissions to the user." The agent uses the instance profile, not a person's permissions.
+- "Enable GuardDuty to see the missing logs." GuardDuty doesn't replace or repair your logs.
+- "The key is fine because the bucket policy is fine." With SSE-KMS both must allow CloudTrail.
+- "GuardDuty DNS findings are missing, so DNS logging is off." They only cover the default VPC resolver.
+
+## Check yourself
+1. Lambda runs but writes no logs. What first? The execution role's log permissions.
+2. CloudTrail stopped delivering to an encrypted bucket. Which two things? Bucket policy and KMS key policy.
+3. API Gateway stage logging does nothing. Why? The account-level CloudWatch role ARN isn't set.
+---
+Q: Which AWS service answers which detection question?
+L: Junior
+H: CloudTrail = who called the API, GuardDuty = threats, Config = configuration, Inspector = vulnerabilities, Macie = S3 data, Security Hub = aggregation, Detective = investigation.
+A:
+## Short answer
+Match the question to the service: **CloudTrail** records API calls, **GuardDuty** detects threats, **Config** tracks configuration and compliance, **Inspector** finds vulnerabilities, **Macie** finds sensitive data in S3, **Security Hub** aggregates findings and scores standards, **Detective** investigates root cause, **Security Lake** stores normalised logs.
+
+## Edge cases
+- Macie is **S3 only**.
+- GuardDuty **detects**; it never blocks. Automate with EventBridge.
+- Security Hub posture controls need **Config recording** on.
+---
+Q: What do you need to know about CloudTrail for the exam?
+L: Mid
+H: Event history is 90 days of management events; data events are off by default; organization trails cover all accounts; log file validation proves integrity.
+A:
+## Key facts
+- **Event history**: 90 days, management events only, no setup.
+- **Trail**: delivers to S3 (and CloudWatch Logs) for long retention.
+- **Management events** (control plane) are on by default. **Data events** (S3 objects, Lambda invokes, DynamoDB items) are off and cost extra. **Insights** flag unusual call rates.
+- **Organization trail**: every account, members cannot change it.
+- **Log file validation**: signed digest files prove logs were not altered or deleted.
+- **CloudTrail Lake**: SQL over event data stores.
+
+## Edge cases
+- `DeleteBucket` is a management event; `DeleteObject` is a data event.
+- Delivery failures: check the **bucket policy**, then the **KMS key policy**.
+- GuardDuty does not need your trail's data events; it uses its own stream.
+---
+Q: How does GuardDuty work and what are its limits?
+L: Mid
+H: It reads CloudTrail, VPC flow and DNS data itself, offers optional protection plans, only detects, and is regional with a delegated administrator for organizations.
+A:
+## How it works
+GuardDuty analyses CloudTrail management events, VPC flow logs and DNS logs through its own independent streams. You do not have to turn those logs on.
+
+## Protection plans (optional)
+S3 data events, EKS audit logs, Runtime Monitoring (EC2, ECS Fargate, EKS), Malware Protection (EBS, S3), RDS login activity, Lambda network activity.
+
+## Operating it
+- Findings go to **EventBridge**; automate the response.
+- Reduce noise: **trusted IP list**, **threat list**, **suppression rules**.
+- Enable in every Region through a **delegated administrator**.
+
+## Edge cases
+- DNS findings only cover the **default VPC resolver**.
+- It never blocks traffic itself.
+---
+Q: How do Security Hub, Config and Security Lake fit together?
+L: Mid
+H: Config records configuration and evaluates rules; Security Hub aggregates and scores findings; Security Lake stores normalised OCSF logs in your own S3 buckets.
+A:
+## Config
+Records resource configuration, evaluates **managed or custom rules** (Lambda or Guard), bundles rules in **conformance packs**, aggregates across accounts, and can **auto-remediate** with SSM Automation.
+
+## Security Hub
+Collects findings from GuardDuty, Inspector, Macie, Firewall Manager, Access Analyzer and partners. Supports cross-Region aggregation, **automation rules** and **custom actions** to EventBridge. Standards: AWS Foundational Security Best Practices, CIS, PCI DSS, NIST.
+
+## Security Lake
+Normalises logs to **OCSF** in Parquet, in S3 in your account, with subscribers for query or data access and custom or third-party sources.
+
+## Edge cases
+- Controls showing no data usually means **Config recording is off**.
+---
+Q: Which log source answers which question?
+L: Mid
+H: CloudTrail = API calls, Flow Logs = connection metadata, Resolver logs = DNS names, WAF and ALB logs = HTTP requests, Traffic Mirroring = packets.
+A:
+## Mapping
+- **CloudTrail**: who did what via API.
+- **VPC Flow Logs**: source, destination, port, bytes, accept or reject. No payloads, no domain names.
+- **Route 53 Resolver query logs**: domains looked up.
+- **ALB, CloudFront, WAF logs**: HTTP requests and rule matches.
+- **S3 server access logs**: best-effort object requests. Use CloudTrail data events when you need completeness.
+- **Traffic Mirroring**: packet contents.
+
+## Edge cases
+- Flow logs do **not** include metadata service, Amazon DNS or DHCP traffic.
+- ACCEPT inbound but REJECT on the response points to a **network ACL**, since security groups are stateful.
+---
+Q: How do you build an alert for a specific API call such as root sign-in?
+L: Junior
+H: Send CloudTrail to CloudWatch Logs, create a metric filter, alarm to SNS; or use an EventBridge rule on the event.
+A:
+## Two patterns
+1. **CloudTrail → CloudWatch Logs → metric filter → alarm → SNS.**
+2. **EventBridge rule** matching the event or a GuardDuty or Security Hub finding, targeting SNS, Lambda or Step Functions.
+
+Use EventBridge for automation and per-event action. Use metric filters when you want thresholds and counts over time.
+---
+Q: Logs are missing. How do you troubleshoot?
+L: Mid
+H: Check permissions first, then the network path, then agent config, then destination policies including KMS.
+A:
+## Checklist
+| Symptom | Check |
+|---|---|
+| EC2 sends nothing | Instance profile permissions, agent running, agent config, route or endpoint to CloudWatch |
+| Lambda has no logs | Execution role needs `logs:CreateLogStream` and `logs:PutLogEvents` |
+| API Gateway no logs | Account-level CloudWatch role ARN not set |
+| CloudTrail not delivering | Bucket policy, then KMS key policy |
+| Cross-account subscription fails | Destination access policy |
+| No S3 object calls in CloudTrail | Data events not enabled |
+| No Config results | Recorder stopped or role missing |

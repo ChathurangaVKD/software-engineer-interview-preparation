@@ -1,0 +1,170 @@
+Q: Section lesson: Authentication
+L: Mid
+H: Pick the identity system by who is signing in, give workloads roles and short-lived credentials, and troubleshoot with CloudTrail.
+A:
+## The idea in plain words
+Authentication answers "who are you?". Different callers need different answers: staff, your app's customers, software on AWS, software outside AWS, and pipelines. The safest pattern is always short-lived credentials from a role, never long-term keys.
+
+## How it fits together
+```
+Staff          ──> IdP ──> IAM Identity Center ──> permission set ──> role in the account
+Customers      ──> Cognito user pool (JWT) ──> Cognito identity pool ──> temporary AWS credentials
+AWS compute    ──> instance profile / execution role / task role
+Outside AWS    ──> IAM Roles Anywhere (X.509 certificate)
+CI/CD          ──> OIDC provider ──> AssumeRoleWithWebIdentity
+On-prem AD     ──> Directory Service (AD Connector, Managed Microsoft AD)
+```
+
+## Tiny example
+A GitHub Actions pipeline deploys to AWS. Create an IAM OIDC provider and a role whose trust policy matches the repository in the token's `sub` claim. No access key is stored anywhere.
+
+## Key points to remember
+- Identity Center: workforce SSO to many accounts. Permission sets become roles. Sync users with SCIM. MFA is enforced there.
+- Cognito user pools authenticate and issue tokens. Identity pools exchange tokens for AWS credentials.
+- STS: `AssumeRole` 15 minutes to 12 hours (default 1 hour). Role chaining is capped at 1 hour. `GetSessionToken` up to 36 hours.
+- Presigned URLs carry the signer's permissions and stop when the signer's credentials expire.
+- Directory Service: AD Connector proxies to on-premises AD; AWS Managed Microsoft AD hosts a directory in AWS and can trust on-premises.
+- Troubleshooting: CloudTrail `ConsoleLogin` and `AssumeRole*` events, Cognito app client settings, Identity Center permission set assignments.
+- Root user: MFA, no access keys.
+
+## Traps interviewers like
+- "Create IAM users for every employee." Use Identity Center.
+- "Store a deploy key in repository secrets." Use OIDC.
+- "A chained role can run for 12 hours." It is capped at 1 hour.
+- "A presigned URL outlives the signer's session." It doesn't.
+
+## Check yourself
+1. Staff to many accounts? Identity Center.
+2. Servers outside AWS with certificates? Roles Anywhere.
+3. Max session when role A assumes role B? 1 hour.
+---
+Q: Section lesson: Authorization
+L: Mid
+H: Evaluate every policy type: explicit deny wins, limits never grant, a grant is still needed, cross-account needs both sides; use conditions, ABAC and Access Analyzer.
+A:
+## The idea in plain words
+Authorization answers "what may you do?". AWS collects every policy that applies to a request. Guardrails (SCPs, RCPs, permissions boundaries, session policies, endpoint policies) set the ceiling. Identity and resource policies grant. Any explicit deny stops everything.
+
+## How it fits together
+```
+Request ─> explicit deny? ─yes─> DENY
+              │no
+              v
+  limits: RCP, SCP, boundary, session policy, endpoint policy  (all must allow)
+              v
+  grant: identity policy and/or resource policy (cross-account: both)
+              v
+            ALLOW
+```
+Resource policies, boundaries and session policies interact in detail depending on the principal type; read the AWS evaluation logic when it matters.
+
+## Tiny example
+A developer may create roles but must not exceed their own rights. Require a permissions boundary on every role they create, and deny removing it.
+
+## Key points to remember
+- Same account: an allow in the identity or resource policy is enough. Cross-account: both. KMS key policies and trust policies must allow on their own.
+- ABAC: compare `aws:PrincipalTag/x` with `aws:ResourceTag/x`. Control who can edit tags.
+- Conditions: `aws:PrincipalOrgID`, `aws:SourceVpce` (not `SourceIp` through endpoints), `aws:RequestedRegion`, `aws:SecureTransport`, `BoolIfExists` for MFA denies.
+- `iam:PassRole` on `*` is a privilege escalation path. Use `iam:PassedToService`.
+- Trust policies: ExternalId for vendors, `aws:SourceArn` and `aws:SourceAccount` for services. A trust policy naming `account:root` delegates to that account's own policies.
+- IAM paths organise principals and policies (for example `/engineering/`) and can scope policies by ARN.
+- Verified Permissions (Cedar) handles application-level authorization.
+- Tools: Policy Simulator, `sts:DecodeAuthorizationMessage`, Access Analyzer (external, internal, unused access, policy validation, custom checks, policy generation).
+- S3: Object Ownership "bucket owner enforced" disables ACLs.
+
+## Traps interviewers like
+- "The SCP allows it, so it works." SCPs only limit.
+- "`NotAction` with Allow denies the listed actions." It allows everything else.
+- "`aws:SourceIp` restricts endpoint traffic." It doesn't.
+- "Bool false catches no-MFA keys." Use BoolIfExists.
+
+## Check yourself
+1. Which policy types never grant? SCP, RCP, boundary, session policy.
+2. How to share a bucket with the whole organization? `aws:PrincipalOrgID`.
+3. How to see which unused permissions to remove? Access Analyzer unused access and last accessed data.
+---
+Q: How does IAM policy evaluation work, with all its edge cases?
+L: Senior
+H: Explicit deny wins; limits (SCP, RCP, boundary, session policy) never grant; a grant from identity or resource policy is still required; cross-account needs both sides.
+A:
+## Rule
+1. Everything starts denied.
+2. An **explicit deny** anywhere wins.
+3. Every limit that applies must allow it: **RCP, SCP, permissions boundary, session policy, VPC endpoint policy**.
+4. Something must **grant** it: an identity policy or a resource policy.
+
+## Same account versus cross-account
+- Same account: an allow in the identity **or** the resource policy is enough.
+- Cross-account: **both** must allow.
+- Exceptions: **KMS key policies** and **role trust policies** must allow on their own.
+
+## Edge cases
+- `NotAction` with `Allow` grants everything else. It is not a deny.
+- A trust policy naming `account:root` lets any principal there assume the role **if its own policy allows `sts:AssumeRole`**.
+- Removing `FullAWSAccess` from an OU means anything not explicitly allowed by SCPs is denied.
+---
+Q: Which identity solution fits which user?
+L: Junior
+H: Staff: IAM Identity Center. Customers: Cognito. CI/CD: OIDC role. Servers outside AWS: Roles Anywhere. AWS compute: roles.
+A:
+- **IAM Identity Center**: workforce SSO to many accounts through permission sets. Sync from an external IdP with SCIM.
+- **Cognito user pool**: sign-up and sign-in for your app's users, issues JWTs. **Identity pool**: exchanges tokens for temporary AWS credentials.
+- **OIDC provider + `AssumeRoleWithWebIdentity`**: GitHub Actions and similar. Narrow the trust policy with the token's `sub` claim.
+- **IAM Roles Anywhere**: workloads outside AWS using X.509 certificates (trust anchor and profile).
+- **Roles** (instance profile, execution role, task role): code running in AWS.
+- **Verified Permissions** (Cedar): fine-grained authorization inside your own app.
+---
+Q: What are the STS session limits?
+L: Mid
+H: AssumeRole 15 minutes to 12 hours, default 1 hour; role chaining max 1 hour; GetSessionToken up to 36 hours.
+A:
+| Call | Duration |
+|---|---|
+| `AssumeRole` | 15 min to 12 h (default 1 h, up to the role's maximum) |
+| `AssumeRoleWithSAML` / `WithWebIdentity` | up to 12 h |
+| `GetSessionToken` | 15 min to 36 h |
+| **Role chaining** | **1 hour maximum** |
+
+Presigned URLs carry the signer's permissions and stop when the signer's credentials expire.
+---
+Q: How do ExternalId, SourceArn and PassRole protect you?
+L: Senior
+H: ExternalId stops a vendor being tricked into acting for the wrong customer; SourceArn and SourceAccount do the same for AWS services; PassRole must be tightly scoped.
+A:
+- **Confused deputy**: a trusted party is tricked into using its access on someone else's behalf.
+  - Third party: require **`sts:ExternalId`** in the trust policy.
+  - AWS service: use **`aws:SourceArn`** and **`aws:SourceAccount`**.
+- **`iam:PassRole`** lets a principal give a role to a service. Allowing it on `*` together with `ec2:RunInstances` lets someone launch an instance with a powerful role and read its credentials.
+- Restrict `PassRole` to specific role ARNs and the `iam:PassedToService` condition.
+---
+Q: What condition keys must you know?
+L: Mid
+H: PrincipalOrgID, SourceVpce, RequestedRegion, MultiFactorAuthPresent with BoolIfExists, SecureTransport, tags, CalledVia, kms:ViaService.
+A:
+- `aws:PrincipalOrgID`, `aws:ResourceOrgID`: org-wide access with no account list.
+- `aws:SourceVpce`, `aws:SourceVpc`: limit to an endpoint or VPC. **`aws:SourceIp` does not match VPC endpoint traffic.**
+- `aws:RequestedRegion`: Region restrictions.
+- `aws:MultiFactorAuthPresent`, `aws:MultiFactorAuthAge`: use **`BoolIfExists`** in a deny so long-term key calls are caught too.
+- `aws:SecureTransport`: require HTTPS.
+- `aws:PrincipalTag/*`, `aws:ResourceTag/*`, `aws:RequestTag/*`: ABAC.
+- `aws:CalledVia`, `aws:ViaAWSService`: calls made by services for you.
+- `kms:ViaService`: use a key only through a named service.
+---
+Q: What are permissions boundaries, session policies and ABAC for?
+L: Senior
+H: Boundaries cap delegated admins, session policies narrow one session, ABAC scales access with tags.
+A:
+- **Permissions boundary**: maximum for one user or role, grants nothing. Delegate role creation by requiring `iam:PermissionsBoundary` on creation and denying removal.
+- **Session policy**: passed on `AssumeRole`, can only reduce permissions for that session.
+- **ABAC**: one policy comparing `aws:PrincipalTag/x` to `aws:ResourceTag/x`. Restrict who can edit tags and who can tag, otherwise people grant themselves access. Identity Center attributes become principal tags.
+- **S3**: set Object Ownership to **bucket owner enforced** to disable ACLs.
+---
+Q: How do you troubleshoot and tighten access?
+L: Mid
+H: Decode the denial, walk the evaluation order, use Policy Simulator, then use Access Analyzer for external and unused access and policy generation.
+A:
+1. Read the error; decode long messages with **`sts:DecodeAuthorizationMessage`**.
+2. Check explicit denies, SCP or RCP, allows, boundary, session policy, **KMS permissions**, and conditions.
+3. **IAM Policy Simulator** tests whether a policy allows an action.
+4. **Access Analyzer**: external access (zone of trust = account or organization), **unused access**, internal access, **policy validation**, custom policy checks and **policy generation from CloudTrail**.
+5. Use **last accessed information** and the credential report to remove unused users, keys and permissions.

@@ -1,0 +1,375 @@
+# AWS Security Specialty SCS-C03 domain 2
+
+# Respond and recover
+Q: An EC2 instance is probably compromised. The security team must stop its network communication and keep evidence. What should happen first?
+= Replace its security groups with one that has no rules
+- Terminate it and launch a replacement from a clean AMI
+- Stop it, then detach its volumes for later analysis
+- Reboot it with new user data that removes the malware
+? Isolation contains the threat while keeping memory and disk. Terminating, stopping or rebooting loses volatile evidence.
+
+Q: Temporary credentials of an IAM role used by an application were stolen. The application must keep working. What is the best response?
+= Revoke the role's active sessions
+- Delete the role and create it again
+- Rotate the access keys of all IAM users
+- Reduce the role's maximum session duration
+? Revoking adds a deny based on aws:TokenIssueTime. Stolen tokens stop working and the application gets new ones. A shorter maximum duration doesn't end existing sessions.
+
+Q: A team must copy EBS snapshots to a forensics account. The volumes are encrypted with the AWS managed key aws/ebs. What must the team do?
+= Copy the snapshots using a customer managed key, then share the copies and the key
+- Edit the aws/ebs key policy to allow the forensics account, then share the snapshots
+- Share the snapshots directly, because the aws/ebs key is available in all accounts
+- Create a grant on the aws/ebs key for the forensics account, then share the snapshots
+? Policies of AWS managed keys can't be changed, and snapshots using them can't be shared. Re-encrypt with a customer managed key first.
+
+Q: GuardDuty reports unusual API calls from a role. An analyst wants to see the role's behaviour over recent weeks and the related resources, without writing queries. Which service fits?
+= Amazon Detective
+- Amazon Inspector
+- Amazon Macie
+- AWS Audit Manager
+? Detective builds a linked view of activity over time for root cause analysis.
+
+Q: GuardDuty reports that an IAM user's access key is being used from an unfamiliar country. What should you do first?
+= Deactivate the access key and attach a deny policy or revoke active sessions, then investigate in CloudTrail
+- Delete the user and wait for a ticket
+- Enable MFA on the user and leave the key active
+- Rotate the KMS keys in the account
+? Contain first: stop the credential from working, then investigate and look for persistence.
+
+Q: An IAM role's temporary credentials were stolen. Deleting the role's permissions is not possible right now. How do you invalidate sessions issued before a given time?
+= Use the console's revoke active sessions option, which adds a deny based on aws:TokenIssueTime
+- Delete the instance profile only
+- Detach the AWS managed policies
+- Rotate the role's external ID
+? Revoking sessions attaches an inline deny for tokens issued before the chosen time. Users and services can then obtain new sessions.
+
+Q: An EC2 instance is confirmed compromised. Which action isolates it while keeping memory evidence?
+= Replace its security groups with a quarantine group that has no rules, and leave it running
+- Reboot the instance to clear malware
+- Stop the instance
+- Terminate the instance
+? Stopping, rebooting or terminating loses volatile memory. Isolate it with a no-rule security group, then capture memory and disk.
+
+Q: Before shutting down a compromised instance, in which order should evidence be collected, from most to least volatile?
+= Memory, then network connections, then disk snapshot
+- Disk snapshot, then memory, then network connections
+- Network connections, then disk snapshot, then memory
+- Terminate first, then snapshot the volume
+? Collect the most volatile data first. Memory and connection state vanish when an instance stops; disks persist.
+
+Q: After attaching a quarantine security group to a compromised instance, an attacker's existing SSH session still works. Why?
+= Security groups track connections, and tracked connections can continue after rule changes
+- The quarantine group was applied to the wrong VPC
+- Network ACLs override security groups
+- Security groups only apply to new instances
+? Existing tracked connections persist. A network ACL deny is stateless and takes effect straight away, which is why teams often add one.
+
+Q: An analyst wants to examine an infected EBS volume safely. What is the recommended approach?
+= Snapshot it, share the snapshot with an isolated forensic account, and mount a copy on an analysis instance there
+- Detach it and attach it to a production instance
+- Mount it read-write on the compromised instance
+- Run an antivirus scan on the running instance only
+? Work on copies in an isolated account so the evidence stays intact and the attacker cannot reach the analysis environment.
+
+Q: A compromised instance's EBS snapshot is encrypted with the default aws/ebs key. Why can't it be shared with the forensic account?
+= AWS managed keys cannot be shared across accounts; a customer managed key is needed
+- Snapshots can only be shared within the same Region
+- Sharing requires Object Lock
+- Encrypted snapshots can never be shared
+? The key policy of an AWS managed key cannot be changed, so it cannot be shared. Copy the snapshot re-encrypted with a customer managed key and share both.
+
+Q: After a breach, a team needs to see how the attacker moved between roles and what resources were touched, visually. Which service helps?
+= Amazon Detective
+- AWS Trusted Advisor
+- AWS Artifact
+- Amazon Macie
+? Detective builds a behaviour graph from CloudTrail, flow logs and findings to support investigation and root cause analysis.
+
+Q: An S3 bucket was made public by mistake and sensitive data may have been downloaded. What is the correct first containment step?
+= Turn on S3 Block Public Access, then review CloudTrail data events and server access logs
+- Wait for Macie to finish
+- Enable versioning
+- Delete the bucket
+? Block Public Access stops exposure immediately without destroying evidence. Delete nothing until investigation is done.
+
+Q: AWS notifies you that an access key was found in a public code repository. What is true?
+= AWS may attach a quarantine policy, but you must still rotate the key and check CloudTrail for misuse
+- Only the root user is affected
+- The key stops working forever and nothing else is needed
+- AWS fully fixes it and no action is needed
+? The quarantine policy limits some actions, but you must deactivate and rotate the key and look for attacker activity.
+
+Q: Which service is best for correlating CloudTrail, VPC flow and DNS activity across a long period during an investigation?
+= Amazon Athena or Security Lake queries over the stored logs
+- Amazon Inspector
+- AWS Shield
+- AWS Certificate Manager
+? Logs stored in S3 can be queried at scale with Athena, which is why central, durable logging matters before an incident.
+
+Q: To preserve incident evidence so no one can alter or delete it, where should it be stored?
+= An S3 bucket in a separate account with Object Lock in compliance mode
+- On the compromised instance's root volume
+- In the application's local log folder
+- In a bucket the workload account can fully modify
+? A locked, separate-account bucket protects chain of custody.
+
+Q: A compromised Lambda function is running attacker code. What is the quickest way to stop it without deleting anything?
+= Set reserved concurrency to 0 and remove permissions from its execution role
+- Change the runtime version
+- Increase the memory size
+- Delete the CloudWatch log group
+? Zero reserved concurrency stops invocations, and removing role permissions limits damage, while code and logs are preserved.
+
+Q: Attackers created a new IAM user and access key in a compromised account. What step is essential during eradication?
+= Find and remove all persistence such as new users, keys, roles, trust policy changes and Lambda or EC2 backdoors
+- Only change the original user's password
+- Only rotate the KMS key
+- Only enable GuardDuty
+? Attackers often create persistence. Review CloudTrail for IAM and trust policy changes, new resources and scheduled triggers.
+
+Q: An investigator must correlate CloudTrail and VPC flow data over several months. What is a good approach?
+= Query the stored logs with Athena or Security Lake
+- Use Trusted Advisor
+- Read the instance console
+- Rerun the attack
+? Logs in S3 can be joined and queried at scale.
+
+Q: GuardDuty reports unusual API calls from an IAM user. How do you assess scope before closing it?
+= Review everything that principal did in CloudTrail or Detective, and which resources were touched
+- Disable GuardDuty
+- Delete the finding
+- Archive it as noise
+? Validating a finding means establishing what else happened and how far it spread.
+
+Q: An IAM user's access key was committed to a public repository. CloudTrail shows someone used it to call sts:GetSessionToken. What must the team do to end the attacker's access quickly?
+= Deactivate the key and deny the user's sessions issued before now
+- Deactivate the key only, since that also ends sessions created with it
+- Change the user's console password and require MFA
+- Rotate the KMS keys the user was able to use
+? Temporary credentials outlive the key that created them. A deny on aws:TokenIssueTime, or removing the user's permissions, stops them.
+
+Q: GuardDuty reports UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS. What does it mean?
+= Credentials from an EC2 instance role were used from an IP address outside AWS
+- An IAM user signed in to the console from a country not seen before for that user
+- An EC2 instance sent a large volume of data to an external address
+- An IAM user created access keys for another user in the account
+? Instance role credentials should normally be used from the instance. Use elsewhere suggests they were stolen, for example through SSRF.
+
+Q: An attacker encrypted a production RDS database and deleted its automated backups. What preparation would have best guaranteed recovery?
+= Copies in an AWS Backup vault with Vault Lock in a separate account
+- Multi-AZ deployment with automatic failover to a standby instance in a second zone
+- A read replica of the database in the same account
+- Storage encryption with a customer managed KMS key
+? Replicas and standbys copy the damage. A locked vault in another account can't be altered with the compromised credentials.
+
+Q: An investigator has a suspicious access key ID and needs every API call it made in the last 60 days in one Region. No trail exists. Is this possible?
+= Yes, CloudTrail event history covers 90 days of management events
+- Yes, IAM Access Analyzer stores 90 days of API activity
+- No, CloudTrail records nothing until at least one trail has been created
+- No, event history can only be searched by user name
+? Event history is on by default, per Region, for management events. It can be filtered by access key. Data events would be missing.
+
+Q: Forensic disk images must be kept so that nobody can change or delete them for one year. Which storage is best?
+= An S3 bucket with Object Lock in compliance mode in a separate account
+- An S3 bucket with versioning in the account under investigation
+- An EFS file system with a read-only mount target that only investigators can reach
+- An EBS volume that is detached and tagged as evidence
+? Compliance mode makes evidence immutable, and a separate account keeps it away from the attacker.
+
+Q: A compromised instance keeps an open connection to an attacker's server after its security group is replaced with one that has no rules. What stops the connection at once?
+= A network ACL that denies traffic to and from the attacker's address
+- A second security group with an explicit deny rule for the address
+- A route table entry that sends the VPC CIDR range to a NAT gateway
+- A new inbound rule on the original security group with no source
+? Tracked connections can persist after a security group change. Network ACLs are stateless and apply immediately. Security groups have no deny rules.
+
+Q: Detective shows a role made calls from two very different locations within minutes. What is the most useful next step?
+= Check in CloudTrail how each session was created and which principal assumed the role
+- Delete the role at once, before finding out which applications and people depend on it
+- Archive the finding, as roles are often used from several locations at once
+- Increase the role's maximum session duration to reduce new sign-ins
+? Root cause analysis means tracing the origin of the credentials, using the AssumeRole events.
+
+Q: A GuardDuty finding is confirmed as expected behaviour from the company's own vulnerability scanner. How should repeat findings be handled?
+= Create a suppression rule that matches the scanner's attributes
+- Turn off GuardDuty in the accounts and Regions the scanner tests
+- Delete each finding manually when it appears
+- Add the scanner's address to a GuardDuty threat list
+? A narrow suppression rule archives only matching findings. A trusted IP list is another option; a threat list would do the opposite.
+
+# Plan and test
+Q: A new public S3 bucket should be made private automatically within minutes. Which design is the least operational overhead?
+= Config rule with a remediation action that runs an SSM Automation document
+- A nightly script on an EC2 instance
+- Manual review each Monday
+- Email the owner and wait
+? Config detects noncompliance and can trigger SSM Automation remediation, with no servers to run.
+
+Q: Which pattern automatically responds to a high-severity GuardDuty finding?
+= EventBridge rule on the finding, targeting Lambda, Step Functions or SSM Automation
+- Athena named query
+- Route 53 health check
+- CloudWatch Logs Insights saved query
+? GuardDuty publishes findings to EventBridge, which can trigger automated response workflows.
+
+Q: A company wants responders to have access ready in an emergency but not use it day to day. What is a good design?
+= A pre-created, tightly controlled break-glass role with MFA and alerts on use
+- Create IAM users when an incident starts
+- Give all engineers administrator permissions
+- Share the root password with the team
+? Prepare access in advance, protect it with MFA and logging, and alert when it is used.
+
+Q: Which design limits the blast radius of a compromised workload?
+= Separate AWS accounts per workload or environment, with least-privilege roles
+- One administrator role for all workloads
+- Shared long-term access keys on every server
+- One account for everything, using tags
+? Accounts are the strongest isolation boundary in AWS.
+
+Q: A team wants to test how its application and response process behave when instances fail or latency rises. Which service helps?
+= AWS Fault Injection Service
+- AWS Audit Manager
+- AWS Trusted Advisor
+- AWS Artifact
+? Fault Injection Service runs controlled chaos experiments to test resilience and response.
+
+Q: Which approach best supports consistent, repeatable incident response?
+= Written playbooks and runbooks, rehearsed in game days, with automation where possible
+- Ad-hoc actions by the first person who responds
+- Relying on memory of senior staff
+- Starting the plan during the incident
+? Prepared and practised runbooks cut time to contain and reduce errors.
+
+Q: Which Systems Manager capability helps responders track, investigate and run runbooks against operational issues as work items?
+= OpsCenter
+- Session Manager only
+- Patch Manager
+- Parameter Store
+? OpsCenter manages OpsItems and ties them to runbooks.
+
+Q: Which AWS solution automates evidence collection such as snapshots and memory for EC2 into a forensics account, driven by Step Functions?
+= Automated Forensics Orchestrator for Amazon EC2
+- AWS Artifact
+- AWS Resource Access Manager
+- Amazon Macie
+? The orchestrator automates capture and analysis steps after a finding.
+
+Q: Which service provides routing controls and readiness checks for failing over an application between AZs or Regions?
+= Amazon Application Recovery Controller
+- AWS Shield
+- Amazon Inspector
+- AWS Config
+? ARC supports controlled failover and recovery readiness.
+
+Q: A company wants its response runbooks to be version controlled, executable, and able to pause for human approval. Which service fits?
+= Systems Manager Automation documents
+- AWS Trusted Advisor checks
+- Amazon Detective investigations
+- AWS Artifact agreements
+? Automation runbooks support versions and an aws:approve step.
+
+Q: A company wants incident responders to have access to every account when needed, but no standing privileges in daily work. Which preparation is best?
+= A pre-created response role per account, assumable only from a security account with MFA, with alerts on use
+- One IAM user per account with admin rights whose password is kept in a shared document
+- The root credentials of each account stored in the team's password manager, with a password change every 90 days
+- An administrator role in each account that every employee can assume without conditions
+? Provision access ahead of time, restrict it strongly and alert whenever it is used.
+
+Q: A team wants to test whether its alarms and automatic recovery work if an Availability Zone's instances suddenly stop, with a safe way to abort. What should it use?
+= AWS Fault Injection Service with stop conditions
+- AWS Config with automatic remediation
+- Amazon Inspector with a custom assessment schedule
+- AWS CloudTrail Lake with saved queries
+? FIS runs controlled experiments and halts when a CloudWatch alarm used as a stop condition fires.
+
+Q: High-severity GuardDuty findings for EC2 must automatically start a multi-step workflow with retries: tag, isolate, snapshot, notify. What is the most suitable design?
+= EventBridge rule that starts a Step Functions state machine
+- CloudWatch dashboard watched around the clock by the operations team
+- S3 event notification that starts a Glue job
+- AWS Config rule that runs once every 24 hours
+? Findings arrive in EventBridge, and Step Functions handles ordering, retries and errors.
+
+Q: A company wants to limit the damage if one workload is compromised. Which design principle does this best?
+= Separate workloads into different AWS accounts
+- Separate workloads into different subnets of one VPC
+- Give each workload a different set of resource tags
+- Give each workload its own CloudWatch dashboard
+? An account is the strongest isolation boundary in AWS and keeps the blast radius small.
+
+Q: A company subscribes to Shield Advanced. It wants the Shield Response Team to be able to act on its AWS WAF rules during an attack. What must it do in advance?
+= Grant the team access through an IAM role and configure proactive engagement contacts
+- Give the team the root credentials of the account that owns the web ACLs
+- Create an IAM user with console access and email the password to the team
+- Nothing, because the team can change any subscribed customer's WAF rules during an attack
+? The team can act only with a role you authorize. Proactive engagement also needs health checks.
+
+Q: Which activity best validates that staff know their roles in an incident, without touching production systems?
+= A tabletop exercise based on a realistic scenario
+- A penetration test of the production application
+- A chaos experiment that stops production instances
+- A review of last year's AWS bills by the finance team
+? Tabletop exercises test decisions, communication and escalation at low risk.
+
+Q: A company wants S3 buckets that become public to be made private within minutes, without a person involved. Which design works?
+= A Config rule triggered by configuration changes with automatic remediation
+- A CloudTrail Lake query that an analyst runs each morning before fixing any buckets
+- A Macie job that runs once a month and emails its results
+- An S3 Inventory report that lists each bucket's settings
+? Change-triggered evaluation plus automatic remediation reacts quickly. S3 Block Public Access at account level would prevent it.
+
+# Edge cases and traps
+Q: A compromised instance belongs to an Auto Scaling group. What should you do before isolating it?
+= Put it in Standby or detach it from the group so it is not replaced
+- Terminate it so the group launches a new one
+- Increase the desired capacity
+- Delete the launch template
+? If the group sees it as unhealthy it may terminate it and destroy evidence.
+
+Q: Which evidence is lost when an instance is stopped and cannot be recovered from an EBS snapshot?
+= Memory contents and instance store volumes
+- Root volume files
+- Attached EBS data volumes
+- Security group settings
+? Capture volatile data before stopping.
+
+Q: GuardDuty reports EC2 role credentials used from an IP outside AWS. What is the best response?
+= Revoke the role's active sessions, then isolate and rebuild the instance
+- Ignore it, roles rotate
+- Delete the VPC
+- Enable MFA on the role
+? Credentials were exfiltrated. Revoking sessions invalidates stolen tokens.
+
+Q: An attacker's connection survives a quarantine security group. What additionally cuts it off immediately?
+= A network ACL deny for the attacker's address
+- Rebooting the load balancer
+- Disabling IPv6
+- Detaching the internet gateway only
+? NACLs are stateless and apply to existing flows.
+
+Q: Which tool can capture memory from a compromised instance without opening SSH?
+= Systems Manager Run Command
+- VPC Flow Logs
+- AWS Config
+- Security Hub
+? Run Command executes scripts through the SSM agent, so no inbound port is needed.
+
+Q: Ransomware re-encrypted S3 objects. What best enables recovery?
+= Versioning, to restore earlier object versions
+- Transfer Acceleration
+- Requester pays
+- A lifecycle rule to expire noncurrent versions after 1 day
+? Versioning keeps prior versions. Add Object Lock or MFA delete to protect them.
+
+Q: The root user was used unexpectedly. Which actions are appropriate?
+= Reset the password, replace MFA, delete root access keys and review CloudTrail
+- Create root access keys for monitoring
+- Share the password with the response team
+- Ignore it if no resources changed
+? Treat as full compromise of the account.
+
+Q: Which Security Hub feature lets an analyst click a finding to run a remediation Lambda?
+= A custom action
+- An insight
+- A standards subscription
+- A cross-Region aggregator
+? Custom actions send selected findings to EventBridge for automation.

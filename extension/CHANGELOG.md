@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.16.2
+- Home and Progress now count only the Java interview questions, so the SCS-C03 course no longer inflates the totals.
+- README rewritten with screenshots, the AWS exam course and the new repository name (software-engineering-interview-and-exam-prep).
+
+## 0.16.1
+- The SCS-C03 course now follows the official exam outline skill by skill: all 70 skills have at least 3 questions (39 new ones, including edge cases for inter-node encryption, SNS data protection, third-party WAF rules, EFS lifecycle and more).
+- New "Start here: the big picture" topic at the top of the course: what the certification is, how the exam is scored, the six domains and weights, the 16 sections, a service map, decision patterns and how to study. Read it before any section.
+- A section lesson for each of the 16 exam sections, in one shape: the idea in plain words, how it fits together, a tiny example, key points, traps and a self-check.
+
+## 0.16.0
+- New separate course: **AWS Certified Security - Specialty (SCS-C03)**. Six topics, one per exam domain, in their own group under Study guides, Practice and the side panel.
+- 324 original MCQs (44 of them edge cases and traps), plus 41 study-note Q&A with key facts and edge cases for each domain. Every domain has a study guide.
+- The course is kept out of the Java interview defaults and readiness score, so your Java numbers don't change.
+- Not affiliated with AWS. The questions are original, not real exam items.
+
+## 0.15.1
+- Highlights now work on Claude's graded reviews and answers, the skill review, Browse options, and on every page (Home, Study guides, Progress, Gaps, My answers, Job prep). If a page's text changes later, a highlight finds its text again instead of drifting.
+
+## 0.15.0
+- Highlight any text you want to remember: select it in a question, hint, model answer, follow-ups, study guide facts, Claude explanations or an MCQ and its explanation, then pick a colour. Highlights are saved, can be removed with a click, and all show up under My answers.
+
 ## 0.14.4
 - Fixed stray text (a coffee cup and quote marks) showing in the header, left over from the old favicon.
 

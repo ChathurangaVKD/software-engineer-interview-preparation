@@ -1,24 +1,39 @@
-# ☕ Java Interview Bank (VS Code extension)
+# Software Engineering Interview and Exam Prep (VS Code extension)
 
 ![License](https://img.shields.io/badge/license-MIT-green)
-[![CI](https://github.com/ChathurangaVKD/software-engineer-interview-preparation/actions/workflows/ci.yml/badge.svg)](https://github.com/ChathurangaVKD/software-engineer-interview-preparation/actions/workflows/ci.yml)
+[![CI](https://github.com/ChathurangaVKD/software-engineering-interview-and-exam-prep/actions/workflows/ci.yml/badge.svg)](https://github.com/ChathurangaVKD/software-engineering-interview-and-exam-prep/actions/workflows/ci.yml)
 
-Prepare for Java and backend interviews inside VS Code. It is a VS Code extension only; there is no website.
+Prepare for software engineering interviews, and for the AWS Certified Security - Specialty exam, inside VS Code. It is a VS Code extension only; there is no website. The extension itself is called **Java Interview Bank** in the Extensions list.
 
-## What you get
+| Home | Study guides |
+|---|---|
+| ![Home](docs/screenshots/home.png) | ![Study guides](docs/screenshots/study-guides.png) |
+| **Practice with model answers** | **AWS exam course: start with the big picture** |
+| ![Practice](docs/screenshots/practice-answer.png) | ![AWS course overview](docs/screenshots/aws-course-overview.png) |
+
+## Two things in one extension
+
+**1. Interview prep** for Java and backend roles: 18 topics from Java core to system design, AWS and AI.
 
 - **279 interview Q&A** in A-to-Z course order. Think, reveal a hint, then read a detailed model answer: short answer, how it works, example, common mistakes, a 60-second spoken answer and follow-ups with answers. Rate yourself Nailed or Revisit.
 - **26 coding challenges** (13 Java, 13 SQL) with a built-in code editor and a **Run** button. Java runs on your JDK (11+), SQL on an in-memory SQLite database, and the output is checked against the expected result.
 - **Job prep path**: paste a job description and get matched skills, your gaps and a day-by-day plan built from the bank.
 - **Your answers, tracked**: speak or type your answer and get a detailed Claude grade (score, what was covered, what is missing, what is wrong, an improved answer, a likely follow-up). **My answers** shows scores by topic, your trend and a Claude skill review.
-- **Highlights**: select text in any model answer to highlight it in three colours. Saved and listed in My answers.
+- **Highlights**: select text almost anywhere to highlight it in three colours. Saved and listed in My answers.
 - **Claude coach (optional)**: grade, explain differently, ask follow-ups, mock interview. It uses the Claude Code extension's login, so there is no API key to paste.
-- **1,203 MCQs** over 18 topics, in Learn and Mock interview modes.
-- Activity-bar tree of topics and questions, status-bar progress, a question of the day and a getting-started walkthrough.
+- **MCQs** in Learn and Mock interview modes, a progress dashboard, gap tracker and Smart practice.
+
+**2. Exam course: AWS Certified Security - Specialty (SCS-C03)**, kept separate from the interview topics.
+
+- A **big-picture overview** first: what the exam is, how it is scored, the six domains, the 16 sections, a service map and how to study.
+- A **section lesson** for each of the 16 exam sections, in one shape: the idea in plain words, how it fits together, a tiny example, key points, traps and a self-check.
+- **Study notes** with key facts and edge cases for each domain, and **363 original questions**, 44 of them edge cases and traps. Every one of the 70 skills in the official exam guide has at least 3 questions.
+- A companion repository has the same material as plain files plus a skill-by-skill coverage map: [AWS-Certified-Security-Specialty-SCS-C03](https://github.com/ChathurangaVKD/AWS-Certified-Security-Specialty-SCS-C03).
+- The questions are original, not real exam items. Not affiliated with or endorsed by AWS.
 
 ## Install
 
-1. Download `java-interview-bank-<version>.vsix` from the [latest release](https://github.com/ChathurangaVKD/software-engineer-interview-preparation/releases/latest).
+1. Download `java-interview-bank-<version>.vsix` from the [latest release](https://github.com/ChathurangaVKD/software-engineering-interview-and-exam-prep/releases/latest).
 2. In VS Code open the Command Palette and run **Extensions: Install from VSIX…**, then pick the file. Or run `code --install-extension java-interview-bank-<version>.vsix`.
 3. Click the book icon in the activity bar, or run **Java Interview Bank: Open**.
 
@@ -34,7 +49,7 @@ node extension/test/extension.test.js
 python3 tools/package_vsix.py   # writes dist/java-interview-bank-<version>.vsix
 ```
 
-> Status: early release (0.x). The logic is covered by tests against a mocked `vscode` API, and the webview was checked in headless Chrome. Voice dictation has not been verified on every platform. Please [open an issue](https://github.com/ChathurangaVKD/software-engineer-interview-preparation/issues) if something breaks.
+> Status: early release (0.x). The logic is covered by tests against a mocked `vscode` API, and the webview was checked in headless Chrome. Voice dictation has not been verified on every platform. Please [open an issue](https://github.com/ChathurangaVKD/software-engineering-interview-and-exam-prep/issues) if something breaks.
 
 ## Claude and privacy
 
@@ -47,7 +62,7 @@ python3 tools/package_vsix.py   # writes dist/java-interview-bank-<version>.vsix
 | Path | What |
 |---|---|
 | `data/NN-*.txt` | MCQ source, one file per topic |
-| `data-qa/NN-*.txt` | Interview Q&A source (topics 19-23 are Q&A only) |
+| `data-qa/NN-*.txt` | Interview Q&A source (topics 19-23 are Q&A only; 24-30 are the SCS-C03 course) |
 | `tools/build.py` | Validates data, writes `extension/media/index.html` and `qa-index.json` |
 | `tools/webview-template.html` | The single-file app shown in the webview |
 | `tools/package_vsix.py` | Builds the `.vsix` with no npm tooling |
